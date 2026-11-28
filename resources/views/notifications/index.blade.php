@@ -240,8 +240,8 @@
                 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 gap-2">
                     @if(isset($counts[$type]['total']))
                     <div class="text-muted">
-                        <strong>{{ __('Total') }}:</strong> {{ $counts[$type]['total'] }} {{ __('persons') }}
-                        ({{ __('Male') }}: {{ $counts[$type]['male'] }} {{ __('persons') }}, {{ __('Female') }}: {{ $counts[$type]['female'] }} {{ __('persons') }})
+                        <strong>{{ __('Total') }}:</strong> <span class="notif-count-total">{{ $counts[$type]['total'] }}</span> {{ __('persons') }}
+                        ({{ __('Male') }}: <span class="notif-count-male">{{ $counts[$type]['male'] }}</span> {{ __('persons') }}, {{ __('Female') }}: <span class="notif-count-female">{{ $counts[$type]['female'] }}</span> {{ __('persons') }})
                     </div>
                     @else
                     <div></div>
@@ -373,6 +373,100 @@
 
 @push('scripts')
 <script>
+    // Cancel without reloading the page (2026-11-27): the item slides out of its
+    // tab and appears at the top of "Cancelled Items" (newest cancelled first, as
+    // that tab is sorted), and the counts follow. The confirm popup and its form
+    // live in the layout (#cancelNotificationModal / #cancel-form).
+    (function () {
+        const modalEl = document.getElementById('cancelNotificationModal');
+        const form = document.getElementById('cancel-form');
+        const cancelledPane = document.getElementById('cancelled-pane');
+        if (!modalEl || !form || !cancelledPane) return;
+        const VIEW = @json($currentView ?? 'card');
+        let opener = null;
+        modalEl.addEventListener('show.bs.modal', e => { opener = e.relatedTarget || null; });
+
+        const num = el => parseInt((el && el.textContent || '0').replace(/[^\d-]/g, ''), 10) || 0;
+        function setTabCount(tabBtn, n) {
+            if (!tabBtn) return;
+            let badge = tabBtn.querySelector('.badge');
+            if (n > 0 && !badge) {
+                badge = document.createElement('span');
+                badge.className = 'badge bg-white text-danger rounded-pill ms-1';
+                tabBtn.appendChild(badge);
+            }
+            if (badge) { if (n > 0) badge.textContent = n; else badge.remove(); }
+            // red while something is listed, green when the tab is empty (as on load)
+            tabBtn.style.setProperty('background-color', n > 0 ? '#dc3545' : '#198754', 'important');
+        }
+        function addOne(el, delta) { if (el) el.textContent = Math.max(0, num(el) + delta); }
+
+        form.addEventListener('submit', function (e) {
+            const item = opener && opener.closest('[id^="notification-item-"], tr[id^="notification-row-"]');
+            if (!item) return; // not opened from an item on this page — normal submit
+            e.preventDefault();
+            const submitBtn = form.querySelector('button[type="submit"]');
+            if (submitBtn) submitBtn.disabled = true;
+
+            fetch(form.action + (form.action.includes('?') ? '&' : '?') + 'view=' + encodeURIComponent(VIEW), {
+                method: 'POST',
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                body: new FormData(form),
+                credentials: 'same-origin',
+            })
+            .then(r => r.json().catch(() => ({})).then(d => { if (!r.ok || !d.success) throw new Error(d.message || ('HTTP ' + r.status)); return d; }))
+            .then(data => {
+                bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                const pane = item.closest('.tab-pane');
+                const type = pane ? pane.id.replace(/-pane$/, '') : null;
+
+                // counts of the tab it leaves
+                if (pane && type !== 'cancelled') {
+                    const tabBtn = document.getElementById(type + '-tab');
+                    const badge = tabBtn && tabBtn.querySelector('.badge');
+                    setTabCount(tabBtn, Math.max(0, num(badge) - 1));
+                    addOne(pane.querySelector('.notif-count-total'), -1);
+                    if (data.gender) addOne(pane.querySelector('.notif-count-' + data.gender), -1);
+                    const section = item.tagName === 'TR'
+                        ? item.closest('tbody') && item.closest('tbody').previousElementSibling
+                        : item.closest('.col-lg-6');
+                    addOne(section && section.querySelector('.notif-sub-count'), -1);
+                }
+
+                // slide it out
+                item.style.transition = 'opacity .25s ease, transform .25s ease';
+                item.style.opacity = '0';
+                item.style.transform = 'translateX(40px)';
+                setTimeout(() => item.remove(), 260);
+
+                // …and into "Cancelled Items", at the top
+                const tmp = document.createElement(VIEW === 'table' ? 'tbody' : 'div');
+                tmp.innerHTML = data.html.trim();
+                const moved = tmp.firstElementChild;
+                if (moved) {
+                    const list = VIEW === 'table' ? cancelledPane.querySelector('tbody') : cancelledPane.querySelector('.emp-tile-grid');
+                    if (list) {
+                        list.querySelectorAll(':scope > p.text-muted, :scope > tr > td[colspan]').forEach(n => (n.closest('tr') || n).remove()); // "No data found"
+                        list.prepend(moved);
+                        moved.style.transition = 'background-color 1.5s ease';
+                        moved.style.backgroundColor = 'rgba(255, 193, 7, .25)';
+                        setTimeout(() => { moved.style.backgroundColor = ''; }, 1600);
+                    }
+                }
+                const cTab = document.getElementById('cancelled-tab');
+                setTabCount(cTab, num(cTab && cTab.querySelector('.badge')) + 1);
+
+                if (typeof window.appToast === 'function') window.appToast(data.message, 'success');
+                else if (typeof showToast === 'function') showToast(data.message, 'success');
+            })
+            .catch(err => {
+                if (typeof window.appAlert === 'function') window.appAlert(err.message, { icon: 'error' });
+                else if (typeof showToast === 'function') showToast(err.message, 'danger');
+            })
+            .finally(() => { if (submitBtn) submitBtn.disabled = false; });
+        });
+    })();
+
     // Edit Employee button on notification cards/rows: open the shared edit
     // modal, then reload so the card shows the saved dates/status.
     document.addEventListener('click', function (e) {

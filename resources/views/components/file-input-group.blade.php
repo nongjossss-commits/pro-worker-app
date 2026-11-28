@@ -25,10 +25,14 @@
 @php
     // Clean label for javascript string to avoid syntax errors if it contains HTML or quotes
     $cleanLabel = htmlspecialchars(strip_tags($label ?? ''), ENT_QUOTES);
+    // preview of the attached file (2026-11-28): image / first page of the PDF — click = viewer
+    $fileUrl = $value ? asset('storage/' . $value) : null;
+    $fileExt = $value ? strtolower(pathinfo($value, PATHINFO_EXTENSION)) : '';
+    $isImg = in_array($fileExt, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'], true);
 @endphp
 
 @if($variant === 'card')
-<div class="att-card {{ $value ? 'has-file' : '' }}" data-att-card>
+<div class="att-card {{ $value ? 'has-file' : '' }}" @if($value) data-att-existing="{{ $fileUrl }}" @endif data-att-card>
     <div class="att-card-head">
         @if($number !== null)<span class="att-num">{{ $number }}</span>@endif
         @if($description)
@@ -53,6 +57,18 @@
             <span class="att-status none">{{ __('No file') }}</span>
         @endif
     </div>
+
+    @if($value)
+        {{-- the pages of the attached file: hover = bigger, click = viewer (2026-11-28) --}}
+        <div class="att-preview">
+            <x-att-pages :url="$fileUrl" :name="strip_tags($label ?? basename($value))" />
+            <div class="att-preview-meta">
+                <span class="att-preview-name" title="{{ basename($value) }}">{{ basename($value) }}</span>
+                <span data-att-pagecount hidden></span>
+                <span class="att-preview-paste" title="{{ __('Click this card and press Ctrl+V (or drop files on it) to add pages after the attached ones') }}"><i class="bi bi-clipboard-plus me-1"></i>{{ __('Ctrl+V = add pages') }}</span>
+            </div>
+        </div>
+    @endif
 
     <div class="att-card-actions">
         @if($value)
@@ -114,7 +130,7 @@
     {{ $slot }}
 </div>
 @else
-<div class="mb-3">
+<div @if($value) data-att-existing="{{ $fileUrl }}" @endif class="mb-3">
     @if($label)
         <label for="{{ $id }}" class="form-label">
             {!! $label !!}
@@ -123,6 +139,9 @@
     @endif
 
     @if($value)
+        <div class="att-preview mb-2">
+            <x-att-pages :url="$fileUrl" :name="strip_tags($label ?? basename($value))" />
+        </div>
         <div class="mb-2 d-flex gap-1 flex-wrap">
             <a href="#" onclick="event.preventDefault(); viewPDF('{{ asset('storage/' . $value) }}', '{!! $cleanLabel !!}')" class="btn btn-success btn-sm text-white">
                 <i class="bi bi-eye-fill"></i> <span class="d-none d-sm-inline">{{ __('View') }}</span>

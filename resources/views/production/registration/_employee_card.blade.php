@@ -221,7 +221,7 @@
                     {{-- Avatar --}}
                     <div class="avatar-container position-relative">
                         @if($employee->employeePhoto)
-                            <img src="{{ Storage::disk('public')->url($employee->employeePhoto) }}" class="rounded-circle shadow-sm" style="width: 50px; height: 50px; object-fit: cover;">
+                            <img src="{{ Storage::disk('public')->url($employee->employeePhoto) }}" class="rounded-circle shadow-sm" style="width: 50px; height: 50px; object-fit: cover;" data-photo-view data-att-name="{{ $employee->employeeNameEn ?: $employee->employeeNameTh }}">
                         @else
                             <div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center shadow-sm" style="width: 50px; height: 50px; font-size: 1.2rem;">
                                 {{ substr($employee->employeeNameEn ?? 'U', 0, 1) }}
@@ -1008,6 +1008,13 @@
                         title="{{ __('Manage Team') }}">
                         <i class="bi bi-people-fill"></i> <span class="d-none d-lg-inline">{{ __('Team') }}</span>
                     </button>
+                @endif
+
+                {{-- Work expenses of this card (2026-11-27) --}}
+                @if($isPreProductionContext && isset($employee->production_item))
+                    <x-expense-button :employee-id="$employee->id" type="production_item" :context-id="$employee->production_item->id" />
+                @elseif(($isRegistration || $isRenewal) && $currentTab)
+                    <x-expense-button :employee-id="$employee->id" :type="$isRenewal ? 'renewal' : 'registration'" :context-id="$currentTab->id" />
                 @endif
 
                 @if($isRegistration || $isRenewal)

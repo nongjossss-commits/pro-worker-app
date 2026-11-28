@@ -740,7 +740,7 @@
 
         // Importer-slot "use another employer instead" picker — same shape as
         // targetEmployerSelector, but excludes whichever employer is already
-        // driving this document's employer.* fields (this.$parent.effectiveEmployerId).
+        // driving this document's employer.* fields (the outer component's effectiveEmployerId).
         Alpine.data('targetImporterEmployerSelector', () => ({
             search: '',
             open: false,
@@ -749,7 +749,9 @@
             options: @json($targetEmployerOptions ?? []),
 
             get filteredOptions() {
-                const excludeId = this.$parent.effectiveEmployerId;
+                // Alpine 3 has no $parent: the outer component's data is reachable
+                // through `this` (it threw before, leaving the list empty) (2026-11-27)
+                const excludeId = this.effectiveEmployerId || '';
                 let opts = this.options.filter(o => String(o.id) !== String(excludeId) || !excludeId);
                 if (this.search === '') return opts;
                 const term = this.search.toLowerCase();

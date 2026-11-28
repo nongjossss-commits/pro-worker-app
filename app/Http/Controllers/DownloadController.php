@@ -131,6 +131,11 @@ class DownloadController extends Controller
         // (app:prune-download-files).
         $fullPath = storage_path('app/private/' . $path);
         if (!file_exists($fullPath)) {
+            // the private disk by its configured root (same place in normal use) — e.g. the
+            // expense-claim documents (ProcessExpenseClaimPdf) when that root is elsewhere
+            $fullPath = \Illuminate\Support\Facades\Storage::disk('local')->path($path);
+        }
+        if (!file_exists($fullPath)) {
             $fullPath = storage_path('app/public/' . $path);
         }
 

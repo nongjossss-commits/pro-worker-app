@@ -153,6 +153,19 @@
                         <label for="staff_code" class="block font-medium text-sm text-gray-700">{{ __('Staff Code') }} ({{ __('optional') }})</label>
                         <input type="text" id="staff_code" name="staff_code" value="{{ old('staff_code', $user->staff_code) }}" class="block mt-1 w-full rounded-md shadow-sm border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
                     </div>
+                    {{-- link to a record in "ข้อมูลพนักงาน" — its saved signature is used for this
+                         user on documents (expense claims: requester / approver / payer) (2026-11-28) --}}
+                    @php($signDelegates = \App\Models\Delegate::orderBy('delegateNameTh')->get(['id', 'delegateNameTh', 'delegateNameEn', 'signature_path']))
+                    <div class="mt-4">
+                        <label for="delegate_id" class="block font-medium text-sm text-gray-700">{{ __('Linked staff record (signature)') }} ({{ __('optional') }})</label>
+                        <select id="delegate_id" name="delegate_id" class="block mt-1 w-full rounded-md shadow-sm border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
+                            <option value="">— {{ __('Not linked: the account name is printed instead of a signature') }} —</option>
+                            @foreach($signDelegates as $d)
+                                <option value="{{ $d->id }}" @selected((int) old('delegate_id', $user->delegate_id) === $d->id)>{{ $d->delegateNameTh ?: $d->delegateNameEn }}{{ $d->signature_path ? '' : ' (' . __('no signature saved') . ')' }}</option>
+                            @endforeach
+                        </select>
+                        <p class="text-xs text-gray-500 mt-1">{{ __('Its signature is printed where this user signs: requester, approver or payer of an expense claim.') }}</p>
+                    </div>
                     @endif
 
                     <div class="mt-6" x-cloak x-show="selectedRole !== 'super-admin'" x-transition>
@@ -172,7 +185,7 @@
                                 with AppServiceProvider's Gate::before.
                             --}}
                             @foreach ($allPermissions as $permission)
-                                <div x-cloak x-show="selectedRole !== 'admin' || {{ in_array($permission->name, ['move-attachments', 'view-attachment-archive'], true) ? 'true' : 'false' }}">
+                                <div x-cloak x-show="selectedRole !== 'admin' || {{ in_array($permission->name, ['move-attachments', 'view-attachment-archive', 'approve-expense-claims', 'manage-expense-claims'], true) ? 'true' : 'false' }}">
                                     <label for="perm-{{ $permission->id }}" class="inline-flex items-center">
                                         <input id="perm-{{ $permission->id }}" type="checkbox" name="permissions[]" value="{{ $permission->name }}"
                                             {{ in_array($permission->name, $initialCheckedPermissions, true) ? 'checked' : '' }}

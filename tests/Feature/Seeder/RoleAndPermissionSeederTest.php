@@ -28,9 +28,9 @@ class RoleAndPermissionSeederTest extends TestCase
         // 4. The admin role has every permission EXCEPT the opt-in ones that a
         //    Super Admin grants per user (AppServiceProvider's Gate::before):
         //    the two Labor ledger tiers (users.labor_access_level), and
-        //    move-attachments / view-attachment-archive (ticked per user).
+        //    move-attachments / view-attachment-archive / approve- and manage-expense-claims (ticked per user).
         //    Holding any of these at role level would bypass that opt-in.
-        $optIn = ['manage-labor-ledger', 'view-labor-ledger', 'move-attachments', 'view-attachment-archive'];
+        $optIn = ['manage-labor-ledger', 'view-labor-ledger', 'move-attachments', 'view-attachment-archive', 'approve-expense-claims', 'manage-expense-claims'];
         $adminRole = Role::whereName('admin')->first();
         $this->assertEqualsCanonicalizing(
             Permission::whereNotIn('name', $optIn)->pluck('name')->all(),

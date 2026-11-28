@@ -78,6 +78,7 @@
         <li><span class="manual-role">Staff</span> — day-to-day work (employees, employers, finance)</li>
         <li><span class="manual-role">Caretaker</span> — manages employees (cannot delete)</li>
         <li><span class="manual-role">Employer</span> — a customer who logs in to view their own data</li>
+        <li><strong>Finance officer (expense claims)</strong> and <strong>Authorised approver of expense claims</strong> — ticked per user by a Super Admin (Admin does not get them automatically) · <strong>Linked staff record (signature)</strong>: a Super Admin picks a "staff record" with a saved signature — it is printed on expense claims where this user signs (requester / approver / payer) · not linked = the account name is printed · one staff record links to one account only</li>
     </ul>
 </div>
 

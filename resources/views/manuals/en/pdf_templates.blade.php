@@ -19,6 +19,7 @@
     <li><strong>Template list</strong> — shows every template created so far</li>
     <li><strong>"+ New Template"</strong> button</li>
     <li><strong>Editor page</strong> (when opening a template) — PDF preview + a list of draggable fields</li>
+    <li><strong>Back to the same spot after a "Manage selected" tool:</strong> e.g. Automated PDF, Advanced Edit — when done (or cancelled) you land back on the same page with the employer cards you had open opened again, scrolled back to where you were (the page and the list inside the card), and your selection still ticked, ready to carry on · opening the menu normally still starts at the top</li>
 </ol>
 
 <h4><i class="bi bi-list-check me-2"></i>How to use it</h4>

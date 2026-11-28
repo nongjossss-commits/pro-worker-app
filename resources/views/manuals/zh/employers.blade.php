@@ -72,6 +72,11 @@
     </div>
 </div>
 
+<h5>雇主附件：查看页面 · 指向放大 · Ctrl+V 添加页面</h5>
+<div class="manual-step">
+    附件卡片（以及雇主预览的附件标签，预览窗口几乎占满屏幕并随屏幕大小/缩放调整）按宽度显示每个文件的页面 · 指向某页 = 放大约 6 倍，移开恢复（多页文件会在上方展开全部页面，可逐页指向）· 点击 = 在同一窗口查看该页 · 点击卡片后按 <strong>Ctrl+V</strong> 或拖放文件 = 在原文件后<strong>添加页面</strong>（不替换），然后保存
+</div>
+
 <h4><i class="bi bi-lightbulb me-2"></i>须知事项 / 使用小贴士</h4>
 
 <div class="manual-tip">

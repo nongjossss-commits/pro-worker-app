@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * An expense claim (ใบเบิก) made by accounting from employees' open work
+ * expenses (2026-11-27): pending → approved → paid, or cancelled while unpaid
+ * (its expenses become open again). Paying posts one expense entry to the
+ * books (LedgerEntry, source = this claim).
+ */
+class ExpenseClaim extends Model
+{
+    public const STATUSES = ['pending', 'approved', 'paid', 'cancelled'];
+
+    protected $fillable = [
+        'claim_no', 'status', 'total', 'note', 'snapshot', 'created_by',
+        'approved_by', 'approved_at', 'approval_method', 'approval_signer_name', 'approval_signed_at', 'approval_doc_path', 'approval_recorded_by', 'paid_at', 'paid_bank_account_id', 'paid_slip_path', 'paid_note', 'paid_by',
+        'cancelled_by', 'cancelled_at', 'cancel_reason',
+    ];
+
+    protected $casts = [
+        'total' => 'decimal:2',
+        'snapshot' => 'array',
+        'approved_at' => 'datetime',
+        'approval_signed_at' => 'date',
+        'paid_at' => 'date',
+        'cancelled_at' => 'datetime',
+    ];
+
+    public function expenses()
+    {
+        return $this->hasMany(EmployeeExpense::class);
+    }
+
+    /** Slips / receipts of the payment, per payment channel (2026-11-28). */
+    public function proofs()
+    {
+        return $this->hasMany(ExpenseClaimProof::class)->orderBy('id');
+    }
+
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function approver()
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function approvalRecorder()
+    {
+        return $this->belongsTo(User::class, 'approval_recorded_by');
+    }
+
+    public function payer()
+    {
+        return $this->belongsTo(User::class, 'paid_by');
+    }
+
+    public function canceller()
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    public function paidBankAccount()
+    {
+        return $this->belongsTo(BankAccount::class, 'paid_bank_account_id');
+    }
+
+    public function ledgerEntry()
+    {
+        return $this->morphOne(LedgerEntry::class, 'source');
+    }
+
+    public function statusLabel(): string
+    {
+        return [
+            'pending' => __('Awaiting approval'),
+            'approved' => __('Approved — awaiting payment'),
+            'paid' => __('Paid'),
+            'cancelled' => __('Cancelled'),
+        ][$this->status] ?? $this->status;
+    }
+
+    public function statusColor(): string
+    {
+        return ['pending' => 'warning', 'approved' => 'info', 'paid' => 'success', 'cancelled' => 'secondary'][$this->status] ?? 'secondary';
+    }
+
+    /** EC-2026-0001 — running number per year. Call inside a DB transaction. */
+    public static function nextNumber(): string
+    {
+        $prefix = 'EC-' . now()->format('Y') . '-';
+        $last = static::where('claim_no', 'like', $prefix . '%')->lockForUpdate()->orderByDesc('id')->value('claim_no');
+        $seq = $last && preg_match('/(\d+)$/', $last, $m) ? (int) $m[1] + 1 : 1;
+
+        return $prefix . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+    }
+}

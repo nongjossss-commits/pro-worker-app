@@ -622,6 +622,38 @@ Route::middleware(['auth'])->group(function () {
         Route::get('production/transactions/{transaction}/panel', [\App\Http\Controllers\ProductionController::class, 'financePanel'])->name('production.transactions.panel');
     });
 
+    // Work expenses on job cards (Pre-Production / Workflow / Registration / Renewal)
+    // and expense claims made from them (2026-11-27). Permissions are checked in
+    // the controllers; the claim list / page / PDF sit behind the Finance menu lock.
+    Route::get('employee-expenses/panel', [\App\Http\Controllers\EmployeeExpenseController::class, 'panel'])->name('employee-expenses.panel');
+    Route::post('employee-expenses', [\App\Http\Controllers\EmployeeExpenseController::class, 'store'])->name('employee-expenses.store');
+    Route::post('employee-expenses/bulk-form', [\App\Http\Controllers\EmployeeExpenseController::class, 'bulkForm'])->name('employee-expenses.bulk-form');
+    Route::post('employee-expenses/bulk', [\App\Http\Controllers\EmployeeExpenseController::class, 'bulk'])->name('employee-expenses.bulk');
+    Route::post('employee-expenses/counts', [\App\Http\Controllers\EmployeeExpenseController::class, 'counts'])->name('employee-expenses.counts');
+    Route::post('employee-expenses/{expense}', [\App\Http\Controllers\EmployeeExpenseController::class, 'update'])->name('employee-expenses.update');
+    Route::delete('employee-expenses/{expense}', [\App\Http\Controllers\EmployeeExpenseController::class, 'destroy'])->name('employee-expenses.destroy');
+    Route::get('employee-expense-files/{file}', [\App\Http\Controllers\EmployeeExpenseController::class, 'file'])->name('employee-expenses.file');
+    Route::get('payment-channels/{channel}/files/{index}', [\App\Http\Controllers\EmployeeExpenseController::class, 'channelFile'])->whereNumber('index')->name('payment-channels.file');
+    Route::post('expense-claims/prepare', [\App\Http\Controllers\ExpenseClaimController::class, 'prepare'])->name('expense-claims.prepare');
+    Route::post('expense-claims', [\App\Http\Controllers\ExpenseClaimController::class, 'store'])->name('expense-claims.store');
+    Route::middleware('menu:finance')->group(function () {
+        Route::get('finance/expense-claims', [\App\Http\Controllers\ExpenseClaimController::class, 'index'])->name('expense-claims.index');
+        Route::get('finance/expense-claims/{claim}', [\App\Http\Controllers\ExpenseClaimController::class, 'show'])->name('expense-claims.show');
+        Route::post('finance/expense-claims/{claim}/pdf', [\App\Http\Controllers\ExpenseClaimController::class, 'pdf'])->name('expense-claims.pdf');
+        Route::get('finance/expense-claims/{claim}/slip', [\App\Http\Controllers\ExpenseClaimController::class, 'slip'])->name('expense-claims.slip');
+        Route::post('finance/expense-claims/{claim}/approve', [\App\Http\Controllers\ExpenseClaimController::class, 'approve'])->name('expense-claims.approve');
+        Route::post('finance/expense-claims/{claim}/approve-paper', [\App\Http\Controllers\ExpenseClaimController::class, 'approvePaper'])->name('expense-claims.approve-paper');
+        Route::get('finance/expense-claims/{claim}/approval-document', [\App\Http\Controllers\ExpenseClaimController::class, 'approvalDoc'])->name('expense-claims.approval-doc');
+        Route::post('finance/expense-claims/{claim}/pay', [\App\Http\Controllers\ExpenseClaimController::class, 'pay'])->name('expense-claims.pay');
+        Route::post('finance/expense-claims/{claim}/unpay', [\App\Http\Controllers\ExpenseClaimController::class, 'unpay'])->name('expense-claims.unpay');
+        Route::post('finance/expense-claims/{claim}/cancel', [\App\Http\Controllers\ExpenseClaimController::class, 'cancel'])->name('expense-claims.cancel');
+        // proof of payment per payment channel: slip + the payee's receipt (2026-11-28)
+        Route::post('finance/expense-claims/{claim}/channel', [\App\Http\Controllers\ExpenseClaimController::class, 'channelUpdate'])->name('expense-claims.channel');
+        Route::post('finance/expense-claims/{claim}/proofs', [\App\Http\Controllers\ExpenseClaimController::class, 'proofStore'])->name('expense-claims.proofs.store');
+        Route::delete('finance/expense-claim-proofs/{proof}', [\App\Http\Controllers\ExpenseClaimController::class, 'proofDestroy'])->name('expense-claims.proofs.destroy');
+        Route::get('finance/expense-claim-proofs/{proof}', [\App\Http\Controllers\ExpenseClaimController::class, 'proofFile'])->name('expense-claims.proofs.file');
+    });
+
     // Financial group CRUD (used by registration, renewal, workflow, AND sales — no menu:finance lock)
     Route::post('production/{id}/financial-groups', [\App\Http\Controllers\ProductionController::class, 'storeFinancialGroup'])->name('production.financial_groups.store');
     Route::put('production/{id}/financial-groups/{groupId}', [\App\Http\Controllers\ProductionController::class, 'updateFinancialGroup'])->name('production.financial_groups.update');

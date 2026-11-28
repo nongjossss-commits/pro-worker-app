@@ -452,6 +452,7 @@
         'textTotal' => __('The files together are :total — the limit for one save is :max. Save fewer files at a time.'),
     ], JSON_UNESCAPED_UNICODE) !!};</script>
     <script src="{{ asset('js/upload-size-guard.js') }}?v={{ @filemtime(public_path('js/upload-size-guard.js')) }}"></script>
+    @include('partials._attach_ui')
     <script>window.MobileTableCardsText = {!! json_encode(['selectAll' => __('Select all')], JSON_UNESCAPED_UNICODE) !!};</script>
     <script src="{{ asset('js/mobile-table-cards.js') }}?v={{ @filemtime(public_path('js/mobile-table-cards.js')) }}"></script>
     @stack('scripts')

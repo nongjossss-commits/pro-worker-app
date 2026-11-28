@@ -93,9 +93,11 @@
     }
     .att-grid {
         display: grid; gap: .65rem; margin-bottom: 1.25rem;
-        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+        /* cards grow with the screen (and with zooming out), so a wide screen shows
+           more page pictures per file instead of only more, narrow cards (2026-11-28) */
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(240px, 19vw, 440px)), 1fr));
     }
-    .att-grid.att-grid-wide { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+    .att-grid.att-grid-wide { grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(300px, 23vw, 520px)), 1fr)); }
     .att-card {
         display: flex; flex-direction: column; gap: .45rem; min-width: 0;
         padding: .6rem .7rem; border-radius: .65rem;
@@ -503,6 +505,7 @@
             }));
         } catch (err) { /* storage unavailable: just go to the edit page */ }
         const url = btn.getAttribute('href');
+        if (window.rememberReturnSpot) window.rememberReturnSpot(); // and the scroll / open cards (_return_to_spot)
         location.href = url + (url.indexOf('?') === -1 ? '?' : '&') + 'return_url=' + encodeURIComponent(here);
     });
     // pageshow (not load): also fires when Back restores the page from the browser cache.

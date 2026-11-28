@@ -6,7 +6,7 @@
     @include('employees.partials._profile_header', ['employee' => $employee, 'mirrorPhotoId' => 'edit_employeePhotoPreview'])
     'photoLink' => true makes the photo open full size (preview).
     'editUrl' => edit page link → shows an Edit button (previews).
-    'details' => true (previews): the personal details (employer, names, date of
+    'details' => true (previews): the personal details (employer + its tax ID, names, date of
       birth, age, gender, nationality, and height, weight, parents when
       recorded) are shown here with a copy button each, so the
       preview doesn't repeat them below.
@@ -49,6 +49,8 @@
         // [icon, label, value, always shown?]
         $facts = [
             ['bi-building', __('Employer (Affiliation)'), $employerFull, true],
+            // staff asked for it next to the employer, copyable (2026-11-27)
+            ['bi-hash', __('Employer Tax ID'), $employee->employer ? trim((string) $employee->employer->employerTaxId) : null, true],
             ['bi-cake2', __('Date of Birth (Full)'), $employee->employeeDob?->format('d/m/Y'), true],
             [null, __('Age'), $employee->age, true],
             ['bi-gender-ambiguous', __('Gender'), $employee->gender, true],
@@ -63,7 +65,7 @@
 @endphp
 <div class="rec-profile">
     @if(!empty($photoLink))
-        <a href="{{ $employee->photo_url }}" target="_blank" rel="noopener noreferrer">
+        <a href="{{ $employee->photo_url }}" target="_blank" rel="noopener noreferrer" data-photo-view data-att-name="{{ $employee->employeeNameEn ?: $employee->employeeNameTh }}">
             <img src="{{ $employee->photo_url }}" class="rec-profile-photo" alt="{{ __('Employee Photo') }}">
         </a>
     @else

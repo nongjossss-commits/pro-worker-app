@@ -288,6 +288,7 @@
                         <a href="#" onclick="event.preventDefault(); viewPDF('{{ asset('storage/' . $employer->{$doc['field']}) }}', '{{ $doc['view'] }}')" class="btn btn-success preview-attach-btn text-white" title="{{ __('View') }}"><i class="bi bi-eye-fill"></i> {{ __('View') }}</a>
                         <a href="{{ route('employers.documents.pdf', ['employer' => $employer->id, 'field' => $doc['field']]) }}" download class="btn btn-danger preview-attach-btn text-white" title="PDF"><i class="bi bi-file-earmark-pdf-fill"></i> PDF</a>
                     </span>
+                    <x-att-pages :url="asset('storage/' . $employer->{$doc['field']})" :name="$doc['label']" class="pv-file-pages" />
                 @else
                     <span class="pv-file-empty">{{ __('No Document') }}</span>
                 @endif

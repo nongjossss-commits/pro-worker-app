@@ -287,6 +287,7 @@ class UserController extends Controller
                 'labor_access_level' => ['nullable', 'in:none,view,edit'],
                 'labor_position' => ['nullable', 'in:labor-team,labor-member,labor-shareholder,labor-accounting'],
                 'staff_code' => ['nullable', 'string', 'max:50'],
+                'delegate_id' => ['nullable', 'integer', Rule::exists('delegates', 'id'), Rule::unique('users', 'delegate_id')->ignore($user->id)],
                 'permissions' => ['nullable', 'array']
             ]);
 
@@ -329,6 +330,10 @@ class UserController extends Controller
                 $updateData['password'] = Hash::make($request->password);
             }
             $user->update($updateData);
+            // the staff record whose signature this user signs with (2026-11-28) — Super Admin only
+            if (Auth::user()->hasRole('super-admin')) {
+                $user->forceFill(['delegate_id' => $request->input('delegate_id') ?: null])->save();
+            }
 
             // Sync Role
             $user->syncRoles([$request->role_name]);
@@ -368,7 +373,7 @@ class UserController extends Controller
                 if ($request->role_name === 'admin') {
                     $checkedPermissions = $request->input('permissions', []);
                     // The permissions Admin doesn't get automatically (AppServiceProvider's Gate::before).
-                    foreach (['move-attachments', 'view-attachment-archive'] as $delegated) {
+                    foreach (['move-attachments', 'view-attachment-archive', 'approve-expense-claims', 'manage-expense-claims'] as $delegated) {
                         if (!\Spatie\Permission\Models\Permission::where('name', $delegated)->exists()) {
                             continue;
                         }

@@ -822,6 +822,33 @@ if (typeof window.financialManager === 'undefined') {
                 return over > 0.005 ? Math.round(over * 100) / 100 : 0;
             },
 
+            /** Work expenses recorded on this employee's job card ({total, n, grp, claimed}) — 2026-11-28. */
+            itemExpense(itemId) {
+                const it = this.productionItems.find(p => p.id == itemId);
+                return it && it.expense ? it.expense : null;
+            },
+            /** Cost of a bill's people: total of their work expenses, how many have some, average per head. */
+            billExpense(t) {
+                const items = (t && Array.isArray(t.items)) ? t.items : [];
+                let total = 0, people = 0;
+                items.forEach(i => { const e = this.itemExpense(i.id); if (e && e.total > 0) { total += e.total; people++; } });
+                return { total: Math.round(total * 100) / 100, people, heads: items.length, perHead: items.length ? total / items.length : 0 };
+            },
+            /** The employee's expense popup (employee-expenses.js), on top of this one. */
+            openItemExpense(itemId) {
+                const it = this.productionItems.find(p => p.id == itemId);
+                if (!it || !it.expense_ctx || !window.EXPENSE_CFG) return;
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'js-expense-btn d-none';
+                b.dataset.employeeId = it.employee_id;
+                b.dataset.contextType = it.expense_ctx.type;
+                b.dataset.contextId = it.expense_ctx.id;
+                document.body.appendChild(b);
+                b.click();
+                setTimeout(() => b.remove(), 0);
+            },
+
             /** Received for this person on this bill (individual collection). */
             itemCollectedAmount(itemId) {
                 return (this.editingTransaction.itemPayments || this.editingTransaction.item_payments || [])

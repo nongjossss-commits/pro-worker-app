@@ -494,6 +494,7 @@
                         @can('manage-tickets')
                         <li><a class="dropdown-item" href="#" id="bulk-generate-pdf-btn"><i class="bi bi-file-earmark-pdf me-2"></i>{{ __('Automated PDF') }}</a></li>
                         @endcan
+                @include('employee_expenses._selection_items', ['menu' => 'renewal', 'tab' => $currentTab->id])
                     </ul>
                 </div>
 
@@ -511,6 +512,7 @@
     </div>
 
     {{-- Employers List --}}
+    @include('employee_expenses._filter')
     <div class="accordion" id="employersAccordion">
         @foreach($employers as $employer)
             @php

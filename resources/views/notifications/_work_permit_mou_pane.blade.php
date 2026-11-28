@@ -11,7 +11,7 @@
 <div class="row">
     {{-- Left Column --}}
     <div class="col-lg-6">
-        <h4 class="mb-3 border-bottom pb-2">ขอต่อ ({{ $forRenewal->count() }} รายการ)</h4>
+        <h4 class="mb-3 border-bottom pb-2">ขอต่อ (<span class="notif-sub-count">{{ $forRenewal->count() }}</span> รายการ)</h4>
         <div class="emp-tile-grid">
             @forelse($forRenewal as $notification)
                 @include('notifications._notification_item', ['notification' => $notification, 'itemNumber' => $loop->iteration])
@@ -23,7 +23,7 @@
 
     {{-- Right Column --}}
     <div class="col-lg-6">
-        <h4 class="mb-3 border-bottom pb-2">ขอรับใหม่ ({{ $forNewApplication->count() }} รายการ)</h4>
+        <h4 class="mb-3 border-bottom pb-2">ขอรับใหม่ (<span class="notif-sub-count">{{ $forNewApplication->count() }}</span> รายการ)</h4>
         <div class="emp-tile-grid">
             @forelse($forNewApplication as $notification)
                  @include('notifications._notification_item', ['notification' => $notification, 'itemNumber' => $loop->iteration])

@@ -63,13 +63,17 @@ class PruneDownloadFiles extends Command
             }
         }
 
-        // Working folders left behind by a failed job.
+        // Working folders left behind by a failed job (also the expense-claim
+        // documents' downloads/tmp_claim_{task} — ProcessExpenseClaimPdf).
+        $tempDirs = [];
         $tempRoot = storage_path('app/temp_downloads');
         if (is_dir($tempRoot)) {
-            foreach (File::directories($tempRoot) as $dir) {
-                if (filemtime($dir) < $cutoff->timestamp) {
-                    $dryRun ? $this->line("DRY: {$dir}/") : File::deleteDirectory($dir);
-                }
+            $tempDirs = File::directories($tempRoot);
+        }
+        $tempDirs = array_merge($tempDirs, glob(storage_path('app/private/downloads/tmp_claim_*'), GLOB_ONLYDIR) ?: []);
+        foreach ($tempDirs as $dir) {
+            if (filemtime($dir) < $cutoff->timestamp) {
+                $dryRun ? $this->line("DRY: {$dir}/") : File::deleteDirectory($dir);
             }
         }
 

@@ -232,7 +232,7 @@
             <span class="preview-label">{{ __('Exam Hospital') }}</span>
             {!! $val($employee->medical_hospital_name ?? null) !!}
         </div>
-        <div class="preview-field">
+        <div class="preview-field {{ $employee->medical_certificate_path ? 'pv-l' : '' }}">
             <span class="preview-label">{{ __("Doctor's Certificate") }}</span>
             @if($employee->medical_certificate_path)
                 <div>
@@ -243,6 +243,8 @@
                         <i class="bi bi-file-earmark-pdf-fill"></i> PDF
                     </a>
                 </div>
+                {{-- its pages, like the edit page: hover = bigger, click = viewer (2026-11-28) --}}
+                <x-att-pages :url="Storage::disk('public')->url($employee->medical_certificate_path)" :name="__('Doctor\'s Certificate')" class="mt-1" />
             @else
                 <span class="preview-value text-muted-empty">-</span>
             @endif
@@ -285,7 +287,7 @@
             </div>
         @endif
 
-        <div class="preview-field">
+        <div class="preview-field {{ $employee->insurance_document_path_private ? 'pv-l' : '' }}">
             <span class="preview-label">{{ __('Insurance Attachment') }}</span>
             @if($employee->insurance_document_path_private)
                 <div>
@@ -296,6 +298,7 @@
                         <i class="bi bi-file-earmark-pdf-fill"></i> PDF
                     </a>
                 </div>
+                <x-att-pages :url="Storage::disk('public')->url($employee->insurance_document_path_private)" :name="__('Insurance Attachment')" class="mt-1" />
             @else
                 <span class="preview-value text-muted-empty">-</span>
             @endif
@@ -363,6 +366,8 @@
                             <i class="bi bi-file-earmark-pdf-fill"></i> PDF
                         </a>
                     </span>
+                    {{-- the pages, right here: hover = bigger, click = viewer (2026-11-28) --}}
+                    <x-att-pages :url="$url" :name="$label" class="pv-file-pages" />
                 @else
                     <span class="pv-file-empty">{{ __('No Document') }}</span>
                 @endif

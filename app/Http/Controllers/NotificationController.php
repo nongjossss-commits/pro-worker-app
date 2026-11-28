@@ -748,11 +748,30 @@ class NotificationController extends Controller
     }
 
     // Add this new method to the controller
-    public function cancel(\App\Models\Notification $notification)
+    public function cancel(Request $request, \App\Models\Notification $notification)
     {
         // Here you can add logic to flag the employee or notification
         // For now, we will just delete it as a simple cancel action.
         $notification->update(['status' => 'cancelled']);
+
+        // The Notifications page cancels without reloading (2026-11-27): it moves
+        // the item to the Cancelled tab itself, using the item rendered here in
+        // its cancelled state (card or table row, like the page shows it).
+        if ($request->expectsJson()) {
+            $notification->refresh()->load(['employee.employer.addresses', 'employer.addresses']);
+            $title = $notification->employee ? $notification->employee->getRawOriginal('employeeTitleTh') : null;
+
+            return response()->json([
+                'success' => true,
+                'message' => 'ยกเลิกการแจ้งเตือนเรียบร้อยแล้ว',
+                'html' => view($request->input('view') === 'table' ? 'notifications._notification_table_row' : 'notifications._notification_item', [
+                    'notification' => $notification,
+                    'itemNumber' => '',
+                ])->render(),
+                // same buckets as the gender counts on each tab
+                'gender' => $title === 'นาย' ? 'male' : (in_array($title, ['นางสาว', 'นาง'], true) ? 'female' : null),
+            ]);
+        }
 
         // Determine active tab for redirect
         $activeTab = $notification->type;

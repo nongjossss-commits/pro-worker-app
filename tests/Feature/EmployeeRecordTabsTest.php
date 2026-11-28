@@ -135,6 +135,22 @@ class EmployeeRecordTabsTest extends TestCase
         $this->assertStringContainsString(' pv-key"', $html);
     }
 
+    public function test_employee_preview_header_shows_the_employer_tax_id_with_copy(): void
+    {
+        // 2026-11-27: staff asked for the employer's ID number next to the employer
+        $employee = $this->employee();
+        $employee->employer->forceFill(['employerTaxId' => '0105559876543'])->saveQuietly();
+
+        $preview = $this->actingAs($this->admin())
+            ->get(route('global.preview', ['type' => 'employee', 'id' => $employee->id]))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/rec-fact-label">' . preg_quote(e(__('Employer Tax ID')), '/') . '<\/span>\s*<span class="rec-fact-value">0105559876543<\/span><button type="button" class="pv-copy" data-copy="0105559876543"/', $preview);
+
+        // no number recorded → a dash, no copy button
+        $employee->employer->forceFill(['employerTaxId' => null])->saveQuietly();
+        $preview = $this->get(route('global.preview', ['type' => 'employee', 'id' => $employee->id]))->getContent();
+        $this->assertMatchesRegularExpression('/rec-fact-label">' . preg_quote(e(__('Employer Tax ID')), '/') . '<\/span>\s*<span class="rec-fact-value text-muted-empty">-<\/span>/', $preview);
+    }
+
     public function test_employer_preview_is_tabbed_in_a_fixed_frame(): void
     {
         $employer = Employer::factory()->create([

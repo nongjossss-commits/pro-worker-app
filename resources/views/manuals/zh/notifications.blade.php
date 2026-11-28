@@ -23,7 +23,7 @@
 
 <h5>3. 取消/删除通知</h5>
 <div class="manual-step">
-    点击某条通知上的 X 图标 —— 仅拥有 <code>cancel-notifications</code> 权限的用户可操作
+    点击某条通知上的 X 图标 —— 仅拥有 <code>cancel-notifications</code> 权限的用户可操作 · 确认后<strong>页面不会刷新</strong> —— 该条目从当前标签滑出，移到“已取消项目”标签的最上方（可恢复 / 永久删除），标签上的数量立即更新，可直接处理下一条
 </div>
 
 <h5>4. 延长通知提醒</h5>

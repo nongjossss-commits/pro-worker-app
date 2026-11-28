@@ -72,6 +72,11 @@
     </div>
 </div>
 
+<h5>Employer attachments: see the pages · point to magnify · Ctrl+V adds pages</h5>
+<div class="manual-step">
+    Attachment cards (and the Attached Files tab of the employer preview, whose window takes nearly the whole screen and follows its size / zoom) show the pages of each file as far as the width allows · point at a page = about 6× bigger, away = back (a long file shows all its pages above to point at one by one) · click = view in the same window at that page · click a card and press <strong>Ctrl+V</strong> or drop files on it = <strong>add pages after</strong> the attached ones (not replace), then Save
+</div>
+
 <h4><i class="bi bi-lightbulb me-2"></i>Things to know / Tips</h4>
 
 <div class="manual-tip">

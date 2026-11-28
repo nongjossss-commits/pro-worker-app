@@ -92,7 +92,45 @@
                 <i class="bi bi-file-earmark-text me-1"></i> {{ __('Quotations') }}
             </a>
         </li>
+        {{-- expense claims from job-card work expenses (2026-11-27) — own page --}}
+        <li class="nav-item">
+            <a class="nav-link" href="{{ route('expense-claims.index') }}">
+                <i class="bi bi-receipt-cutoff me-1"></i> {{ __('Expense Claims') }}
+            </a>
+        </li>
     </ul>
+
+    {{-- expense claims at a glance (2026-11-28) — details: Expense Claims page --}}
+    @if($tab === 'overview' && \Illuminate\Support\Facades\Schema::hasTable('expense_claims')
+        && (auth()->user()->can('view-finance') || auth()->user()->can('manage-expense-claims') || auth()->user()->can('approve-expense-claims')))
+        @php $xc = \App\Services\Expenses\ExpenseClaimReport::hubSummary(); @endphp
+        <div class="card shadow-sm mb-4 border-warning">
+            <div class="card-header py-2 d-flex align-items-center">
+                <strong class="small"><i class="bi bi-receipt-cutoff me-1 text-warning"></i>{{ __('Expense claims') }}</strong>
+                <a href="{{ route('expense-claims.index') }}" class="btn btn-sm btn-outline-warning ms-auto py-0">{{ __('Open') }} <i class="bi bi-arrow-right"></i></a>
+            </div>
+            <div class="card-body py-2">
+                <div class="row g-2 text-center small">
+                    <div class="col-6 col-md-3"><a class="d-block text-decoration-none text-body" href="{{ route('expense-claims.index', ['view' => 'waiting']) }}">
+                        <div class="text-muted">{{ __('Waiting to be claimed') }}</div>
+                        <div class="fs-5 fw-bold text-warning">฿{{ number_format($xc['open']['total'], 2) }}</div>
+                        <div class="text-muted">{{ $xc['open']['n'] }} {{ __('items') }} · {{ $xc['open']['people'] }} {{ __('people') }}</div></a></div>
+                    <div class="col-6 col-md-3"><a class="d-block text-decoration-none text-body" href="{{ route('expense-claims.index', ['view' => 'claims', 'status' => 'pending']) }}">
+                        <div class="text-muted">{{ __('Awaiting approval') }}</div>
+                        <div class="fs-5 fw-bold">฿{{ number_format($xc['pending']['total'], 2) }}</div>
+                        <div class="text-muted">{{ $xc['pending']['n'] }} {{ __('claims') }}</div></a></div>
+                    <div class="col-6 col-md-3"><a class="d-block text-decoration-none text-body" href="{{ route('expense-claims.index', ['view' => 'claims', 'status' => 'approved']) }}">
+                        <div class="text-muted">{{ __('Approved — awaiting payment') }}</div>
+                        <div class="fs-5 fw-bold {{ $xc['approved']['total'] > 0 ? 'text-danger' : 'text-success' }}">฿{{ number_format($xc['approved']['total'], 2) }}</div>
+                        <div class="text-muted">{{ $xc['approved']['n'] }} {{ __('claims') }}@if($xc['approved']['oldest_days'] > 0) · <span class="text-danger">{{ __(':n days waiting', ['n' => $xc['approved']['oldest_days']]) }}</span>@endif</div></a></div>
+                    <div class="col-6 col-md-3"><a class="d-block text-decoration-none text-body" href="{{ route('expense-claims.index', ['view' => 'claims', 'status' => 'paid']) }}">
+                        <div class="text-muted">{{ __('Paid this month') }}</div>
+                        <div class="fs-5 fw-bold text-success">฿{{ number_format($xc['paid_month']['total'], 2) }}</div>
+                        <div class="text-muted">{{ $xc['paid_month']['n'] }} {{ __('claims') }}</div></a></div>
+                </div>
+            </div>
+        </div>
+    @endif
 
     @if($tab === 'overview')
     @include('financial.tabs.overview')

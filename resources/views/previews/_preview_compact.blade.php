@@ -105,8 +105,9 @@
     /* Attached files: compact chips — name on the left, View / PDF on the right; empty slots faded. */
     :is(.emp-preview, .empr-preview) .pv-files {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(17rem, 22vw, 30rem)), 1fr));
         gap: .45rem .6rem;
+        align-items: start; /* an empty slot keeps its own height next to one showing pages */
     }
     :is(.emp-preview, .empr-preview) .pv-file {
         display: flex; align-items: center; gap: .5rem; min-width: 0;
@@ -115,6 +116,8 @@
         border-radius: .5rem;
         background: var(--bs-body-bg);
     }
+    :is(.emp-preview, .empr-preview) .pv-file.has-file { flex-wrap: wrap; }
+    :is(.emp-preview, .empr-preview) .pv-file .pv-file-pages { flex: 1 1 100%; }
     :is(.emp-preview, .empr-preview) .pv-file.has-file { border-color: rgba(var(--bs-success-rgb), .45); background: rgba(var(--bs-success-rgb), .06); }
     :is(.emp-preview, .empr-preview) .pv-file.is-empty { border-style: dashed; opacity: .7; }
     /* Recorded as attached but not on the server — stands out in red (previews: $missing). */
@@ -142,9 +145,11 @@
         #universalPreviewModal .modal-body:has(> :is(.emp-preview, .empr-preview)) { padding: .5rem; }
         .emp-preview.content-section { padding: .75rem; }
     }
-    /* Bigger window: wider, nearly the full screen height. */
+    /* The window follows the real screen (and the browser zoom): nearly the full
+       width and height at any size — no fixed 1600px cap (2026-11-28) — so wide
+       screens get more columns of data and more page pictures per attached file. */
     @media (min-width: 576px) {
-        #universalPreviewModal .modal-dialog:has(:is(.emp-preview, .empr-preview)) { max-width: min(96vw, 1600px); margin-top: .75rem; margin-bottom: .75rem; }
+        #universalPreviewModal .modal-dialog:has(:is(.emp-preview, .empr-preview)) { width: 97vw; max-width: 97vw; margin: .75rem auto; }
         #universalPreviewModal .modal-content:has(:is(.emp-preview, .empr-preview)) { height: calc(100vh - 1.5rem); }
     }
 </style>

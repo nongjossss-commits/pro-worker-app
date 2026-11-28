@@ -133,6 +133,30 @@
                 window.addEventListener('touchmove', (e) => this.onDrag(e), {passive: false});
                 window.addEventListener('touchend', () => this.stopDrag());
 
+                // Ctrl+V while the scanner is open (camera / review): the pasted
+                // screenshot or copied files are ADDED as pages (2026-11-28).
+                // Capture phase on window, so it runs before the page's own
+                // paste handling (public/js/attach-ui.js) and stops it.
+                window.addEventListener('paste', (e) => {
+                    if (!this.isOpen) return;
+                    const t = e.target;
+                    if (t && t.matches && t.matches('input:not([type=file]), textarea, [contenteditable="true"]')) return;
+                    const dt = e.clipboardData;
+                    let files = dt ? Array.from(dt.files || []) : [];
+                    if (!files.length && dt && dt.items) files = Array.from(dt.items).filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
+                    files = files.filter(f => f.type.startsWith('image/') || f.type === 'application/pdf');
+                    if (!files.length) return;
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    if (this.view === 'crop' || this.isLoading || this.isProcessing) {
+                        if (window.appToast) appToast(window.ScannerText && ScannerText.finishFirst || 'Finish the current step first, then paste again.', 'warning');
+                        return;
+                    }
+                    this.handleImport({ target: { files: files, value: '' } }, true).then(() => {
+                        if (window.appToast) appToast((window.ScannerText && ScannerText.pasted || ':n page(s) added').replace(':n', files.length), 'success');
+                    });
+                }, true);
+
                 // Watch activeFilter for live preview
                 this.$watch('activeFilter', () => {
                      if (this.view === 'crop') {
@@ -167,8 +191,13 @@
                 this.view = 'camera';
                 this.scanMode = 'document'; // Default
 
-                // Handle Edit Mode (Initial File or Files Object)
-                if (detail.files && detail.files.length > 0) {
+                // Handle Edit Mode (Initial File or Files Object). Both = ADD to the
+                // attached file (Ctrl+V / drop on a card that already has one,
+                // 2026-11-28): its pages first, then the new ones.
+                if (detail.initialUrl && detail.files && detail.files.length > 0) {
+                    await this.loadInitialFile(detail.initialUrl);
+                    await this.handleImport({ target: { files: detail.files, value: '' } }, true);
+                } else if (detail.files && detail.files.length > 0) {
                      console.log('Importing files directly');
                      await this.handleImport({ target: { files: detail.files, value: '' } }, true); // Pass true to indicate direct file loading
                 } else if (detail.initialUrl) {

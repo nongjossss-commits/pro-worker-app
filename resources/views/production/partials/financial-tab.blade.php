@@ -43,11 +43,37 @@
             ->with('employeeWithTrashed')
             ->get()
     );
+
+    // Work expenses recorded on these employees' job cards (2026-11-28) — the
+    // cost per head shown on each installment; click a total for the details.
+    // Pre-Production / Workflow: the card is the production item; Registration /
+    // Renewal: the employee on this order's resolution tab.
+    $expUser = auth()->user();
+    $canSeeExpenses = $expUser && ($expUser->can('create-employee-expenses') || $expUser->can('manage-expense-claims') || $expUser->can('approve-expense-claims') || $expUser->can('view-finance'));
+    $expenseCtxType = str_starts_with((string) $production->status, 'registration_resolution') ? 'registration'
+        : (str_starts_with((string) $production->status, 'renewal_resolution') ? 'renewal' : 'production_item');
+    $expenseByItem = [];
+    if ($canSeeExpenses && $financeItems->isNotEmpty() && \Illuminate\Support\Facades\Schema::hasTable('employee_expenses')) {
+        $rows = \App\Models\EmployeeExpense::whereIn('employee_id', $financeItems->pluck('employee_id')->filter()->unique())
+            ->where(function ($q) use ($financeItems, $production, $expenseCtxType) {
+                $q->where(fn ($q) => $q->where('context_type', 'production_item')->whereIn('context_id', $financeItems->pluck('id')));
+                if ($expenseCtxType !== 'production_item' && $production->resolution_tab_id) {
+                    $q->orWhere(fn ($q) => $q->where('context_type', $expenseCtxType)->where('context_id', $production->resolution_tab_id));
+                }
+            })
+            ->selectRaw('employee_id, context_type, context_id, count(*) as n, sum(total) as total, sum(case when in_group then 1 else 0 end) as grp, sum(case when expense_claim_id is null then 0 else 1 end) as claimed')
+            ->groupBy('employee_id', 'context_type', 'context_id')->get();
+        foreach ($financeItems as $it) {
+            $hit = $rows->first(fn ($r) => ($r->context_type === 'production_item' && (int) $r->context_id === (int) $it->id)
+                || ($r->context_type !== 'production_item' && (int) $r->employee_id === (int) $it->employee_id));
+            $expenseByItem[$it->id] = $hit ? ['total' => round((float) $hit->total, 2), 'n' => (int) $hit->n, 'grp' => (int) $hit->grp, 'claimed' => (int) $hit->claimed] : null;
+        }
+    }
 @endphp
 <div x-data="financialManager({
     financialGroups: {{ json_encode($production->financialGroups) }},
     transactions: {{ json_encode($production->financialGroups->pluck('transactions')->flatten()) }},
-    productionItems: {{ json_encode($financeItems->map(function($item) use ($tabStepIds, $financeCardCancelled, $resolutionCancelStatus) {
+    productionItems: {{ json_encode($financeItems->map(function($item) use ($tabStepIds, $financeCardCancelled, $resolutionCancelStatus, $expenseByItem, $expenseCtxType, $production, $canSeeExpenses) {
         $lastStepName = null;
         $emp = $item->employee ?? ($item->employee_id ? $item->employeeWithTrashed : null);
         $tempData = $item->new_employee_data;
@@ -83,7 +109,13 @@
             'work_permit' => $emp ? $emp->employeeWorkPermit : ($tempData['work_permit'] ?? ''),
             'id_number' => $emp ? $emp->employee_id_number : ($tempData['id_number'] ?? ''),
             'ra_number' => $emp ? $emp->name_list_number : '',
-            'reference_id' => $emp ? $emp->employee_reference_id : ''
+            'reference_id' => $emp ? $emp->employee_reference_id : '',
+            // work expenses of this employee's job card — total / count / in a group / on a claim (2026-11-28)
+            'expense' => $expenseByItem[$item->id] ?? null,
+            'expense_ctx' => ($canSeeExpenses && $item->employee_id) ? [
+                'type' => $expenseCtxType,
+                'id' => $expenseCtxType === 'production_item' ? $item->id : $production->resolution_tab_id,
+            ] : null,
         ];
     })) }},
     employees: {{ json_encode(($employees ?? collect())->map(function($emp) use ($tabStepIds) {
@@ -707,6 +739,13 @@ class="row">
                                         <template x-if="t.credit_amount > 0">
                                             <div class="small text-danger mt-1">
                                                 <i class="bi bi-file-earmark-minus-fill me-1"></i>ใบลดหนี้: <span x-text="formatCurrency(t.credit_amount)"></span>
+                                            </div>
+                                        </template>
+                                        {{-- work expenses of this installment's people (cost) — 2026-11-28 --}}
+                                        <template x-if="billExpense(t).total > 0">
+                                            <div class="small mt-1 text-warning-emphasis" :title="@js(__("Work expenses recorded on these employees' job cards"))">
+                                                <i class="bi bi-receipt-cutoff me-1"></i>{{ __('Work expenses') }}: <strong x-text="formatCurrency(billExpense(t).total)"></strong>
+                                                <span class="text-muted">· {{ __('per head') }} <span x-text="formatCurrency(billExpense(t).perHead)"></span></span>
                                             </div>
                                         </template>
                                         <div x-show="t.slip_path" class="mt-1">
@@ -1526,6 +1565,12 @@ class="row">
                                     <div x-show="editingTransaction.discount_amount > 0"><span class="text-muted">Discount:</span> <span class="fw-bold text-warning" x-text="'-' + formatCurrency(editingTransaction.discount_amount)"></span></div>
                                     <div><span class="text-muted">Paid:</span> <span class="fw-bold text-success" x-text="formatCurrency(editingTransaction.paid_amount || 0)"></span></div>
                                     <div><span class="text-muted">Remaining:</span> <span class="fw-bold text-danger" x-text="formatCurrency(Math.max(0, editingTransaction.amount - (parseFloat(editingTransaction.discount_amount) || 0) - (editingTransaction.paid_amount || 0)))"></span></div>
+                                    <div class="w-100" x-show="billExpense(editingTransaction).total > 0" x-cloak>
+                                        <span class="text-muted"><i class="bi bi-receipt-cutoff me-1 text-warning"></i>{{ __('Work expenses of these employees') }}:</span>
+                                        <span class="fw-bold text-warning-emphasis" x-text="formatCurrency(billExpense(editingTransaction).total)"></span>
+                                        <span class="text-muted">(<span x-text="billExpense(editingTransaction).people"></span>/<span x-text="billExpense(editingTransaction).heads"></span> {{ __('people') }} · {{ __('per head') }} <span x-text="formatCurrency(billExpense(editingTransaction).perHead)"></span>)</span>
+                                        <span class="text-muted small">— {{ __("click an employee's expense amount below for the details") }}</span>
+                                    </div>
                                 </div>
                                 {{-- a price lowered below what was already received: asked on Update (2026-11-21) --}}
                                 <div class="alert alert-warning py-1 px-2 small mb-3" x-show="editOverpaidBy > 0" x-cloak>
@@ -1802,6 +1847,11 @@ class="row">
                                                 <span x-show="item.deleted" class="badge bg-danger flex-shrink-0" style="font-size: 0.6em;" title="{{ __('Deleted (in the trash) after being billed — stays on its bill') }}"><i class="bi bi-trash3 me-1"></i>{{ __('Deleted') }}</span>
                                                 <span x-show="editTierOverrides[item.id] && !isLeavingBill(item)" class="badge bg-warning text-dark flex-shrink-0" style="font-size: 0.6em;" x-text="'{{ __('New price') }} ' + formatCurrency(editItemPrice(item.id))"></span>
                                                 <span x-show="itemHasCollected(item.id)" class="badge bg-success-subtle text-success-emphasis flex-shrink-0" style="font-size: 0.6em;" x-text="'{{ __('Received') }} ' + formatCurrency(itemCollectedAmount(item.id))"></span>
+                                                <button type="button" x-show="itemExpense(item.id)" class="badge border-0 bg-warning-subtle text-warning-emphasis flex-shrink-0" style="font-size: 0.6em;" @click.prevent.stop="openItemExpense(item.id)"
+                                                        :title="@js(__('Work expenses — click for the details'))">
+                                                    <i class="bi bi-receipt-cutoff me-1"></i><span x-text="'{{ __('Expenses') }} ' + formatCurrency(itemExpense(item.id) ? itemExpense(item.id).total : 0)"></span>
+                                                    <span x-show="itemExpense(item.id) && itemExpense(item.id).grp" class="ms-1">· {{ __('Group') }}</span>
+                                                </button>
                                                 {{-- the price can change even after money was received (2026-11-21) --}}
                                                 <button type="button" class="btn btn-sm btn-outline-primary py-0 px-1 flex-shrink-0" style="font-size: 0.65rem;"
                                                         x-show="pricingMode === 'per_head' && pricingTiers.length > 0 && !isLeavingBill(item) && selectedTransactionItems.some(v => v == item.id)"

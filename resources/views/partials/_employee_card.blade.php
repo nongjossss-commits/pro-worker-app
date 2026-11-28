@@ -125,7 +125,7 @@
         <div class="position-relative flex-shrink-0" style="margin-right: 1rem;">
             <img src="{{ $employee->employeePhoto ? asset('storage/' . $employee->employeePhoto) : asset('images/default-profile.png') }}"
                 loading="lazy"
-                alt="Photo" class="employee-photo-thumb" style="width: 48px; height: 48px; object-fit: cover; border-radius: 50%;">
+                alt="Photo" class="employee-photo-thumb" style="width: 48px; height: 48px; object-fit: cover; border-radius: 50%;" @if($employee->employeePhoto) data-photo-view data-att-name="{{ $employee->employeeNameEn ?: $employee->employeeNameTh }}" @endif>
             @if(isset($employee->financialStatus))
                 @if($employee->financialStatus === 'paid')
                     <span class="position-absolute bottom-0 start-100 translate-middle badge rounded-pill bg-success border border-white" title="{{ __('Fully Paid') }}" style="font-size: 0.6rem; padding: 0.25em 0.4em;">

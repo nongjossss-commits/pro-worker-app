@@ -896,11 +896,11 @@ public function create(Request $request) // เพิ่ม Request $request เ
             'employee_doc_16' => 'nullable|file|mimes:pdf,jpg,jpeg,png',
             'employee_doc_17' => 'nullable|file|mimes:pdf,jpg,jpeg,png',
             'employee_doc_18' => 'nullable|file|mimes:pdf,jpg,jpeg,png',
-            'passport_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:2048',
-            'visa_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:2048',
-            'work_permit_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:2048',
-            'pink_card_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:2048',
-            'insurance_attachment' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:2048',
+            'passport_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png', // no own size cap — the server's limit, like employee_doc_N (2026-11-28)
+            'visa_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png', // no own size cap — the server's limit, like employee_doc_N (2026-11-28)
+            'work_permit_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png', // no own size cap — the server's limit, like employee_doc_N (2026-11-28)
+            'pink_card_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png', // no own size cap — the server's limit, like employee_doc_N (2026-11-28)
+            'insurance_attachment' => 'nullable|file|mimes:pdf,jpg,jpeg,png', // no own size cap — the server's limit, like employee_doc_N (2026-11-28)
         ]);
 
         // --- V6 Step 1.5: Insurance type → clear the social-security dates when

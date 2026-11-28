@@ -468,6 +468,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     let displayType = task.type.toUpperCase();
                     if(task.type === 'zip_single') displayType = 'ZIP (Single Folder)';
                     if(task.type === 'pdf_individual') displayType = 'PDF (Individual)';
+                    if(task.type === 'expense_claim_pdf') displayType = @js(__('Expense claim — PDF'));
+                    if(task.type === 'expense_claim_zip') displayType = @js(__('Expense claim — ZIP per person'));
 
                     tbody.innerHTML += `
                         <tr>
@@ -517,6 +519,33 @@ document.addEventListener('DOMContentLoaded', function() {
             loadDownloadTasks();
             downloadCenterModal.show();
         };
+
+        // Documents made in the background elsewhere (e.g. the expense-claim PDF,
+        // 2026-11-28): <form data-bg-download> posts, gets a task id, and the
+        // Download Center shows the progress and starts the download when ready.
+        window.startBackgroundDownload = function (taskId) {
+            if (taskId) autoDownloadTaskIds.add(taskId);
+            window.openDownloadCenter();
+        };
+        document.addEventListener('submit', function (e) {
+            const form = e.target;
+            if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-bg-download')) return;
+            e.preventDefault();
+            const btn = form.querySelector('button');
+            if (btn) btn.disabled = true;
+            fetch(form.action, { method: 'POST', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: new FormData(form) })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data && data.task_id) {
+                        showToast(data.message, 'success');
+                        window.startBackgroundDownload(data.task_id);
+                    } else {
+                        showToast(@js(__('Could not start making the document. Please try again.')), 'danger');
+                    }
+                })
+                .catch(function () { showToast(@js(__('Could not start making the document. Please try again.')), 'danger'); })
+                .finally(function () { if (btn) btn.disabled = false; });
+        });
 
         // Listen for a custom event (optional, if you add a navbar link)
         document.addEventListener('open-download-center', function() {

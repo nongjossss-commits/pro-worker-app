@@ -69,6 +69,11 @@ class PermissionHelper
         'manage-own-workflow' => ['th' => 'จัดการ Workflow ของตนเอง', 'en' => 'Manage Own Workflow', 'zh' => '管理自己的工作流程'],
         'move-attachments' => ['th' => 'โยกย้ายไฟล์แนบ (Move Attachment Files)', 'en' => 'Move Attachment Files', 'zh' => '移动附件文件'],
         'view-attachment-archive' => ['th' => 'ดูไฟล์เดิมที่ถูกแทนที่ (เก็บสำรอง 30 วัน)', 'en' => 'View replaced files (kept 30 days)', 'zh' => '查看被替换的旧文件（保留 30 天）'],
+        // work expenses on job cards + expense claims (2026-11-27)
+        'create-employee-expenses' => ['th' => 'บันทึกรายจ่ายในการ์ดงานลูกจ้าง', 'en' => 'Record work expenses on job cards', 'zh' => '在员工工作卡记录费用'],
+        // given per user by a Super Admin — Admin too (2026-11-28)
+        'manage-expense-claims' => ['th' => 'เจ้าหน้าที่การเงิน: ตั้งเบิก / บันทึกการอนุมัติจากเอกสารที่ผู้มีอำนาจเซ็น / จ่าย / ยกเลิกใบเบิก', 'en' => 'Finance officer: create claims / record an approval signed on paper / pay / cancel', 'zh' => '财务人员：创建报销 / 登记纸质签批 / 付款 / 取消'],
+        'approve-expense-claims' => ['th' => 'ผู้มีอำนาจอนุมัติใบเบิก (อนุมัติในระบบได้โดยตรง)', 'en' => 'Authorised approver of expense claims (approves in the system)', 'zh' => '报销单审批人（在系统中直接批准）'],
     ];
 
     public static function getLabel($permissionName)

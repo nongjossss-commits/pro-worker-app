@@ -7,7 +7,7 @@
     <table class="table table-hover table-sm">
         {{-- Section 1: For Renewal --}}
         <thead class="table-light">
-            <tr><th colspan="8">ขอต่อ ({{ $forRenewal->count() }} รายการ)</th></tr>
+            <tr><th colspan="8">ขอต่อ (<span class="notif-sub-count">{{ $forRenewal->count() }}</span> รายการ)</th></tr>
             <tr>
                 <th style="width: 1%;"><input class="form-check-input" type="checkbox" id="select-all-checkbox-notifications-mou1"></th>
                 <th style="width: 1%;">#</th>
@@ -29,7 +29,7 @@
 
         {{-- Section 2: For New Application --}}
         <thead class="table-light mt-4">
-            <tr><th colspan="8">ขอรับใหม่ ({{ $forNewApplication->count() }} รายการ)</th></tr>
+            <tr><th colspan="8">ขอรับใหม่ (<span class="notif-sub-count">{{ $forNewApplication->count() }}</span> รายการ)</th></tr>
              <tr>
                 <th style="width: 1%;"><input class="form-check-input" type="checkbox" id="select-all-checkbox-notifications-mou2"></th>
                 <th style="width: 1%;">#</th>

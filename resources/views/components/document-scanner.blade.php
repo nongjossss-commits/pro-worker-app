@@ -195,6 +195,9 @@
                             <span x-show="!isSorting && capturedImages.length > 1" class="text-xs text-gray-500 me-auto">
                                 <i class="bi bi-arrows-move me-1"></i>{{ __('Drag a page to move it (phone: press and hold, then drag) — or use Sort Pages') }}
                             </span>
+                            <span x-show="!isSorting" class="text-xs text-primary" :class="capturedImages.length > 1 ? '' : 'me-auto'">
+                                <i class="bi bi-clipboard-plus me-1"></i>{{ __('Ctrl+V adds a copied picture / file as new pages') }}
+                            </span>
                             <span x-show="isSorting" class="text-xs text-warning-emphasis me-auto">
                                 <i class="bi bi-exclamation-circle me-1"></i>{{ __('Tick the pages in the new order, then press ✓ Confirm — saving is locked until then') }}
                             </span>
@@ -512,6 +515,7 @@
 <!-- Load Libraries (CDN) -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>window.ScannerText = {!! json_encode(['pasted' => __(':n page(s) added'), 'finishFirst' => __('Finish the current step first, then paste again.')], JSON_UNESCAPED_UNICODE) !!};</script>
 <script async src="https://docs.opencv.org/4.8.0/opencv.js" onload="document.dispatchEvent(new Event('opencv-loaded'))"></script>
 
 <script src="{{ asset('js/document-scanner.js') }}?v={{ @filemtime(public_path('js/document-scanner.js')) }}"></script>

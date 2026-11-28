@@ -130,7 +130,7 @@ class RoleAndPermissionSeeder extends Seeder
         // Gate::before). 'view-attachment-archive' is created by a migration, so
         // it already exists when this runs and used to be swept in (2026-11-19).
         $adminRole->syncPermissions(
-            Permission::whereNotIn('name', ['view-labor-ledger', 'manage-labor-ledger', 'move-attachments', 'view-attachment-archive'])->get()
+            Permission::whereNotIn('name', ['view-labor-ledger', 'manage-labor-ledger', 'move-attachments', 'view-attachment-archive', 'approve-expense-claims', 'manage-expense-claims'])->get()
         );
 
         // FIX: Corrected all $this.command typos to $this->command

@@ -358,6 +358,7 @@
                 @can('manage-tickets')
                 <li><a class="dropdown-item" href="#" id="bulk-generate-pdf-btn"><i class="bi bi-file-earmark-pdf me-2"></i>{{ __('Automated PDF') }}</a></li>
                 @endcan
+                @include('employee_expenses._selection_items', ['menu' => 'workflow', 'tab' => $activeTab->slug ?? ''])
                 @if($canManage)
                 <li><hr class="dropdown-divider"></li>
                 <li><a class="dropdown-item" href="#" onclick="event.preventDefault(); window.openHandoffSendModal();"><i class="bi bi-send me-2"></i>{{ __('Send to another tab') }}</a></li>
@@ -375,6 +376,7 @@
     </div>
 
     {{-- Accordion List --}}
+    @include('employee_expenses._filter')
     <div class="accordion" id="workflowAccordion">
         @forelse($orders as $order)
             @php

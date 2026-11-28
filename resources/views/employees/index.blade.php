@@ -257,7 +257,7 @@
                         </td>
                         <td>
                             <div class="d-flex align-items-center">
-                                <img src="{{ $employee->employeePhoto ? asset('storage/' . $employee->employeePhoto) : 'https://placehold.co/40x40/e2e8f0/6c757d?text=PIC' }}" alt="Photo" class="employee-photo-thumb" style="width: 40px; height: 40px; object-fit: cover; border-radius: 50%; margin-right: 0.75rem;">
+                                <img src="{{ $employee->employeePhoto ? asset('storage/' . $employee->employeePhoto) : 'https://placehold.co/40x40/e2e8f0/6c757d?text=PIC' }}" alt="Photo" class="employee-photo-thumb" style="width: 40px; height: 40px; object-fit: cover; border-radius: 50%; margin-right: 0.75rem;" @if($employee->employeePhoto) data-photo-view data-att-name="{{ $employee->employeeNameEn ?: $employee->employeeNameTh }}" @endif>
                                 <div>
                                     <div class="fw-bold">
                                         {{ $employee->employeeNameEn ?? 'N/A' }}

@@ -2199,6 +2199,11 @@
     </script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     @include('partials._ui_theme_scripts')
+    @include('partials._return_to_spot')
+    @include('partials._attach_ui')
+    @if(auth()->check() && (auth()->user()->can('create-employee-expenses') || auth()->user()->can('manage-expense-claims') || auth()->user()->can('approve-expense-claims') || auth()->user()->can('view-finance')))
+        @include('employee_expenses._global')
+    @endif
     @include('partials._session_heartbeat')
     @auth
         @include('partials._share_card_scripts')

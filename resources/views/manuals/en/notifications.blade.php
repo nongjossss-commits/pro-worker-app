@@ -23,7 +23,7 @@
 
 <h5>3. Dismiss/delete a notification</h5>
 <div class="manual-step">
-    Click the X icon on a notification — only available to those with the <code>cancel-notifications</code> permission
+    Click the X icon on a notification — only available to those with the <code>cancel-notifications</code> permission · after you confirm, <strong>the page does not reload</strong> — the item slides out of its tab to the top of "Cancelled Items" (with Restore / Delete permanently) and the tab counts update at once, so you can go straight on to the next one
 </div>
 
 <h5>4. Snooze a notification</h5>

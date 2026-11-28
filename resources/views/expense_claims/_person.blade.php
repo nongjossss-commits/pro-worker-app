@@ -1,0 +1,18 @@
+{{-- Who: small photo, name, passport / work permit no., employer — expense claim lists (2026-11-28).
+     @include('expense_claims._person', ['emp' => $employee, 'fallbackId' => $id, 'employer' => $employerName]) --}}
+@php
+    $nm = $emp ? (trim(($emp->employeeTitleEn ?? '') . ' ' . ($emp->getRawOriginal('employeeNameEn') ?? '')) ?: trim(($emp->employeeTitleTh ?? '') . ' ' . ($emp->employeeNameTh ?? ''))) : '#' . ($fallbackId ?? '');
+@endphp
+<div class="d-flex gap-2 align-items-start">
+    @if($emp)<img src="{{ $emp->photo_url }}" class="rounded-circle flex-shrink-0 border" style="width:36px;height:36px;object-fit:cover" alt="">@endif
+    <div class="small" style="line-height:1.25">
+        <div class="fw-bold">{{ $nm }}</div>
+        @if($emp && ($emp->employeePassport || $emp->employeeWorkPermit))
+            <div class="text-muted">
+                @if($emp->employeePassport)<span class="me-2"><i class="bi bi-passport me-1"></i>{{ $emp->employeePassport }}</span>@endif
+                @if($emp->employeeWorkPermit)<span><i class="bi bi-briefcase me-1"></i>{{ $emp->employeeWorkPermit }}</span>@endif
+            </div>
+        @endif
+        @if(!empty($employer))<div class="text-muted">{{ $employer }}</div>@endif
+    </div>
+</div>

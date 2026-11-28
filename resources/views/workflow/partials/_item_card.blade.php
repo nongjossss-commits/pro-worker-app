@@ -150,7 +150,7 @@
                 <div class="d-flex align-items-center gap-3 {{ $overlayClass }}" id="info-container-{{ $item->id }}">
                     {{-- Avatar --}}
                     <div class="avatar-container position-relative">
-                        <img src="{{ $empPhoto }}" class="rounded-circle shadow-sm" style="width: 50px; height: 50px; object-fit: cover;">
+                        <img src="{{ $empPhoto }}" class="rounded-circle shadow-sm" style="width: 50px; height: 50px; object-fit: cover;" @if($item->employee && $item->employee->employeePhoto) data-photo-view data-att-name="{{ $item->employee->employeeNameEn ?: $item->employee->employeeNameTh }}" @endif>
 
                         {{-- Status Badges --}}
                         <span id="badge-completed-{{ $item->id }}" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-success border border-white {{ !$isCompleted ? 'd-none' : '' }}">
@@ -893,6 +893,11 @@
                             <i class="bi bi-pencil-square"></i>
                         </button>
                     @endif
+                @endif
+
+                {{-- Work expenses of this card (2026-11-27) --}}
+                @if($empId)
+                    <x-expense-button :employee-id="$empId" type="production_item" :context-id="$item->id" />
                 @endif
 
                 @if(!$isReadOnly)

@@ -1,0 +1,317 @@
+@extends('layouts.app')
+
+@section('title', $claim->claim_no)
+
+@section('content')
+@php
+    $fileUrl = fn ($f) => route('employee-expenses.file', $f);
+    $u = auth()->user();
+@endphp
+<div class="container-fluid">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div>
+            <h1 class="h3 mb-1"><i class="bi bi-receipt-cutoff me-2 text-warning"></i>{{ __('Expense claim') }} {{ $claim->claim_no }}
+                <span class="badge bg-{{ $claim->statusColor() }} fs-6 align-middle">{{ $claim->statusLabel() }}</span></h1>
+            <div class="small text-muted">
+                {{ __('Created') }} {{ $claim->created_at->format('d/m/Y H:i') }} · {{ $claim->creator->name ?? '-' }}
+                @if($claim->approved_at) · {{ __('Approved') }} {{ $claim->approved_at->format('d/m/Y H:i') }} · {{ $claim->approval_method === 'paper' ? ($claim->approval_signer_name . ' (' . __('signed on paper') . ')') : ($claim->approver->name ?? '-') }}@endif
+                @if($claim->paid_at) · {{ __('Paid') }} {{ $claim->paid_at->format('d/m/Y') }} · {{ $claim->payer->name ?? '-' }}@endif
+                @if($claim->cancelled_at) · {{ __('Cancelled') }} {{ $claim->cancelled_at->format('d/m/Y H:i') }} · {{ $claim->canceller->name ?? '-' }}@endif
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('expense-claims.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>{{ __('Expense Claims') }}</a>
+            {{-- made in the background; the Download Center downloads it when ready (2026-11-28) --}}
+            <form method="POST" action="{{ route('expense-claims.pdf', $claim) }}" data-bg-download class="d-inline">@csrf
+                <button class="btn btn-danger btn-sm"><i class="bi bi-file-earmark-pdf me-1"></i>{{ __('PDF — everything in one file') }}</button></form>
+            <form method="POST" action="{{ route('expense-claims.pdf', $claim) }}" data-bg-download class="d-inline">@csrf<input type="hidden" name="mode" value="per_person">
+                <button class="btn btn-outline-danger btn-sm"><i class="bi bi-file-zip me-1"></i>{{ __('ZIP — one PDF per person') }}</button></form>
+        </div>
+    </div>
+
+    {{-- success / error flash: shown by the layout --}}
+    @if($errors->any())<div class="alert alert-danger py-2">{{ implode(' ', $errors->all()) }}</div>@endif
+
+    {{-- progress: who made, approved and paid it — with the signature that goes on the PDF (2026-11-28) --}}
+    @php
+        $sigOf = fn ($user) => $user ? \App\Support\Signatory::forUser($user) : null;
+        $steps = [
+            ['bi-pencil-square', __('Requested by'), $sigOf($claim->creator), $claim->created_at, true, []],
+        ];
+        if ($claim->approval_method === 'paper') {
+            $extra = [__('Approved on paper — signed :date', ['date' => optional($claim->approval_signed_at)->format('d/m/Y')]),
+                      __('Recorded by :name on :date', ['name' => $claim->approvalRecorder->name ?? '-', 'date' => $claim->approved_at->format('d/m/Y H:i')])];
+            $steps[] = ['bi-check2-circle', __('Approved by'), new \App\Support\Signatory($claim->approval_signer_name ?: '-', null, false), $claim->approval_signed_at, true, $extra, true];
+        } else {
+            $steps[] = ['bi-check2-circle', __('Approved by'), $sigOf($claim->approver), $claim->approved_at, (bool) $claim->approved_at,
+                $claim->approved_at ? [__('Approved in the system')] : []];
+        }
+        $steps[] = ['bi-cash-coin', __('Paid by'), $sigOf($claim->payer), $claim->paid_at, (bool) $claim->paid_at,
+            $claim->paid_at ? [($claim->paidBankAccount ? $claim->paidBankAccount->bank_name . ' ' . $claim->paidBankAccount->account_number : __('No account (not posted to the books)')),
+                __('Proof of payment') . ': ' . $claim->proofs->count() . ' ' . __('files')] : []];
+        $sigUrl = fn ($user) => $user ? \App\Support\Signatory::urlForUser($user) : null;
+        $sigUsers = [$claim->creator, $claim->approval_method === 'paper' ? null : $claim->approver, $claim->payer];
+    @endphp
+    <div class="card shadow-sm mb-3"><div class="card-body py-2">
+        <div class="row g-2 text-center">
+            @foreach($steps as $si => $st)
+                @php [$icon, $label, $who, $when, $done] = $st; $lines = $st[5] ?? []; @endphp
+                <div class="col-md-4">
+                    <div class="border rounded p-2 h-100 {{ $done ? 'border-success' : ($claim->status === 'cancelled' ? '' : 'border-warning-subtle bg-body-tertiary') }}">
+                        <div class="small fw-bold {{ $done ? 'text-success' : 'text-muted' }}"><i class="bi {{ $done ? 'bi-check-circle-fill' : $icon }} me-1"></i>{{ $label }}</div>
+                        @if($done && $who)
+                            @php $su = $sigUrl($sigUsers[$si] ?? null); @endphp
+                            <div style="height:40px" class="d-flex align-items-center justify-content-center">
+                                @if($su)<img src="{{ $su }}" alt="" style="max-height:40px;max-width:160px">@elseif(! empty($st[6]))<a href="{{ route('expense-claims.approval-doc', $claim) }}" target="_blank" class="small"><i class="bi bi-file-earmark-text me-1"></i>{{ __('Signed approval document') }}</a>@else<span class="small text-muted fst-italic">{{ __('no signature saved') }}</span>@endif
+                            </div>
+                            <div class="fw-semibold">{{ $who->name }}</div>
+                            <div class="small text-muted">{{ $when ? $when->format('d/m/Y' . ($si === 0 ? ' H:i' : '')) : '' }}</div>
+                            @foreach($lines as $ln)<div class="small text-muted">{{ $ln }}</div>@endforeach
+                        @else
+                            <div class="small text-muted py-3">{{ $claim->status === 'cancelled' ? '—' : __('Not reached yet') }}</div>
+                        @endif
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    </div></div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-4">
+            <div class="card h-100 border-warning"><div class="card-body">
+                <div class="small text-muted">{{ __('Claim total') }}</div>
+                <div class="display-6 fw-bold text-warning">฿{{ number_format((float) $claim->total, 2) }}</div>
+                <div class="small text-muted">{{ $expenses->count() }} {{ __('items') }} · {{ $expenses->pluck('employee_id')->unique()->count() }} {{ __('people') }} · {{ collect($groups)->filter(fn ($g) => $g['channel'])->count() }} {{ __('payment channels') }}</div>
+                @if(in_array($claim->status, ['approved', 'paid'], true))
+                    @php
+                        $keys = collect($groups)->map(fn ($g) => $g['channel']?->id);
+                        $done = $keys->filter(fn ($k) => $claim->proofs->where('payment_channel_id', $k)->pluck('kind')->unique()->count() === 2)->count();
+                    @endphp
+                    <div class="mt-2 small {{ $done === $keys->count() ? 'text-success' : 'text-warning' }}"><i class="bi bi-paperclip me-1"></i>{{ __('Proof of payment (slip + receipt)') }}: {{ $done }}/{{ $keys->count() }} {{ __('payment channels') }}</div>
+                @endif
+                @if($claim->note)<div class="mt-2 small"><i class="bi bi-chat-left-text me-1"></i>{{ $claim->note }}</div>@endif
+                @if($claim->cancel_reason)<div class="mt-2 small text-danger">{{ __('Reason') }}: {{ $claim->cancel_reason }}</div>@endif
+                @if($claim->status === 'paid')
+                    <div class="mt-2 small">
+                        <i class="bi bi-bank me-1"></i>{{ $claim->paidBankAccount ? $claim->paidBankAccount->bank_name . ' ' . $claim->paidBankAccount->account_number : __('No account (not posted to the books)') }}
+                        @if($claim->paid_slip_path) · <a href="{{ route('expense-claims.slip', $claim) }}" target="_blank">{{ __('Slip') }}</a>@endif
+                        @if($claim->paid_note)<div>{{ $claim->paid_note }}</div>@endif
+                    </div>
+                @endif
+            </div></div>
+        </div>
+        <div class="col-lg-8">
+            <div class="card h-100"><div class="card-body">
+                <div class="fw-bold mb-2">{{ __('Next step') }}</div>
+                @if($claim->status === 'pending')
+                    {{-- two ways to approve (2026-11-28): an authorised approver in the system
+                         (never the person who made the claim), or a finance officer recording
+                         an approval signed on paper — with the scanned signed document --}}
+                    @php
+                        $canDirect = $u->can('approve-expense-claims');
+                        $isMaker = (int) $claim->created_by === (int) $u->id;
+                        $canPaper = $u->can('manage-expense-claims');
+                    @endphp
+                    @if($canDirect && ! $isMaker)
+                        <form method="POST" action="{{ route('expense-claims.approve', $claim) }}" class="d-inline" data-confirm="{{ __('Approve this expense claim of :amount baht?', ['amount' => number_format((float) $claim->total, 2)]) }}">
+                            @csrf<button class="btn btn-success"><i class="bi bi-check2-circle me-1"></i>{{ __('Approve') }}</button>
+                        </form>
+                        <span class="small text-muted ms-2">{{ __('Your approval is recorded with your name and signature.') }}</span>
+                    @elseif($canDirect && $isMaker)
+                        <div class="small text-muted mb-2"><i class="bi bi-person-lock me-1"></i>{{ __('You made this claim, so another authorised approver must approve it.') }}</div>
+                    @endif
+                    @if($canPaper)
+                        <details class="mt-2 border rounded p-2" @if(! $canDirect || $isMaker) open @endif>
+                            <summary class="small fw-bold text-primary" style="cursor:pointer"><i class="bi bi-file-earmark-check me-1"></i>{{ __('Record an approval signed on paper') }}</summary>
+                            <form method="POST" action="{{ route('expense-claims.approve-paper', $claim) }}" enctype="multipart/form-data" class="row g-2 mt-1" x-data="{ who: '{{ $approvers->first()?->id }}' }"
+                                  data-confirm="{{ __('Record that this claim was approved on paper? The signed document is kept with the claim.') }}">
+                                @csrf
+                                <div class="col-md-5"><label class="form-label small mb-0">{{ __('Signed by') }}</label>
+                                    <select name="signer_user_id" class="form-select form-select-sm" x-model="who">
+                                        @foreach($approvers as $ap)<option value="{{ $ap->id }}">{{ \App\Support\Signatory::forUser($ap)->name }}</option>@endforeach
+                                        <option value="">{{ __('Someone else (type the name)') }}</option>
+                                    </select>
+                                    <input name="signer_name" class="form-control form-control-sm mt-1" x-show="who === ''" :required="who === ''" placeholder="{{ __('Name and position of the person who signed') }}">
+                                </div>
+                                <div class="col-md-3"><label class="form-label small mb-0">{{ __('Date signed') }}</label>
+                                    <input type="date" name="signed_at" class="form-control form-control-sm" max="{{ now()->toDateString() }}" value="{{ now()->toDateString() }}" required></div>
+                                <div class="col-md-4"><label class="form-label small mb-0">{{ __('Signed approval document') }} <span class="text-danger">*</span></label>
+                                    <input type="file" name="document" class="form-control form-control-sm" accept="image/*,application/pdf" required></div>
+                                <div class="col-12 d-flex align-items-center gap-2">
+                                    <button class="btn btn-sm btn-outline-success"><i class="bi bi-check2-square me-1"></i>{{ __('Record the approval') }}</button>
+                                    <span class="small text-muted">{{ __('Required: a scan or photo of the document with the signature — kept as evidence of who approved.') }}</span>
+                                </div>
+                            </form>
+                        </details>
+                    @endif
+                    @if(! $canDirect && ! $canPaper)
+                        <div class="text-muted small">{{ __('Waiting for someone allowed to approve expense claims.') }}</div>
+                    @endif
+                @elseif($claim->status === 'approved')
+                    <div class="alert alert-warning py-1 px-2 small mb-2" data-missing-slips data-text="{{ __('Attach the transfer slip of every payment channel below before recording the payment (:n missing).') }}" @if($missingSlips === 0) hidden @endif><i class="bi bi-exclamation-triangle me-1"></i><span>{{ __('Attach the transfer slip of every payment channel below before recording the payment (:n missing).', ['n' => $missingSlips]) }}</span></div>
+                    @can('manage-expense-claims')
+                        <form method="POST" action="{{ route('expense-claims.pay', $claim) }}" enctype="multipart/form-data" class="row g-2 align-items-end" data-confirm="{{ __('Record the payment of :amount baht?', ['amount' => number_format((float) $claim->total, 2)]) }}">
+                            @csrf
+                            <div class="col-md-3"><label class="form-label small mb-0">{{ __('Paid on') }}</label><input type="date" name="paid_at" class="form-control form-control-sm" value="{{ now()->toDateString() }}" max="{{ now()->toDateString() }}" required></div>
+                            <div class="col-md-4"><label class="form-label small mb-0">{{ __('From account') }}</label>
+                                <select name="bank_account_id" class="form-select form-select-sm">
+                                    <option value="">{{ __('— No account (not posted to the books) —') }}</option>
+                                    @foreach($banks as $b)<option value="{{ $b->id }}">{{ $b->bank_name }} {{ $b->account_number }}</option>@endforeach
+                                </select></div>
+                            <div class="col-md-5"><label class="form-label small mb-0">{{ __('Slip') }}</label><input type="file" name="slip" class="form-control form-control-sm" accept="image/*,application/pdf"></div>
+                            <div class="col-md-9"><input name="paid_note" class="form-control form-control-sm" placeholder="{{ __('Note (optional)') }}"></div>
+                            <div class="col-md-3"><button class="btn btn-primary btn-sm w-100" data-pay-btn @disabled($missingSlips > 0)><i class="bi bi-cash-coin me-1"></i>{{ __('Record payment') }}</button></div>
+                        </form>
+                        <div class="small text-muted mt-1">{{ __('With an account picked, the payment is posted to the books as an expense.') }}</div>
+                    @endcan
+                @elseif($claim->status === 'paid')
+                    <div class="text-success"><i class="bi bi-check-circle-fill me-1"></i>{{ __('Paid — complete.') }}</div>
+                    @can('manage-expense-claims')
+                        <form method="POST" action="{{ route('expense-claims.unpay', $claim) }}" class="d-inline" data-confirm="{{ __('Undo this payment? The entry in the books is reversed and the claim is approved and unpaid again.') }}" data-confirm-danger>
+                            @csrf<button class="btn btn-sm btn-outline-danger mt-2"><i class="bi bi-arrow-counterclockwise me-1"></i>{{ __('Undo payment') }}</button>
+                        </form>
+                    @endcan
+                @else
+                    <div class="text-muted"><i class="bi bi-x-circle me-1"></i>{{ __('Cancelled — its expenses could be claimed again.') }}</div>
+                @endif
+
+                @if(in_array($claim->status, ['pending', 'approved'], true))
+                    @can('manage-expense-claims')
+                        <hr>
+                        <form method="POST" action="{{ route('expense-claims.cancel', $claim) }}" class="d-flex gap-2" data-confirm="{{ __('Cancel this expense claim? Its expenses are freed and can go on another claim.') }}" data-confirm-danger>
+                            @csrf
+                            <input name="cancel_reason" class="form-control form-control-sm" placeholder="{{ __('Reason (optional)') }}">
+                            <button class="btn btn-sm btn-outline-danger text-nowrap"><i class="bi bi-x-circle me-1"></i>{{ __('Cancel claim') }}</button>
+                        </form>
+                    @endcan
+                @endif
+            </div></div>
+        </div>
+    </div>
+
+    @foreach($groups as $gi => $g)
+        <div class="card shadow-sm mb-3">
+            <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                <i class="bi bi-qr-code text-warning"></i>
+                @if($g['channel'])
+                    <strong>{{ __('Payment channel') }} #{{ $gi + 1 }}</strong> — {{ $g['channel']->summary() }}
+                    @if($g['channel']->is_shared)<span class="badge bg-info-subtle text-info-emphasis border"><i class="bi bi-people-fill me-1"></i>{{ __('Shared') }}</span>@endif
+                @else
+                    <strong class="text-danger">{{ __('Payment channel not specified yet') }}</strong>
+                @endif
+                <span class="ms-auto">{{ __('Pay through this channel') }}: <strong class="fs-5">฿{{ number_format($g['total'], 2) }}</strong></span>
+            </div>
+            <div class="card-body">
+                @if($g['channel'] && $g['channel']->files)
+                    <div class="xp-thumbs mb-3">
+                        @foreach($g['channel']->files as $i => $f)
+                            @php $u2 = route('payment-channels.file', [$g['channel']->id, $i]); @endphp
+                            <a class="xp-thumb" style="width:120px;height:120px" href="{{ $u2 }}" target="_blank" title="{{ $f['name'] ?? '' }}" data-att-view="{{ $u2 }}" data-att-name="{{ $f['name'] ?? '' }}" data-att-image="{{ str_starts_with($f['mime'] ?? '', 'image/') ? 1 : 0 }}" @unless(str_starts_with($f['mime'] ?? '', 'image/')) data-pdf-thumb="{{ $u2 }}" @endunless>
+                                @if(str_starts_with($f['mime'] ?? '', 'image/'))<img src="{{ $u2 }}" alt="">@else<i class="bi bi-file-earmark-pdf fs-2 text-danger"></i>@endif
+                            </a>
+                        @endforeach
+                    </div>
+                    @if($g['channel']->note)<div class="small text-muted mb-2">{{ $g['channel']->note }}</div>@endif
+                @endif
+                {{-- fill in / change the payment channel right here, until the claim is paid (2026-11-28) --}}
+                @php
+                    $chMissing = ! $g['channel'] || ! $g['channel']->isSpecified();
+                    $canChannel = in_array($claim->status, ['pending', 'approved'], true) && $u->can('manage-expense-claims');
+                @endphp
+                @if($canChannel)
+                    <details class="mb-3 border rounded p-2 {{ $chMissing ? 'border-danger bg-danger-subtle bg-opacity-25' : '' }}" @if($chMissing) open @endif>
+                        <summary class="small fw-bold {{ $chMissing ? 'text-danger' : 'text-primary' }}" style="cursor:pointer">
+                            <i class="bi bi-qr-code me-1"></i>{{ $chMissing ? __('Specify the payment channel now (or leave it for later)') : __('Change the payment channel') }}
+                            @if($g['channel'] && $g['channel']->is_shared)<span class="text-muted fw-normal">— {{ __('a group channel: everyone in the group gets it') }}</span>@endif
+                        </summary>
+                        <form method="POST" action="{{ route('expense-claims.channel', $claim) }}" enctype="multipart/form-data" class="row g-2 mt-1">
+                            @csrf
+                            <input type="hidden" name="channel" value="{{ $g['channel']?->id ?? 0 }}">
+                            @php $cv = $g['channel'] && $g['channel']->isSpecified() ? $g['channel'] : null; @endphp
+                            <div class="col-md-3">
+                                <select name="channel_kind" class="form-select form-select-sm">
+                                    <option value="qr" @selected(($cv->kind ?? 'qr') === 'qr')>QR Code</option>
+                                    <option value="bank" @selected(($cv->kind ?? '') === 'bank')>{{ __('Bank account') }}</option>
+                                    <option value="other" @selected(($cv->kind ?? '') === 'other')>{{ __('Other') }}</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3"><input name="payee_name" class="form-control form-control-sm" value="{{ $cv->payee_name ?? '' }}" placeholder="{{ __('Payee name') }}"></div>
+                            <div class="col-md-3"><input name="bank_name" class="form-control form-control-sm" value="{{ $cv->bank_name ?? '' }}" placeholder="{{ __('Bank') }}"></div>
+                            <div class="col-md-3"><input name="account_number" class="form-control form-control-sm" value="{{ $cv->account_number ?? '' }}" placeholder="{{ __('Account number') }}"></div>
+                            <div class="col-md-6"><input name="channel_note" class="form-control form-control-sm" value="{{ $cv->note ?? '' }}" placeholder="{{ __('Note (e.g. reference no.)') }}"></div>
+                            <div class="col-md-4"><input type="file" name="files[]" class="form-control form-control-sm" accept="image/*,application/pdf" multiple title="{{ __('QR code / payment file') }}"></div>
+                            <div class="col-md-2"><button class="btn btn-sm btn-primary w-100"><i class="bi bi-save me-1"></i>{{ __('Save') }}</button></div>
+                            @if($cv && $cv->files)
+                                <div class="col-12 small">
+                                    @foreach($cv->files as $i => $f)
+                                        <label class="me-3"><input type="checkbox" name="remove_files[]" value="{{ $i }}" class="form-check-input me-1">{{ __('Remove') }} {{ $f['name'] ?? ('#' . ($i + 1)) }}</label>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </form>
+                    </details>
+                @endif
+                {{-- proof of payment for this channel: the slip + the payee's receipt, kept as a pair (2026-11-28) --}}
+                @php
+                    $chKey = $g['channel']?->id;
+                    $chProofs = $claim->proofs->where('payment_channel_id', $chKey);
+                    $canProof = in_array($claim->status, ['approved', 'paid'], true) && $u->can('manage-expense-claims');
+                @endphp
+                @if(in_array($claim->status, ['approved', 'paid'], true) || $chProofs->isNotEmpty())
+                    <div class="row g-2 mb-3">
+                        @foreach(['slip' => [__('Transfer slip / proof of payment'), 'bi-receipt'], 'receipt' => [__("Receipt from the payee's system"), 'bi-file-earmark-check']] as $kind => [$label, $icon])
+                            @php $list = $chProofs->where('kind', $kind); @endphp
+                            {{-- attach box: previews, Ctrl+V / drop, one file per upload, quiet remove (2026-11-28) --}}
+                            <div class="col-md-6" data-attach-wrap @if($kind === 'slip') data-slip-channel="{{ $chKey ?? 0 }}" @endif>
+                                <div class="small fw-bold mb-1"><i class="bi {{ $icon }} me-1"></i>{{ $label }}
+                                    <span class="badge ms-1 {{ $list->isEmpty() ? 'bg-warning text-dark' : 'bg-success' }}" data-attach-count data-empty-text="{{ __('Not attached yet') }}">{{ $list->isEmpty() ? __('Not attached yet') : $list->count() }}</span>
+                                </div>
+                                <x-attach-box
+                                    :files="$list->map(fn ($pf) => \App\Http\Controllers\ExpenseClaimController::proofJson($pf))->values()->all()"
+                                    :upload-url="$canProof ? route('expense-claims.proofs.store', $claim) : null"
+                                    :extra="['channel' => $chKey ?? 0, 'kind' => $kind]"
+                                    :can-delete="$canProof"
+                                    :add-label="$kind === 'slip' ? __('Add slip') : __('Add receipt')" />
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light"><tr><th>{{ __('Employee') }}</th><th>{{ __('Job card') }}</th><th>{{ __('Expense items') }}</th><th>{{ __('Proof of work') }}</th><th class="text-end">{{ __('Amount') }}</th></tr></thead>
+                        <tbody>
+                            @foreach($g['expenses'] as $e)
+                                <tr>
+                                    <td>@include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer->employerNameTh ?? '-'])</td>
+                                    <td class="small">{{ $e->context_label }}<div class="text-muted">{{ $e->created_at->format('d/m/Y') }}</div></td>
+                                    <td class="small">@foreach($e->lines as $l)<div>{{ $l->description }} <span class="text-muted">{{ number_format((float) $l->amount, 2) }}</span></div>@endforeach</td>
+                                    <td><div class="xp-thumbs" data-att-gallery>
+                                        @forelse($e->files as $f)
+                                            <a class="xp-thumb" style="width:56px;height:56px" href="{{ $fileUrl($f) }}" target="_blank" title="{{ $f->original_name }}" data-att-view="{{ $fileUrl($f) }}" data-att-name="{{ $f->original_name }}" data-att-image="{{ $f->isImage() ? 1 : 0 }}" @unless($f->isImage()) data-pdf-thumb="{{ $fileUrl($f) }}" @endunless>
+                                                @if($f->isImage())<img src="{{ $fileUrl($f) }}" alt="">@else<i class="bi bi-file-earmark-pdf text-danger"></i>@endif
+                                            </a>
+                                        @empty<span class="text-muted small">-</span>@endforelse
+                                    </div></td>
+                                    <td class="text-end fw-bold">{{ number_format((float) $e->total, 2) }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    @endforeach
+</div>
+@push('scripts')
+<script>
+// a slip added / removed in an attach box: the pay button and the warning follow, without reloading (2026-11-28)
+document.addEventListener('attach-box:changed', function () {
+    const missing = Array.from(document.querySelectorAll('[data-slip-channel]')).filter(w => !w.querySelector('.atb-tile[data-file-id]')).length;
+    const btn = document.querySelector('[data-pay-btn]');
+    if (btn) btn.disabled = missing > 0;
+    const al = document.querySelector('[data-missing-slips]');
+    if (al) { al.hidden = missing === 0; al.querySelector('span').textContent = al.dataset.text.replace(':n', missing); }
+});
+</script>
+@endpush
+@endsection

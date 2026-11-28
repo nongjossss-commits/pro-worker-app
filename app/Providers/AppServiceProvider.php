@@ -74,7 +74,9 @@ class AppServiceProvider extends ServiceProvider
             // permission. Returning null here (not false) defers to the
             // normal per-user permission check instead of denying outright.
             // Super Admin is untouched — still always bypasses.
-            if ($ability === 'move-attachments' || $ability === 'view-attachment-archive') {
+            // Approving expense claims and handling them (finance officer) are
+            // granted per user by a Super Admin — Admin too (2026-11-28).
+            if (in_array($ability, ['move-attachments', 'view-attachment-archive', 'approve-expense-claims', 'manage-expense-claims'], true)) {
                 return $user->hasRole('super-admin') ? true : null;
             }
 
