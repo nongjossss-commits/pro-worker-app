@@ -29,7 +29,7 @@
         tooBig: ':name is :size — larger than :max, it cannot be uploaded.', pasted: ':n file(s) added to :field',
         armed: 'Ctrl+V to paste a file here', open: 'Open in a new tab', close: 'Close', of: 'of',
         error: 'Could not upload the file.', removeFailed: 'Could not remove the file.',
-        pages: ':n pages', download: 'Download', added: ':n file(s) added to :field — the pages are added after the attached ones',
+        pages: ':n pages', download: 'Download', removeThis: 'Remove this file', added: ':n file(s) added to :field — the pages are added after the attached ones',
     }, window.AttachUIText || {});
     const fill = (s, m) => Object.keys(m).reduce((t, k) => t.split(':' + k).join(m[k]), s);
     const mb = b => (b / 1048576).toFixed(b >= 10485760 ? 0 : 1) + ' MB';
@@ -85,8 +85,13 @@
         return true;
     };
     const waitPdf = () => new Promise(res => { const tick = () => (pdfReady() ? res() : setTimeout(tick, 400)); tick(); });
+    // "//storage/…" (APP_URL ending in "/") would be read as a host named
+    // "storage" — keep such links on this site
+    const fixUrl = u => (typeof u === 'string' && /^\/\/+(storage|files|private)\//.test(u) ? u.replace(/^\/+/, '/') : u);
+    window.attFixUrl = fixUrl;
     const docs = new Map();      // url → Promise<PDFDocumentProxy>
     function getDoc(url) {
+        url = fixUrl(url);
         if (!docs.has(url)) {
             const p = waitPdf().then(() => pdfjsLib.getDocument({ url: url, withCredentials: true }).promise);
             p.catch(() => docs.delete(url));
@@ -178,7 +183,7 @@
         });
     }
     function layoutStrip(strip) {
-        const url = strip.dataset.attPages, kind = strip.dataset.attKind, name = strip.dataset.attName || '';
+        const url = fixUrl(strip.dataset.attPages), kind = strip.dataset.attKind, name = strip.dataset.attName || '';
         if (!url || strip.clientWidth === 0) return;
         if (kind === 'image') {
             if (!strip.dataset.sig) {
@@ -272,6 +277,9 @@
         } else if (el.closest('[data-att-pages].has-more')) { // the fan-out is above: below the strip
             left = r.left + r.width / 2 - w / 2;
             top = r.bottom + 6;
+        } else if (el.classList.contains('atb-tile')) { // beside the tile, never on it: its remove button stays in sight (2026-11-28)
+            left = r.right + 10 + w <= vw - pad ? r.right + 10 : (r.left - 10 - w >= pad ? r.left - 10 - w : r.left + r.width / 2 - w / 2);
+            top = r.top + r.height / 2 - total / 2;
         } else { // grows out of the picture itself
             left = r.left + r.width / 2 - w / 2;
             top = r.top + r.height / 2 - total / 2;
@@ -290,7 +298,7 @@
         const isImg = el.dataset.attImage === '1' || (!isPdfName(el.dataset.attView) && /\.(png|jpe?g|gif|webp|bmp)($|\?)/i.test(el.dataset.attView || ''));
         img.onload = () => { if (megaFor === el) { m.classList.remove('loading'); placeMega(el); } };
         if (isImg) {
-            img.src = (own && own.src) || el.dataset.attView;
+            img.src = (own && own.src) || fixUrl(el.dataset.attView);
         } else {
             if (own) img.src = own.src; // the small one at once, the sharp one when ready
             m.classList.add('loading');
@@ -314,7 +322,7 @@
             document.body.appendChild(fan);
         }
         fanStrip = strip;
-        const url = strip.dataset.attPages, name = strip.dataset.attName || '', total = +strip.dataset.pages || 0;
+        const url = fixUrl(strip.dataset.attPages), name = strip.dataset.attName || '', total = +strip.dataset.pages || 0;
         let html = '';
         for (let n = 1; n <= total; n++) html += pageBtn(url, n, name, total, 0);
         fan.innerHTML = '<div class="att-fan-head">' + esc(name) + ' · ' + esc(fill(T.pages, { n: total })) + '</div><div class="att-fan-pages">' + html + '</div>';
@@ -339,6 +347,7 @@
             const t = e.target;
             if (!t.closest) return;
             if (fan && fan.contains(t)) clearTimeout(fanTimer);
+            if (t.closest('.atb-foot')) { clearTimeout(megaTimer); hideMega(); return; } // the bar with the remove button: no picture over it
             const el = t.closest('[data-att-view]');
             if (!el || el.closest('.att-viewer') || el.classList.contains('is-uploading')) return;
             clearTimeout(megaTimer);
@@ -366,6 +375,7 @@
         viewer.className = 'att-viewer';
         viewer.innerHTML =
             '<div class="att-viewer-bar"><span class="att-viewer-name"></span><span class="att-viewer-count"></span>' +
+            '<button type="button" class="att-viewer-btn att-viewer-del" hidden title="' + esc(T.removeThis) + '"><i class="bi bi-trash3"></i><span>' + esc(T.remove) + '</span></button>' +
             '<a class="att-viewer-btn att-viewer-download" download title="' + esc(T.download) + '"><i class="bi bi-download"></i></a>' +
             '<a class="att-viewer-btn att-viewer-open" target="_blank" rel="noopener" title="' + esc(T.open) + '"><i class="bi bi-box-arrow-up-right"></i></a>' +
             '<button type="button" class="att-viewer-btn att-viewer-close" title="' + esc(T.close) + '"><i class="bi bi-x-lg"></i></button></div>' +
@@ -374,6 +384,12 @@
             '<button type="button" class="att-viewer-nav next"><i class="bi bi-chevron-right"></i></button>';
         document.body.appendChild(viewer);
         viewer.querySelector('.att-viewer-close').onclick = closeViewer;
+        viewer.querySelector('.att-viewer-del').onclick = () => {
+            const it = vItems[vIndex];
+            if (!it || !it.tile || !it.tile.isConnected) return;
+            closeViewer(); // the question comes up on the page itself
+            removeTile(it.tile);
+        };
         viewer.querySelector('.prev').onclick = () => showItem(vIndex - 1);
         viewer.querySelector('.next').onclick = () => showItem(vIndex + 1);
         viewer.addEventListener('click', e => { if (e.target === viewer || e.target.classList.contains('att-viewer-body')) closeViewer(); });
@@ -397,6 +413,7 @@
         viewer.querySelector('.att-viewer-open').href = it.url;
         viewer.querySelector('.att-viewer-download').href = it.url;
         viewer.querySelectorAll('.att-viewer-nav').forEach(b => { b.hidden = vItems.length < 2; });
+        viewer.querySelector('.att-viewer-del').hidden = !(it.tile && it.tile.isConnected && it.tile.querySelector('[data-att-del]'));
     }
     function closeViewer() {
         viewer.classList.remove('show');
@@ -407,7 +424,7 @@
         if (!viewer) buildViewer();
         hideMega();
         closeFan();
-        vItems = items;
+        vItems = items.map(it => Object.assign({}, it, { url: fixUrl(it.url) }));
         viewer.classList.add('show');
         document.documentElement.classList.add('att-viewer-open');
         showItem(index || 0, page || 1);
@@ -442,7 +459,7 @@
         Array.from(gallery.querySelectorAll('[data-att-view]')).forEach(x => {
             const url = x.dataset.attView;
             if (seen.has(url)) return;
-            seen.set(url, { url: url, name: x.dataset.attName || '', image: x.dataset.attImage === '1' || (!isPdfName(url) && /\.(png|jpe?g|gif|webp|bmp)($|\?)/i.test(url)) });
+            seen.set(url, { url: url, name: x.dataset.attName || '', image: x.dataset.attImage === '1' || (!isPdfName(url) && /\.(png|jpe?g|gif|webp|bmp)($|\?)/i.test(url)), tile: x.classList.contains('atb-tile') ? x : null });
         });
         if (!seen.has(t.dataset.attView)) seen.set(t.dataset.attView, { url: t.dataset.attView, name: t.dataset.attName || '', image: t.dataset.attImage === '1' });
         const items = Array.from(seen.values());
@@ -455,9 +472,9 @@
         return '<div class="atb-tile" data-att-view="' + esc(f.url) + '" data-att-name="' + esc(f.name) + '" data-att-image="' + (img ? 1 : 0) + '" data-file-id="' + esc(f.id) + '" title="' + esc(f.name) + '" tabindex="0">' +
             (img ? '<img src="' + esc(f.url) + '" alt="" loading="lazy">'
                  : '<div class="atb-doc" data-pdf-thumb="' + esc(f.url) + '"><i class="bi bi-file-earmark-pdf"></i></div>') +
-            '<span class="atb-name">' + esc(f.name) + '</span>' +
-            (canDelete && f.delete_url ? '<button type="button" class="atb-del" data-att-del="' + esc(f.delete_url) + '" title="' + esc(T.remove) + '"><i class="bi bi-trash3"></i></button>' : '') +
-            '</div>';
+            '<div class="atb-foot"><span class="atb-name">' + esc(f.name) + '</span>' +
+            (canDelete && f.delete_url ? '<button type="button" class="atb-del" data-att-del="' + esc(f.delete_url) + '" title="' + esc(T.remove) + '" aria-label="' + esc(T.remove) + '"><i class="bi bi-trash3"></i></button>' : '') +
+            '</div></div>';
     }
     function refreshBox(box) {
         const n = box.querySelectorAll('.atb-tile[data-file-id]').length;
@@ -478,7 +495,7 @@
         const tile = document.createElement('div');
         tile.className = 'atb-tile is-uploading';
         tile.title = file.name;
-        tile.innerHTML = '<div class="atb-doc"><i class="bi bi-cloud-arrow-up"></i></div><span class="atb-name">' + esc(file.name) + '</span>' +
+        tile.innerHTML = '<div class="atb-doc"><i class="bi bi-cloud-arrow-up"></i></div><div class="atb-foot"><span class="atb-name">' + esc(file.name) + '</span></div>' +
             '<div class="atb-progress"><div></div></div><span class="atb-state">' + esc(T.uploading) + '</span>';
         if (file.type.startsWith('image/')) {
             const u = URL.createObjectURL(file);
@@ -554,9 +571,14 @@
         if (!b) return;
         e.preventDefault();
         e.stopPropagation();
-        const tile = b.closest('.atb-tile');
+        removeTile(b.closest('.atb-tile') || b, b);
+    });
+    function removeTile(tile, b) {
+        b = b || tile.querySelector('[data-att-del]');
+        if (!b || tile.classList.contains('is-removing')) return;
+        hideMega();
         const box = b.closest('[data-attach-box]');
-        const name = tile ? (tile.dataset.attName || '') : '';
+        const name = tile.dataset.attName || '';
         const ask = window.appConfirm ? appConfirm(fill(T.removeText, { name: '"' + name + '"' }), { danger: true, title: T.removeTitle, confirmText: T.remove }) : Promise.resolve(confirm(T.removeTitle));
         ask.then(ok => {
             if (!ok) return;
@@ -566,7 +588,7 @@
                 .then(() => { tile.remove(); if (box) refreshBox(box); })
                 .catch(() => { tile.classList.remove('is-removing'); if (window.appToast) appToast(T.removeFailed, 'error'); });
         });
-    });
+    }
 
     // ── 2. Ctrl+V / drop for every file field ────────────────────────────────
     let armed = null; // { input, zone }

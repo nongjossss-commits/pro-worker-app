@@ -35,10 +35,12 @@
                 @else
                     <div class="atb-doc" data-pdf-thumb="{{ $f['url'] }}"><i class="bi bi-file-earmark-pdf"></i></div>
                 @endif
-                <span class="atb-name">{{ $f['name'] }}</span>
+                {{-- name + remove in one bar under the picture: the magnified copy never covers it (2026-11-28) --}}
+                <div class="atb-foot"><span class="atb-name">{{ $f['name'] }}</span>
                 @if($canDelete && ! empty($f['delete_url']))
-                    <button type="button" class="atb-del" data-att-del="{{ $f['delete_url'] }}" title="{{ __('Remove') }}"><i class="bi bi-trash3"></i></button>
+                    <button type="button" class="atb-del" data-att-del="{{ $f['delete_url'] }}" title="{{ __('Remove') }}" aria-label="{{ __('Remove') }}"><i class="bi bi-trash3"></i></button>
                 @endif
+                </div>
             </div>
         @endforeach
         @if($uploadUrl)

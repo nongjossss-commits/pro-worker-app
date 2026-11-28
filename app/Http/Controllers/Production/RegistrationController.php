@@ -1144,7 +1144,7 @@ class RegistrationController extends Controller
             });
 
             $perPage = $request->input('per_page', 100);
-            $page = $request->input('page', 1);
+            $page = \App\Support\CardPageLocator::employeePage($request, $filtered->pluck('id'), $perPage);
             $paginator = new \Illuminate\Pagination\LengthAwarePaginator(
                 $filtered->forPage($page, $perPage)->values(),
                 $filtered->count(),
@@ -1155,7 +1155,12 @@ class RegistrationController extends Controller
             $employees = $paginator;
         } else {
             $perPage = $request->input('per_page', 100);
-            $employees = $query->paginate($perPage)->withQueryString();
+            // a status badge pointing at an employee past the first 100: open that page (2026-11-28)
+            $page = $request->filled('highlight_employee_id') && ! $request->filled('page')
+                // same select as paginate() below, so the rows come in the same order
+                ? \App\Support\CardPageLocator::employeePage($request, (clone $query)->setEagerLoads([])->get()->pluck('id'), $perPage)
+                : null;
+            $employees = $query->paginate($perPage, ['*'], 'page', $page)->withQueryString();
         }
 
         // --- Calculate Financial Status ---

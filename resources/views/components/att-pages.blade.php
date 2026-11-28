@@ -9,6 +9,8 @@
     // same-site path: an absolute URL built from APP_URL may name another host
     // than the one in the browser, and pdf.js may then not read the file
     $path = parse_url($url, PHP_URL_PATH) ?? '';
+    // "//storage/…" (APP_URL ending in "/") is read by the browser as a host named "storage"
+    $path = preg_replace('#/{2,}#', '/', $path);
     $query = parse_url($url, PHP_URL_QUERY);
     $url = $path . ($query ? '?' . $query : '');
     $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));

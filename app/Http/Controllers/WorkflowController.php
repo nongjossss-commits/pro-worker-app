@@ -260,13 +260,20 @@ class WorkflowController extends Controller
         //      and staff lost track of which employers they had already worked
         //      through. A card that gets active employees again simply moves back
         //      up into its place in this order.
-        $orders = $query->orderByRaw("CASE WHEN active_items_count = 0 THEN 1 ELSE 0 END ASC")
-                        ->orderByRaw("CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END ASC")
-                        ->orderByRaw("CASE WHEN COALESCE((SELECT employers.employerId FROM employers WHERE employers.id = production_orders.employer_id), '') = '' THEN 1 ELSE 0 END ASC")
-                        ->orderByRaw("(SELECT employers.employerId FROM employers WHERE employers.id = production_orders.employer_id) ASC")
-                        ->orderBy('production_orders.id')
-                        ->paginate($perPage)
-                        ->withQueryString();
+        $query->orderByRaw("CASE WHEN active_items_count = 0 THEN 1 ELSE 0 END ASC")
+              ->orderByRaw("CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END ASC")
+              ->orderByRaw("CASE WHEN COALESCE((SELECT employers.employerId FROM employers WHERE employers.id = production_orders.employer_id), '') = '' THEN 1 ELSE 0 END ASC")
+              ->orderByRaw("(SELECT employers.employerId FROM employers WHERE employers.id = production_orders.employer_id) ASC")
+              ->orderBy('production_orders.id');
+
+        // A link to one card (status badge on an employee card, notification …)
+        // whose card is on a later page: open that page (2026-11-28). It used to
+        // open page 1, so the card was never found.
+        if ($redirect = \App\Support\CardPageLocator::redirectToOrderPage($request, $query, $perPage)) {
+            return $redirect;
+        }
+
+        $orders = $query->paginate($perPage)->withQueryString();
 
         // Calculate Stats PER ORDER for the view (Accordion Header)
         // We defer loading items directly and calculate minimal per-order stats instead to save memory

@@ -870,6 +870,8 @@
          resolution pages lag). Kept last in <head>, where the CDN put its styles, so it wins over
          Bootstrap exactly as before. --}}
     <link rel="stylesheet" href="{{ asset('css/tailwind-utilities.css') }}?v={{ @filemtime(public_path('css/tailwind-utilities.css')) }}">
+    @include('partials._attach_ui_styles')
+    @include('employee_expenses._styles')
 </head>
 <body>
 

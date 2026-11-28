@@ -3618,5 +3618,11 @@
     "Transfer slip": "Transfer slip",
     "View them on the claim (Finance password)": "View them on the claim (Finance password)",
     "Waiting for Finance to pay": "Waiting for Finance to pay",
-    "not attached yet": "not attached yet"
+    "not attached yet": "not attached yet",
+    "Back to expense claims": "Back to expense claims",
+    "Edit employee / attach documents": "Edit employee / attach documents",
+    "Edit the data and attachments of this employee (receipts, documents…) without leaving the claim": "Edit the data and attachments of this employee (receipts, documents…) without leaving the claim",
+    "Employee deleted": "Employee deleted",
+    "Remove this file": "Remove this file",
+    "Employee updated successfully.": "Employee updated successfully."
 }

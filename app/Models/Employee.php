@@ -625,8 +625,11 @@ class Employee extends Model
                 ];
             });
 
-        // Check if resolution was completed more than 24 hours ago
-        $resolutionCompletedOlderThan24h = $this->resolution_completed_at && $this->resolution_completed_at->diffInHours(now()) >= 24;
+        // Finished more than 24 hours ago — or finished with no time recorded:
+        // the resolution page then shows the employee in the employer's "Job
+        // History" only (Registration/RenewalController::whereInHistory()), so a
+        // badge would point at a card that is not there (2026-11-28).
+        $resolutionCompletedOlderThan24h = ! $this->resolution_completed_at || $this->resolution_completed_at->lt(now()->subHours(24));
 
         // Add Registration Resolution (Purple) — show resolution tab NAME (concise)
         if (in_array($this->status, ['registration_pending', 'registration_completed'])) {

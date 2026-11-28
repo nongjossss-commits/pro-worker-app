@@ -3,7 +3,7 @@
 @php
     $nm = $emp ? (trim(($emp->employeeTitleEn ?? '') . ' ' . ($emp->getRawOriginal('employeeNameEn') ?? '')) ?: trim(($emp->employeeTitleTh ?? '') . ' ' . ($emp->employeeNameTh ?? ''))) : '#' . ($fallbackId ?? '');
 @endphp
-<div class="d-flex gap-2 align-items-start">
+<div class="d-flex gap-2 align-items-start" @if($emp) data-emp-person="{{ $emp->id }}" @endif>
     @if($emp)<img src="{{ $emp->photo_url }}" class="rounded-circle flex-shrink-0 border" style="width:36px;height:36px;object-fit:cover" alt="">@endif
     <div class="small" style="line-height:1.25">
         <div class="fw-bold">{{ $nm }}</div>

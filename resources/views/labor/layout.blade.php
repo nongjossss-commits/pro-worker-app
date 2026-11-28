@@ -174,6 +174,7 @@
     {{-- Phones: list tables shown as cards (public/js/mobile-table-cards.js) --}}
     <link rel="stylesheet" href="{{ asset('css/mobile-table-cards.css') }}?v={{ @filemtime(public_path('css/mobile-table-cards.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/mobile-fit.css') }}?v={{ @filemtime(public_path('css/mobile-fit.css')) }}">
+    @include('partials._attach_ui_styles')
 </head>
 <body>
     <div class="main-layout">

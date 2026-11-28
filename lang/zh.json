@@ -2570,5 +2570,11 @@
     "Transfer slip": "转账凭证",
     "View them on the claim (Finance password)": "在报销单中查看（需财务密码）",
     "Waiting for Finance to pay": "等待财务付款",
-    "not attached yet": "尚未附上"
+    "not attached yet": "尚未附上",
+    "Back to expense claims": "返回报销单列表",
+    "Edit employee / attach documents": "编辑员工 / 附加文件",
+    "Edit the data and attachments of this employee (receipts, documents…) without leaving the claim": "无需离开报销单即可编辑该员工的资料和附件（收据、文件等）",
+    "Employee deleted": "员工已删除",
+    "Remove this file": "删除此文件",
+    "Employee updated successfully.": "员工资料已保存。"
 }

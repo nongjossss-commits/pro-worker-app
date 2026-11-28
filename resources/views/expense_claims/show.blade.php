@@ -6,6 +6,11 @@
 @php
     $fileUrl = fn ($f) => route('employee-expenses.file', $f);
     $u = auth()->user();
+    // edit the people of this claim right here — their data and attachments (receipts, documents…) (2026-11-28)
+    $canEditEmp = $u->can('edit-employees') && \App\Facades\SuperAdmin::isVisible('employees');
+    // back to the list as it was (its filters / page), else the plain list
+    $prev = url()->previous();
+    $backUrl = str_starts_with($prev, route('expense-claims.index')) ? $prev : route('expense-claims.index');
 @endphp
 <div class="container-fluid">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
@@ -20,7 +25,7 @@
             </div>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a href="{{ route('expense-claims.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>{{ __('Expense Claims') }}</a>
+            <a href="{{ $backUrl }}" class="btn btn-secondary btn-sm fw-semibold px-3" data-claim-back><i class="bi bi-arrow-left-circle-fill me-1"></i>{{ __('Back to expense claims') }}</a>
             {{-- made in the background; the Download Center downloads it when ready (2026-11-28) --}}
             <form method="POST" action="{{ route('expense-claims.pdf', $claim) }}" data-bg-download class="d-inline">@csrf
                 <button class="btn btn-danger btn-sm"><i class="bi bi-file-earmark-pdf me-1"></i>{{ __('PDF — everything in one file') }}</button></form>
@@ -282,7 +287,16 @@
                         <tbody>
                             @foreach($g['expenses'] as $e)
                                 <tr>
-                                    <td>@include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer->employerNameTh ?? '-'])</td>
+                                    <td>
+                                        @include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer->employerNameTh ?? '-'])
+                                        @if($canEditEmp && $e->employee && ! $e->employee->trashed())
+                                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 mt-1 small" data-claim-edit-emp="{{ $e->employee_id }}" title="{{ __('Edit the data and attachments of this employee (receipts, documents…) without leaving the claim') }}">
+                                                <i class="bi bi-pencil-square me-1"></i>{{ __('Edit employee / attach documents') }}
+                                            </button>
+                                        @elseif($e->employee && $e->employee->trashed())
+                                            <div class="small text-danger mt-1"><i class="bi bi-trash3 me-1"></i>{{ __('Employee deleted') }}</div>
+                                        @endif
+                                    </td>
                                     <td class="small">{{ $e->context_label }}<div class="text-muted">{{ $e->created_at->format('d/m/Y') }}</div></td>
                                     <td class="small">@foreach($e->lines as $l)<div>{{ $l->description }} <span class="text-muted">{{ number_format((float) $l->amount, 2) }}</span></div>@endforeach</td>
                                     <td><div class="xp-thumbs" data-att-gallery>
@@ -301,9 +315,42 @@
             </div>
         </div>
     @endforeach
+
+    {{-- the way out, at the end of the page too (2026-11-28) --}}
+    {{-- on the left: the floating buttons (top / chat) sit at the bottom right --}}
+    <div class="d-flex flex-wrap align-items-center gap-2 border-top pt-3 mt-2 mb-5 pb-4">
+        <a href="{{ $backUrl }}" class="btn btn-success px-4 fw-semibold" data-claim-done><i class="bi bi-check2-circle me-1"></i>{{ __('Done') }}</a>
+        <a href="{{ $backUrl }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>{{ __('Back to expense claims') }}</a>
+    </div>
 </div>
+@if($canEditEmp)
+    <x-edit-employee-modal />
+    <x-cropper-modal />
+    @include('employees.partials._edit_scripts')
+@endif
 @push('scripts')
 <script>
+// "Edit employee" on a row: the same edit pop-up as the menus; the claim page stays (2026-11-28)
+document.addEventListener('click', function (e) {
+    const b = e.target.closest('[data-claim-edit-emp]');
+    if (!b || typeof window.openEditEmployeeModal !== 'function') return;
+    window.editEmployeeLockedNewTab = true; // Employees menu locked by its password: unlock in a new tab, keep this one
+    window.openEditEmployeeModal(parseInt(b.dataset.claimEditEmp, 10));
+});
+// saved → the names / numbers / photos on this page follow, without reloading
+window.addEventListener('employee-saved', function (e) {
+    const id = e.detail && e.detail.id;
+    if (!id) return;
+    fetch(location.href, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } })
+        .then(r => (r.ok ? r.text() : Promise.reject()))
+        .then(html => {
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const fresh = doc.querySelector('[data-emp-person="' + id + '"]');
+            if (!fresh) return;
+            document.querySelectorAll('[data-emp-person="' + id + '"]').forEach(el => { el.replaceWith(fresh.cloneNode(true)); });
+        })
+        .catch(() => {});
+});
 // a slip added / removed in an attach box: the pay button and the warning follow, without reloading (2026-11-28)
 document.addEventListener('attach-box:changed', function () {
     const missing = Array.from(document.querySelectorAll('[data-slip-channel]')).filter(w => !w.querySelector('.atb-tile[data-file-id]')).length;

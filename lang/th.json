@@ -3668,5 +3668,11 @@
     "Transfer slip": "สลิปโอนเงิน",
     "View them on the claim (Finance password)": "ดูในใบเบิก (ใช้รหัสเมนูการเงิน)",
     "Waiting for Finance to pay": "รอฝ่ายการเงินจ่าย",
-    "not attached yet": "ยังไม่แนบ"
+    "not attached yet": "ยังไม่แนบ",
+    "Back to expense claims": "กลับไปรายการใบเบิก",
+    "Edit employee / attach documents": "แก้ไขข้อมูลลูกจ้าง / แนบเอกสาร",
+    "Edit the data and attachments of this employee (receipts, documents…) without leaving the claim": "แก้ไขข้อมูลและไฟล์แนบของลูกจ้างคนนี้ (ใบเสร็จ เอกสารตอบรับ ฯลฯ) ได้เลยโดยไม่ต้องออกจากใบเบิก",
+    "Employee deleted": "ลูกจ้างถูกลบแล้ว",
+    "Remove this file": "ลบไฟล์นี้",
+    "Employee updated successfully.": "บันทึกข้อมูลลูกจ้างเรียบร้อยแล้ว"
 }

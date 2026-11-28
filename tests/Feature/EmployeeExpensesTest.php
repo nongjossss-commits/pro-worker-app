@@ -505,6 +505,56 @@ class EmployeeExpensesTest extends TestCase
         $this->assertStringContainsString('js-xp-filter', $this->get(route('workflow.index', ['tab' => $this->wt->slug]))->getContent());
     }
 
+    public function test_claim_page_edits_its_employees_and_has_a_clear_way_back(): void
+    {
+        $this->record($this->workflowItem())->assertOk();
+        $this->postJson(route('expense-claims.store'), ['expense_ids' => EmployeeExpense::pluck('id')->all()])->assertOk();
+        $claim = ExpenseClaim::firstOrFail();
+        $this->approveByAnother($claim);
+        $this->attachSlips($claim);
+        $empId = $claim->expenses()->first()->employee_id;
+
+        // the edit pop-up of the menus, opened per person from the claim (receipts / documents to the employee)
+        $page = $this->get(route('expense-claims.show', $claim))->assertOk()->getContent();
+        $this->assertStringContainsString('data-claim-edit-emp="' . $empId . '"', $page);
+        $this->assertStringContainsString('data-emp-person="' . $empId . '"', $page);
+        $this->assertStringContainsString('id="editEmployeeModal"', $page);
+        $this->assertStringContainsString('window.editEmployeeLockedNewTab = true', $page);
+        // thumbnail sizes come in <head>: a QR / slip picture must not show full size for a moment on load
+        $head = strpos($page, '</head>');
+        foreach (['.xp-thumb img', '.atb-tile > img'] as $css) {
+            $this->assertNotFalse($at = strpos($page, $css), $css);
+            $this->assertLessThan($head, $at, $css . ' must be in <head>');
+        }
+        // a clear way back at the top and a "Done" at the end — back to the list as it was left
+        $this->assertStringContainsString(__('Back to expense claims'), $page);
+        $this->assertStringContainsString('data-claim-done', $page);
+        $from = route('expense-claims.index', ['status' => 'approved']);
+        $back = $this->from($from)->get(route('expense-claims.show', $claim))->getContent();
+        $this->assertStringContainsString('href="' . e($from) . '" class="btn btn-success', $back);
+        // the remove button of a slip sits in the bar under the picture (not on it)
+        $this->assertMatchesRegularExpression('/class="atb-foot"><span class="atb-name">[^<]*<\/span>\s*<button type="button" class="atb-del"/', $page);
+
+        // the edit form answers for the person on the claim
+        $this->get(route('employees.edit', $empId), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk();
+
+        // without the right to edit employees: no button, no pop-up
+        Permission::findOrCreate('view-finance'); Permission::findOrCreate('manage-expense-claims'); Permission::findOrCreate('edit-employees');
+        $finance = User::factory()->create();
+        $finance->givePermissionTo(['view-finance', 'manage-expense-claims']);
+        $plain = $this->actingAs($finance)->get(route('expense-claims.show', $claim))->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-claim-edit-emp="', $plain);
+        $this->assertStringNotContainsString('id="editEmployeeModal"', $plain);
+
+        // a deleted employee stays on the claim, without the edit button
+        Employee::findOrFail($empId)->delete();
+        $u = User::factory()->create();
+        $u->assignRole('super-admin');
+        $gone = $this->actingAs($u)->get(route('expense-claims.show', $claim))->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-claim-edit-emp="' . $empId . '"', $gone);
+        $this->assertStringContainsString(__('Employee deleted'), $gone);
+    }
+
     public function test_permissions(): void
     {
         Permission::findOrCreate('create-employee-expenses');

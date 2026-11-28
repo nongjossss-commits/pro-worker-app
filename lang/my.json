@@ -2570,5 +2570,11 @@
     "Transfer slip": "ငွေလွှဲစလစ်",
     "View them on the claim (Finance password)": "ငွေထုတ်လွှာတွင် ကြည့်ရန် (ငွေစာရင်း စကားဝှက်)",
     "Waiting for Finance to pay": "ငွေစာရင်းဌာန ပေးချေရန် စောင့်ဆိုင်း",
-    "not attached yet": "မပူးတွဲရသေး"
+    "not attached yet": "မပူးတွဲရသေး",
+    "Back to expense claims": "ငွေထုတ်လွှာ စာရင်းသို့ ပြန်သွားရန်",
+    "Edit employee / attach documents": "အလုပ်သမား ပြင်ဆင်ရန် / စာရွက်စာတမ်း ပူးတွဲရန်",
+    "Edit the data and attachments of this employee (receipts, documents…) without leaving the claim": "ငွေထုတ်လွှာမှ မထွက်ဘဲ ဤအလုပ်သမား၏ အချက်အလက်နှင့် ပူးတွဲဖိုင်များ (ပြေစာ၊ စာရွက်စာတမ်း…) ကို ပြင်ဆင်ပါ",
+    "Employee deleted": "အလုပ်သမားကို ဖျက်ပြီး",
+    "Remove this file": "ဤဖိုင်ကို ဖယ်ရှားရန်",
+    "Employee updated successfully.": "အလုပ်သမား အချက်အလက်ကို သိမ်းဆည်းပြီးပါပြီ။"
 }

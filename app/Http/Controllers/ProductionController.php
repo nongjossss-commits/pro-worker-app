@@ -272,13 +272,18 @@ class ProductionController extends Controller
             // Fixed order by employer code (รหัสนายจ้าง) instead of "most recently
             // touched first" — cards no longer jump when an employee is edited
             // (2026-11-19, same as WorkflowController::index()).
-            $orders = $query->orderByRaw("CASE WHEN active_items_count = 0 THEN 1 ELSE 0 END ASC")
-                            ->orderByRaw("CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END ASC")
-                            ->orderByRaw("CASE WHEN COALESCE((SELECT employers.employerId FROM employers WHERE employers.id = production_orders.employer_id), '') = '' THEN 1 ELSE 0 END ASC")
-                            ->orderByRaw("(SELECT employers.employerId FROM employers WHERE employers.id = production_orders.employer_id) ASC")
-                            ->orderBy('production_orders.id')
-                            ->paginate($perPage)
-                            ->withQueryString();
+            $query->orderByRaw("CASE WHEN active_items_count = 0 THEN 1 ELSE 0 END ASC")
+                  ->orderByRaw("CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END ASC")
+                  ->orderByRaw("CASE WHEN COALESCE((SELECT employers.employerId FROM employers WHERE employers.id = production_orders.employer_id), '') = '' THEN 1 ELSE 0 END ASC")
+                  ->orderByRaw("(SELECT employers.employerId FROM employers WHERE employers.id = production_orders.employer_id) ASC")
+                  ->orderBy('production_orders.id');
+
+            // a link to one card on a later page opens that page (2026-11-28, as Workflow)
+            if ($redirect = \App\Support\CardPageLocator::redirectToOrderPage($request, $query, $perPage)) {
+                return $redirect;
+            }
+
+            $orders = $query->paginate($perPage)->withQueryString();
 
             // Load Relations - Do not eager load ALL items to save memory, they will be lazy loaded!
             $orders->load([

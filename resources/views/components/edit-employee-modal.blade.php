@@ -81,6 +81,12 @@
             if (res.status === 403) {
                 return res.clone().json().catch(() => ({})).then(data => {
                     if (data && data.locked) {
+                        // a page that must stay open (e.g. an expense claim): unlock in a new tab (2026-11-28)
+                        if (window.editEmployeeLockedNewTab) {
+                            window.open(`/employees/${employeeId}/edit`, '_blank');
+                            modal.hide();
+                            return new Promise(() => {});
+                        }
                         window.location.href = `/employees/${employeeId}/edit`;
                         return new Promise(() => {});
                     }

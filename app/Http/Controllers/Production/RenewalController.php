@@ -1432,7 +1432,8 @@ class RenewalController extends Controller
         }
 
         $perPage = $request->input('per_page', 100);
-        $page = $request->input('page', 1);
+        // a status badge pointing at an employee past the first 100: open that page (2026-11-28)
+        $page = \App\Support\CardPageLocator::employeePage($request, $merged->pluck('id'), $perPage);
         $employees = new \Illuminate\Pagination\LengthAwarePaginator(
             $merged->forPage($page, $perPage)->values(),
             $merged->count(),
