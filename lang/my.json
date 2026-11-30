@@ -2698,5 +2698,12 @@
     "Request made by": "တောင်းဆိုသူ",
     "This needs a database update first (php artisan migrate) — until then a \"no charge\" request can't be made.": "ဒေတာဘေ့စ်ကို အရင် အပ်ဒိတ်လုပ်ရန် လိုသည် (php artisan migrate) — ထိုမတိုင်မီ \"အခမယူ\" တောင်းဆို၍ မရပါ။",
     "You don't have the right to request \"no charge\" — ask a Super Admin to tick \"No charge\" for you on your user page.": "\"အခမယူ\" တောင်းဆိုရန် အခွင့်မရှိသေးပါ — Super Admin ကို သင့်အသုံးပြုသူစာမျက်နှာတွင် \"အခကြေးငွေ မယူ\" အမှန်ခြစ်ပေးရန် တောင်းဆိုပါ။",
-    "Note: the \"Add Installment\" button makes a bill to charge — not a \"no charge\".": "မှတ်ချက်: \"အရစ်ကျထည့်\" ခလုတ်သည် ငွေတောင်းခံလွှာ ဖန်တီးခြင်းဖြစ်သည် — \"အခမယူ\" မဟုတ်ပါ။"
+    "Note: the \"Add Installment\" button makes a bill to charge — not a \"no charge\".": "မှတ်ချက်: \"အရစ်ကျထည့်\" ခလုတ်သည် ငွေတောင်းခံလွှာ ဖန်တီးခြင်းဖြစ်သည် — \"အခမယူ\" မဟုတ်ပါ။",
+    "This account has no role yet — ask an Admin to set it up before signing in.": "ဤအကောင့်တွင် အခန်းကဏ္ဍ မသတ်မှတ်ရသေးပါ — ဝင်ရောက်မီ Admin ကို သတ်မှတ်ပေးရန် တောင်းဆိုပါ။",
+    "This file type is not allowed: :name": "ဤဖိုင်အမျိုးအစားကို ခွင့်မပြုပါ: :name",
+    "This action is not available for customer accounts.": "ဖောက်သည်အကောင့်များအတွက် ဤလုပ်ဆောင်ချက် မရနိုင်ပါ။",
+    "This employer is not one of yours.": "ဤအလုပ်ရှင်သည် သင်တာဝန်ယူထားသူ မဟုတ်ပါ။",
+    "This employee is not one of yours.": "ဤဝန်ထမ်းသည် သင်တာဝန်ယူထားသူ မဟုတ်ပါ။",
+    "(another customer)": "(အခြားဖောက်သည်၏)",
+    "This form is no longer used — add the job from Workflow or Pre-Production.": "ဤဖောင်ကို မသုံးတော့ပါ — Workflow သို့မဟုတ် Pre-Production မှ အလုပ်ထည့်ပါ။"
 }

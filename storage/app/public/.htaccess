@@ -1,0 +1,31 @@
+# Security (audit 2026-12-01): everything in here is an UPLOADED file (served at /storage).
+# Never run anything as a script, never list folders, never let a web page / SVG run
+# scripts in the app's address. (nginx does not read this file — see the audit report.)
+Options -Indexes -ExecCGI
+
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php7.c>
+    php_flag engine off
+</IfModule>
+RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phar .pht .phps .cgi .pl .py .sh
+RemoveType .php .phtml .php3 .php4 .php5 .php7 .php8 .phar .pht .phps
+
+<FilesMatch "(?i)\.(php\d?|phtml|phar|pht|phps|cgi|pl|py|sh|asp|aspx|jsp|htaccess|htpasswd|ini)$">
+    Require all denied
+</FilesMatch>
+<FilesMatch "(?i)\.php\d?\.">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    <FilesMatch "(?i)\.(html?|xhtml|shtml|svgz?|xml|js|mjs)$">
+        Header set Content-Security-Policy "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox"
+        Header set Content-Disposition "attachment"
+    </FilesMatch>
+    <FilesMatch "(?i)\.svgz?$">
+        Header unset Content-Disposition
+    </FilesMatch>
+</IfModule>

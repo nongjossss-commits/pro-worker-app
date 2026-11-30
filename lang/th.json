@@ -3792,5 +3792,12 @@
     "Request made by": "ขอโดย",
     "This needs a database update first (php artisan migrate) — until then a \"no charge\" request can't be made.": "ต้องอัปเดตฐานข้อมูลก่อน (php artisan migrate) — ระหว่างนี้ยังขอไม่คิดค่าใช้จ่ายไม่ได้",
     "You don't have the right to request \"no charge\" — ask a Super Admin to tick \"No charge\" for you on your user page.": "คุณยังไม่มีสิทธิ์ขอไม่คิดค่าใช้จ่าย — ให้ Super Admin ติ๊ก \"ไม่คิดค่าใช้จ่าย\" ให้ในหน้าแก้ไขผู้ใช้",
-    "Note: the \"Add Installment\" button makes a bill to charge — not a \"no charge\".": "หมายเหตุ: ปุ่ม \"เพิ่มงวดงาน\" คือการสร้างบิลเรียกเก็บ — ไม่ใช่การไม่คิดค่าใช้จ่าย"
+    "Note: the \"Add Installment\" button makes a bill to charge — not a \"no charge\".": "หมายเหตุ: ปุ่ม \"เพิ่มงวดงาน\" คือการสร้างบิลเรียกเก็บ — ไม่ใช่การไม่คิดค่าใช้จ่าย",
+    "This account has no role yet — ask an Admin to set it up before signing in.": "บัญชีนี้ยังไม่ได้กำหนดบทบาท — ให้ผู้ดูแลระบบ (Admin) ตั้งค่าก่อนจึงจะเข้าใช้งานได้",
+    "This file type is not allowed: :name": "ไม่อนุญาตไฟล์ประเภทนี้: :name",
+    "This action is not available for customer accounts.": "บัญชีลูกค้าไม่สามารถทำรายการนี้ได้",
+    "This employer is not one of yours.": "นายจ้างรายนี้ไม่ได้อยู่ในความดูแลของคุณ",
+    "This employee is not one of yours.": "ลูกจ้างรายนี้ไม่ได้อยู่ในความดูแลของคุณ",
+    "(another customer)": "(ของลูกค้ารายอื่น)",
+    "This form is no longer used — add the job from Workflow or Pre-Production.": "แบบฟอร์มนี้ไม่ได้ใช้แล้ว — เพิ่มงานจากเมนู Workflow หรือ Pre-Production"
 }

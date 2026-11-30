@@ -3742,5 +3742,12 @@
     "Request made by": "Request made by",
     "This needs a database update first (php artisan migrate) — until then a \"no charge\" request can't be made.": "This needs a database update first (php artisan migrate) — until then a \"no charge\" request can't be made.",
     "You don't have the right to request \"no charge\" — ask a Super Admin to tick \"No charge\" for you on your user page.": "You don't have the right to request \"no charge\" — ask a Super Admin to tick \"No charge\" for you on your user page.",
-    "Note: the \"Add Installment\" button makes a bill to charge — not a \"no charge\".": "Note: the \"Add Installment\" button makes a bill to charge — not a \"no charge\"."
+    "Note: the \"Add Installment\" button makes a bill to charge — not a \"no charge\".": "Note: the \"Add Installment\" button makes a bill to charge — not a \"no charge\".",
+    "This account has no role yet — ask an Admin to set it up before signing in.": "This account has no role yet — ask an Admin to set it up before signing in.",
+    "This file type is not allowed: :name": "This file type is not allowed: :name",
+    "This action is not available for customer accounts.": "This action is not available for customer accounts.",
+    "This employer is not one of yours.": "This employer is not one of yours.",
+    "This employee is not one of yours.": "This employee is not one of yours.",
+    "(another customer)": "(another customer)",
+    "This form is no longer used — add the job from Workflow or Pre-Production.": "This form is no longer used — add the job from Workflow or Pre-Production."
 }

@@ -283,6 +283,7 @@ class ImportEmployeeController extends Controller
         ]);
 
         $employerId = $request->input('employer_id');
+        \App\Support\TenantGuard::employerOrAbort($employerId); // only an employer this account works with (2026-12-01)
         $productionId = $request->input('production_id');
         $targetStatus = $request->input('target_status'); // Get target status
         $workTypeId = $request->input('work_type_id'); // New

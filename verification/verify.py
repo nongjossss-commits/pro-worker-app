@@ -1,3 +1,4 @@
+import os
 import time
 from playwright.sync_api import sync_playwright, expect
 
@@ -13,7 +14,7 @@ def run():
 
         try:
             page.fill("input[name='email']", "staff@example.com")
-            page.fill("input[name='password']", "staff_password_1234")
+            page.fill("input[name='password']", os.environ['TEST_PASSWORD'])
             page.click("button[type='submit']")
             page.wait_for_url("**/index")
 

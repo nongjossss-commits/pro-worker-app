@@ -54,7 +54,7 @@ class ManualShareTest extends TestCase
     public function test_generate_stores_the_chosen_expiry(): void
     {
         Role::create(['name' => 'super-admin']);
-        $user = User::factory()->create();
+        $user = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $user->assignRole('super-admin');
 
         $this->actingAs($user)
@@ -80,7 +80,7 @@ class ManualShareTest extends TestCase
     public function test_download_is_a_standalone_html_file_with_embedded_images(): void
     {
         Role::create(['name' => 'super-admin']);
-        $user = User::factory()->create();
+        $user = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $user->assignRole('super-admin');
 
         $response = $this->actingAs($user)
@@ -96,7 +96,7 @@ class ManualShareTest extends TestCase
 
     public function test_download_requires_super_admin(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
 
         $this->actingAs($user)
             ->get(route('super-admin.manuals.download', ['bundle' => 'main']))

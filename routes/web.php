@@ -93,7 +93,7 @@ Route::get('/manual/{token}', [\App\Http\Controllers\ManualShareController::clas
 // Menu Unlock Routes (Publicly accessible for auth users)
 Route::middleware(['auth'])->group(function () {
     Route::get('/menu-unlock/{key}', [SuperAdminSettingsController::class, 'unlockForm'])->name('menu.unlock.form');
-    Route::post('/menu-unlock/{key}', [SuperAdminSettingsController::class, 'unlock'])->name('menu.unlock');
+    Route::post('/menu-unlock/{key}', [SuperAdminSettingsController::class, 'unlock'])->middleware('throttle:10,1')->name('menu.unlock'); // no guessing menu passwords (security audit 2026-12-01)
     Route::get('/menu-check/{key}', [SuperAdminSettingsController::class, 'checkAccess'])->name('menu.check'); // NEW AJAX Check
 
     // "This page is still open" ping — see EnsureBrowserSessionAlive. GET so

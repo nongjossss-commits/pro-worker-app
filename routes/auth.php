@@ -13,10 +13,9 @@ use Illuminate\Support\Facades\Route;
 
 // Routes สำหรับผู้ใช้ที่ยังไม่ได้ล็อกอิน (Guest)
 Route::middleware('guest')->group(function () {
-    Route::get('register', [RegisteredUserController::class, 'create'])
-                ->name('register');
-
-    Route::post('register', [RegisteredUserController::class, 'store']);
+    // Self sign-up is closed (security audit 2026-12-01): anyone on the internet could make
+    // an active account and read customer data. Accounts are made by an Admin / Super Admin
+    // (Admin → Users). RegisteredUserController is kept, unused.
 
     Route::get('login', [AuthenticatedSessionController::class, 'create'])
                 ->name('login');
@@ -28,12 +27,14 @@ Route::middleware('guest')->group(function () {
                 ->name('password.request');
 
     Route::post('forgot-password', [PasswordResetLinkController::class, 'store'])
+                ->middleware('throttle:6,1') // security audit 2026-12-01
                 ->name('password.email');
 
     Route::get('reset-password/{token}', [NewPasswordController::class, 'create'])
                 ->name('password.reset');
 
     Route::post('reset-password', [NewPasswordController::class, 'store'])
+                ->middleware('throttle:6,1') // security audit 2026-12-01
                 ->name('password.store');
 });
 

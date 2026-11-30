@@ -41,13 +41,13 @@ class EmployerManagementTest extends TestCase
         Role::create(['name' => 'caretaker']);
 
         // Create users and assign roles
-        $this->adminUser = User::factory()->create();
+        $this->adminUser = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $this->adminUser->assignRole($adminRole);
 
-        $this->staffUser = User::factory()->create();
+        $this->staffUser = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $this->staffUser->assignRole($staffRole);
 
-        $this->regularUser = User::factory()->create();
+        $this->regularUser = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
 
         // Create a sample employer
         $this->employer = Employer::factory()->create();

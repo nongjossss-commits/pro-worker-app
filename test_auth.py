@@ -1,3 +1,4 @@
+import os
 from playwright.sync_api import sync_playwright
 import time
 
@@ -8,7 +9,7 @@ def run(playwright):
 
     page.goto("http://localhost:8000/login")
     page.fill('input[name="email"]', "superadmin@proworker.com")
-    page.fill('input[name="password"]', "SuperAdmin@2026")
+    page.fill('input[name="password"]', os.environ['TEST_PASSWORD'])
     page.click('button[type="submit"]')
     page.wait_for_url("**/index")
 

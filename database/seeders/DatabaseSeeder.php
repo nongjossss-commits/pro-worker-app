@@ -18,7 +18,7 @@ class DatabaseSeeder extends Seeder
             ['email' => 'test@example.com'],
             [
                 'name' => 'Test User',
-                'password' => Hash::make('admin_password_1234'),
+                'password' => Hash::make(env('SEED_TEST_USER_PASSWORD') ?: \Illuminate\Support\Str::password(20)), // No password in the code (security audit 2026-12-01): from .env if set, else a random one shown once.
             ]
         );
 

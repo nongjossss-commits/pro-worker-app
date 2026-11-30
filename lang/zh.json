@@ -2698,5 +2698,12 @@
     "Request made by": "申请人",
     "This needs a database update first (php artisan migrate) — until then a \"no charge\" request can't be made.": "需要先更新数据库（php artisan migrate）——在此之前无法申请“不收费”。",
     "You don't have the right to request \"no charge\" — ask a Super Admin to tick \"No charge\" for you on your user page.": "您还没有申请“不收费”的权限——请 Super Admin 在您的用户页面勾选“不收费”。",
-    "Note: the \"Add Installment\" button makes a bill to charge — not a \"no charge\".": "注意：“添加分期”按钮是创建收费账单——不是“不收费”。"
+    "Note: the \"Add Installment\" button makes a bill to charge — not a \"no charge\".": "注意：“添加分期”按钮是创建收费账单——不是“不收费”。",
+    "This account has no role yet — ask an Admin to set it up before signing in.": "此账户尚未设置角色——请先让管理员设置后再登录。",
+    "This file type is not allowed: :name": "不允许此类文件：:name",
+    "This action is not available for customer accounts.": "客户账户无法执行此操作。",
+    "This employer is not one of yours.": "该雇主不在您的负责范围内。",
+    "This employee is not one of yours.": "该员工不在您的负责范围内。",
+    "(another customer)": "（其他客户）",
+    "This form is no longer used — add the job from Workflow or Pre-Production.": "此表单已停用——请从 Workflow 或 Pre-Production 添加工作。"
 }

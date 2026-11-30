@@ -214,6 +214,15 @@ class ActivityLogHelper
      */
     public static function formatValue($field, $value)
     {
+        // Shown as HTML on the Activity Log pages ({!! !!}) — escaped here so text a user
+        // typed (a name, a note…) can never run as a script there (security audit 2026-12-01).
+        $out = self::formatValueRaw($field, $value);
+
+        return is_array($value) ? $out : e((string) $out);
+    }
+
+    private static function formatValueRaw($field, $value)
+    {
         if (is_null($value)) return '-';
         // Mask ทุก field ที่มีคำว่า "password" — ครอบคลุม employerPassword, outsource_password ด้วย
         if (str_contains(strtolower($field), 'password')) return '********';
@@ -260,7 +269,7 @@ class ActivityLogHelper
                 if (in_array($key, ['updated_at', 'created_at', 'id'])) continue;
                 if (is_null($new)) continue;
 
-                $label = self::getFieldLabel($key);
+                $label = e(self::getFieldLabel($key));
                 $val = self::formatValue($key, $new);
                 $changes[] = "กำหนดค่า <span class='fw-bold text-primary'>{$label}</span> เป็น: {$val}";
             }
@@ -275,7 +284,7 @@ class ActivityLogHelper
                 if ($old != $new) {
                     if (in_array($key, ['updated_at'])) continue;
 
-                    $label = self::getFieldLabel($key);
+                    $label = e(self::getFieldLabel($key));
                     $oldVal = self::formatValue($key, $old);
                     $newVal = self::formatValue($key, $new);
                     $changes[] = "เปลี่ยน <span class='fw-bold text-primary'>{$label}</span> จาก <em>{$oldVal}</em> เป็น <strong>{$newVal}</strong>";
@@ -288,7 +297,7 @@ class ActivityLogHelper
         if (isset($properties['attributes'])) {
             foreach ($properties['attributes'] as $key => $new) {
                 if (in_array($key, ['updated_at', 'created_at'])) continue;
-                $label = self::getFieldLabel($key);
+                $label = e(self::getFieldLabel($key));
                 $val = self::formatValue($key, $new);
                 $changes[] = "<span class='fw-bold'>{$label}</span>: {$val}";
             }
@@ -361,7 +370,7 @@ class ActivityLogHelper
     private static function formatArrayValue(array $value): string
     {
         return '<pre class="mb-0" style="font-size: 0.85em;">'
-            . json_encode($value, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)
+            . e((string) json_encode($value, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT))
             . '</pre>';
     }
 

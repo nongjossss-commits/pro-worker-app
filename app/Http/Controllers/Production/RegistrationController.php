@@ -1703,6 +1703,10 @@ class RegistrationController extends Controller
         if (!auth()->user()->can('edit-employees')) {
             abort(403);
         }
+        // only an employer this account works with (security audit 2026-12-01)
+        if ($request->filled('employer_id')) {
+            \App\Support\TenantGuard::employerOrAbort($request->input('employer_id'));
+        }
 
         // Copy of validation from EmployeeController@store
         $validated = $request->validate([

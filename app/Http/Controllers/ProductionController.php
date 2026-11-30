@@ -533,6 +533,8 @@ class ProductionController extends Controller
         if (!auth()->user()->can('edit-employees')) {
             abort(403);
         }
+        // only a job of an employer this account works with (security audit 2026-12-01)
+        \App\Support\TenantGuard::employerOrAbort(optional($item->order)->employer_id);
 
         $request->validate([
             'request_number' => 'nullable|string|max:255',
@@ -1284,7 +1286,15 @@ class ProductionController extends Controller
 
     public function store(Request $request)
     {
-         return parent::callAction('store', [$request]);
+        // Was `return parent::callAction('store', [$request]);` — that calls this same
+        // method again, forever, until PHP runs out of memory: the request always crashed,
+        // and anyone able to post here could tie up the server (security audit 2026-12-01).
+        // Jobs are made in Workflow / Pre-Production; this old form gets a clear answer.
+        if ($request->expectsJson()) {
+            return response()->json(['success' => false, 'message' => __('This form is no longer used — add the job from Workflow or Pre-Production.')], 410);
+        }
+
+        return back()->with('error', __('This form is no longer used — add the job from Workflow or Pre-Production.'));
     }
 
     /**

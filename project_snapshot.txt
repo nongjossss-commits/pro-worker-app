@@ -9546,7 +9546,7 @@ class DatabaseSeeder extends Seeder
         User::factory()->create([
             'name' => 'Test User',
             'email' => 'test@example.com',
-    'password' => Hash::make('admin_password_1234'),
+    'password' => Hash::make('(removed — set in .env)'),
         ]);
 
         // Call the other seeders
@@ -9665,7 +9665,7 @@ class RoleAndPermissionSeeder extends Seeder
             ['email' => 'staff@example.com'], // Find by email
             [ // Data to use if creating
                 'name' => 'Staff User',
-                'password' => Hash::make('staff_password_1234'),
+                'password' => Hash::make('(removed — set in .env)'),
             ]
         );
         $staffUser->assignRole($staffRole);

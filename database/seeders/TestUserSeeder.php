@@ -9,7 +9,7 @@ class TestUserSeeder extends Seeder
     {
         User::updateOrCreate(
             ['email' => 'test@example.com'],
-            ['name' => 'Super Admin', 'password' => Hash::make('password')]
+            ['name' => 'Super Admin', 'password' => Hash::make(env('SEED_TEST_USER_PASSWORD') ?: \Illuminate\Support\Str::password(20))] // No password in the code (security audit 2026-12-01): from .env if set, else a random one shown once.
         );
     }
 }

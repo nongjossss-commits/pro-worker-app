@@ -1,3 +1,4 @@
+import os
 from playwright.sync_api import sync_playwright
 
 def verify_employer_edit():
@@ -10,7 +11,7 @@ def verify_employer_edit():
 
         # Login
         page.fill("input[name='email']", "staff@example.com")
-        page.fill("input[name='password']", "staff_password_1234")
+        page.fill("input[name='password']", os.environ['TEST_PASSWORD'])
         page.click("button[type='submit']")
         page.wait_for_url("**/index")
 

@@ -26,17 +26,23 @@ class SuperAdminSeeder extends Seeder
         $role->syncPermissions($permissions);
 
         // 2. Create Super Admin User
+        // No password in the code (security audit 2026-12-01): from .env if set, else a random one shown once.
+        $password = env('SEED_SUPERADMIN_PASSWORD') ?: \Illuminate\Support\Str::password(20);
+        $isNew = ! User::where('email', 'superadmin@proworker.com')->exists();
         $user = User::firstOrCreate(
             ['email' => 'superadmin@proworker.com'], // Using a distinct email
             [
                 'name' => 'Super Administrator',
-                'password' => Hash::make('SuperAdmin@2026'), // Default password
+                'password' => Hash::make($password),
                 'status' => 'active',
                 'email_verified_at' => now(),
             ]
         );
 
         $user->assignRole($role);
+        if ($isNew && ! env('SEED_SUPERADMIN_PASSWORD')) {
+            $this->command?->warn("Super Admin superadmin@proworker.com — password: {$password} (shown once; change it after signing in)");
+        }
 
         // 3. Seed Default Settings
         //

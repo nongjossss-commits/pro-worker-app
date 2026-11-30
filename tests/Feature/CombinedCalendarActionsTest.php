@@ -32,7 +32,7 @@ class CombinedCalendarActionsTest extends TestCase
     {
         parent::setUp();
         Role::findOrCreate('super-admin');
-        $this->admin = User::factory()->create();
+        $this->admin = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $this->admin->assignRole('super-admin');
         $this->employer = Employer::factory()->create();
     }
@@ -109,19 +109,20 @@ class CombinedCalendarActionsTest extends TestCase
         $item = $this->workflowItem();
 
         Permission::findOrCreate('edit-employees');
-        $viewer = User::factory()->create();
+        $viewer = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $this->actingAs($viewer)->postJson(route('appointments.complete'), ['source' => 'workflow', 'item_id' => $item->id, 'done' => true])->assertForbidden();
         $this->actingAs($viewer)->get(route('appointments.edit-kit'))->assertForbidden();
 
         // an employer account cannot touch another employer's appointments
         Role::findOrCreate('employer');
         $otherEmployer = Employer::factory()->create();
-        $employerUser = User::factory()->create();
+        $employerUser = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $employerUser->assignRole('employer');
         $employerUser->givePermissionTo('edit-employees');
         $otherEmployer->update(['user_id' => $employerUser->id]);
-        $this->actingAs($employerUser)->postJson(route('appointments.complete'), ['source' => 'workflow', 'item_id' => $item->id, 'done' => true])->assertNotFound();
-        $this->actingAs($employerUser)->postJson(route('appointments.complete'), ['source' => 'registration', 'employee_id' => $employee->id, 'resolution_tab_id' => $tab->id, 'done' => true])->assertNotFound();
+        // (2026-12-01: customer accounts don't change back-office data at all — RestrictCustomerWrites → 403)
+        $this->actingAs($employerUser)->postJson(route('appointments.complete'), ['source' => 'workflow', 'item_id' => $item->id, 'done' => true])->assertForbidden();
+        $this->actingAs($employerUser)->postJson(route('appointments.complete'), ['source' => 'registration', 'employee_id' => $employee->id, 'resolution_tab_id' => $tab->id, 'done' => true])->assertForbidden();
         $this->assertNull($item->fresh()->appointment_completed_at);
         $this->assertNull($appointment->fresh()->appointment_completed_at);
     }

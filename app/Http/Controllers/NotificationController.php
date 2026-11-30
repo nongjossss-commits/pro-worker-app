@@ -569,6 +569,7 @@ class NotificationController extends Controller
      */
     public function restore(Notification $notification)
     {
+        $this->guardNotification($notification);
         $notification->update([
             'status' => 'unread',
             'cancellation_reason' => null,
@@ -590,6 +591,7 @@ class NotificationController extends Controller
     // Add this new method to the controller
     public function renew(Request $request, \App\Models\Notification $notification)
     {
+        $this->guardNotification($notification);
         // Validation rules adjusted for new types
         $rules = [];
 
@@ -750,6 +752,7 @@ class NotificationController extends Controller
     // Add this new method to the controller
     public function cancel(Request $request, \App\Models\Notification $notification)
     {
+        $this->guardNotification($notification);
         // Here you can add logic to flag the employee or notification
         // For now, we will just delete it as a simple cancel action.
         $notification->update(['status' => 'cancelled']);
@@ -832,8 +835,23 @@ class NotificationController extends Controller
     /**
      * Permanently delete a notification.
      */
+    /**
+     * A notification about an employee / employer this account does not work with is not
+     * theirs to cancel / restore / renew / delete (security audit 2026-12-01) — before, any
+     * signed-in account could, and got that employee's card back.
+     */
+    private function guardNotification($notification): void
+    {
+        if ($notification->employee_id) {
+            \App\Support\TenantGuard::employeeOrAbort($notification->employee_id);
+        } elseif ($notification->employer_id) {
+            \App\Support\TenantGuard::employerOrAbort($notification->employer_id);
+        }
+    }
+
     public function forceDelete(Notification $notification)
     {
+        $this->guardNotification($notification);
         $notification->delete();
 
         return back()->with('success', 'รายการถูกลบอย่างถาวร');

@@ -17,7 +17,7 @@ class GroupTeamTest extends TestCase
     {
         parent::setUp();
         // Create admin user
-        $user = User::factory()->create();
+        $user = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $this->actingAs($user);
     }
 

@@ -170,7 +170,7 @@ class RoleAndPermissionSeeder extends Seeder
             ['email' => 'staff@example.com'], // Find by email
             [ // Data to use if creating
                 'name' => 'Staff User',
-                'password' => Hash::make('staff_password_1234'),
+                'password' => Hash::make(env('SEED_STAFF_PASSWORD') ?: \Illuminate\Support\Str::password(20)), // No password in the code (security audit 2026-12-01): from .env if set, else a random one shown once.
             ]
         );
         $staffUser->assignRole($staffRole);

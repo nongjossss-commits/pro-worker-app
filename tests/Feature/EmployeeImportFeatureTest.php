@@ -20,7 +20,7 @@ class EmployeeImportFeatureTest extends TestCase
     public function test_can_import_employee_with_new_columns()
     {
         // Setup permissions
-        $user = User::factory()->create();
+        $user = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $permission = Permission::create(['name' => 'create-employees']);
         $user->givePermissionTo($permission);
         $this->actingAs($user);
@@ -95,7 +95,7 @@ class EmployeeImportFeatureTest extends TestCase
 
     public function test_can_download_template()
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         // Permission check might be needed if the controller enforces it, but the method itself seems public/protected by auth middleware usually.
         // Assuming route is protected by auth.
         $this->actingAs($user);

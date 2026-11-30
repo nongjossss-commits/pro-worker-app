@@ -40,7 +40,7 @@ class DocumentDownloadTest extends TestCase
             'employee_doc_1' => $path,
         ]);
 
-        $user = User::factory()->create();
+        $user = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $user->givePermissionTo(['view-employees', 'manage-tickets']);
 
         $response = $this->actingAs($user)->get(route('employees.documents.pdf', [
@@ -69,7 +69,7 @@ class DocumentDownloadTest extends TestCase
             'employer_doc_company' => $path,
         ]);
 
-        $user = User::factory()->create();
+        $user = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         // Assuming EmployerPolicy might also check manage-tickets or ownership
         // Let's check EmployerPolicy logic if needed. Usually view-employers is enough for middleware, but policy?
         // EmployerPolicy not checked previously, but likely similar.

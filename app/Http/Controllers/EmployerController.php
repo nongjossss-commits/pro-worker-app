@@ -431,7 +431,11 @@ class EmployerController extends Controller
                 ->when($excludeId, fn ($q) => $q->where('id', '!=', $excludeId))
                 ->first();
 
-            if ($match) {
+            if ($match && ! \App\Support\TenantGuard::employerVisible($match->id)) {
+                // another customer (customer / caretaker accounts): only that the number is taken (2026-12-01)
+                $duplicates[] = ['field' => 'employerTaxId', 'label' => 'เลขประจำตัวนายจ้าง', 'value' => $value, 'blocking' => false,
+                    'record' => ['id' => null, 'name' => __('(another customer)'), 'business_type' => '-', 'edit_url' => null]];
+            } elseif ($match) {
                 $duplicates[] = [
                     'field' => 'employerTaxId',
                     'label' => 'เลขประจำตัวนายจ้าง',

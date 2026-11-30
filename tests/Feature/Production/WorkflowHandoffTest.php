@@ -38,7 +38,7 @@ class WorkflowHandoffTest extends TestCase
         $this->withoutMiddleware(\App\Http\Middleware\CheckMenuAccess::class);
         Permission::findOrCreate('manage-own-workflow');
         Role::findOrCreate('staff')->givePermissionTo('manage-own-workflow');
-        $this->staff = User::factory()->create();
+        $this->staff = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $this->staff->assignRole('staff');
 
         $this->employer = Employer::factory()->create();
@@ -190,7 +190,7 @@ class WorkflowHandoffTest extends TestCase
 
     public function test_only_people_who_manage_workflow(): void
     {
-        $viewer = User::factory()->create();
+        $viewer = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $this->actingAs($viewer);
         $this->postJson(route('workflow.handoffs.send'), ['target_work_type_id' => $this->oneCard->id, 'employees' => [['id' => $this->people[0]->id]]])->assertForbidden();
         $this->getJson(route('workflow.handoffs.index', ['work_type_id' => $this->oneCard->id]))->assertForbidden();
@@ -202,7 +202,7 @@ class WorkflowHandoffTest extends TestCase
     {
         $this->send($this->oneCard, $this->people);
         Role::findOrCreate('super-admin');
-        $admin = User::factory()->create();
+        $admin = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $admin->assignRole('super-admin');
         $this->actingAs($admin);
 

@@ -1013,7 +1013,7 @@
                     document.addEventListener('DOMContentLoaded', function() {
                         Swal.fire({
                             title: '{{ __("Duplicate Employee") }}',
-                            text: "{!! session('duplicate_error') !!}",
+                            text: @js((string) session('duplicate_error')), {{-- employee names: JS-escaped (security audit 2026-12-01) --}}
                             icon: 'warning',
                             confirmButtonText: '{{ __("OK") }}',
                             confirmButtonColor: '#F97316'

@@ -12,7 +12,7 @@
  * Environment overrides (optional):
  *   APP_URL=http://127.0.0.1:8000
  *   ADMIN_EMAIL=superadmin@proworker.com
- *   ADMIN_PASSWORD=SuperAdmin@2026
+ *   ADMIN_PASSWORD=<your admin password>
  *   ONLY=workflow/01-main-view,dashboard/01-overview   (comma list of keys to run)
  *   HEADED=1                                            (show browser instead of headless)
  *   BROWSER_CHANNEL=chrome                              (use the installed Google Chrome instead of
@@ -37,7 +37,8 @@ const PROJECT    = path.resolve(__dirname, '..');
 
 const APP_URL        = process.env.APP_URL        || 'http://127.0.0.1:8000';
 const ADMIN_EMAIL    = process.env.ADMIN_EMAIL    || 'superadmin@proworker.com';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'SuperAdmin@2026';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD; // required — never put a password in the code (security audit 2026-12-01)
+if (!ADMIN_PASSWORD) { console.error('Set ADMIN_PASSWORD first'); process.exit(1); }
 const HEADED         = !!process.env.HEADED;
 const ONLY           = (process.env.ONLY || '').split(',').filter(Boolean);
 const VIEWPORT       = { width: 1440, height: 900 };

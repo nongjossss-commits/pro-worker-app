@@ -20,7 +20,7 @@ class EmployeePhotoEditRedirectTest extends TestCase
         Permission::create(['name' => 'edit-employees']);
 
         // 1. Create User and Employee
-        $user = User::factory()->create();
+        $user = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $user->givePermissionTo('edit-employees');
 
         $employer = Employer::factory()->create();

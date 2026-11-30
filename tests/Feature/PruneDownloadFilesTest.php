@@ -45,7 +45,7 @@ class PruneDownloadFilesTest extends TestCase
 
     public function test_files_and_rows_older_than_24_hours_are_removed(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $old = $this->task($user, 'old.zip', 'private', 25);
         $legacy = $this->task($user, 'legacy.zip', 'public', 30);
         $fresh = $this->task($user, 'fresh.zip', 'private', 2);
@@ -70,7 +70,7 @@ class PruneDownloadFilesTest extends TestCase
 
     public function test_dry_run_deletes_nothing(): void
     {
-        $task = $this->task(User::factory()->create(), 'old.zip', 'private', 48);
+        $task = $this->task(User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions')), 'old.zip', 'private', 48);
 
         $this->artisan('app:prune-download-files --dry-run')->assertSuccessful();
 
@@ -80,13 +80,13 @@ class PruneDownloadFilesTest extends TestCase
 
     public function test_owner_downloads_private_and_legacy_files_others_cannot(): void
     {
-        $owner = User::factory()->create();
+        $owner = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $private = $this->task($owner, 'mine.zip', 'private', 1);
         $legacy = $this->task($owner, 'before.zip', 'public', 1);
 
         $this->actingAs($owner)->get(route('admin.downloads.download', $private))->assertOk();
         $this->actingAs($owner)->get(route('admin.downloads.download', $legacy))->assertOk();
-        $this->actingAs(User::factory()->create())->get(route('admin.downloads.download', $private))->assertForbidden();
+        $this->actingAs(User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions')))->get(route('admin.downloads.download', $private))->assertForbidden();
     }
 
     public function test_pruning_is_scheduled(): void

@@ -19,6 +19,14 @@ return Application::configure(basePath: dirname(__DIR__))
             // Sign out once no page of the app has been open for a few
             // minutes (browser/app closed) — see the class docblock.
             \App\Http\Middleware\EnsureBrowserSessionAlive::class,
+            // Deny by default: an account with no role can use nothing (security audit 2026-12-01).
+            \App\Http\Middleware\DenyUsersWithoutRole::class,
+            // Refuse script / web-page / program files on every upload (security audit 2026-12-01).
+            \App\Http\Middleware\BlockDangerousUploads::class,
+            // Customer accounts may only change what a customer works with (security audit 2026-12-01).
+            \App\Http\Middleware\RestrictCustomerWrites::class,
+            // Browser protections: no framing by other sites, no type guessing, HSTS (security audit 2026-12-01).
+            \App\Http\Middleware\SecurityHeaders::class,
             // Contract lifecycle: block writes system-wide when the license
             // has expired without grace, except for super-admin.
             \App\Http\Middleware\EnforceContractStatus::class,

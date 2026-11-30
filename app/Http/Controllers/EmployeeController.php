@@ -458,6 +458,10 @@ public function create(Request $request) // เพิ่ม Request $request เ
 
     public function store(Request $request)
     {
+        // only an employer this account works with (security audit 2026-12-01)
+        if ($request->filled('employer_id')) {
+            \App\Support\TenantGuard::employerOrAbort($request->input('employer_id'));
+        }
         // --- V6: Step 1: Validate ALL text/date data (new and old) ---
         $validated = $request->validate([
             'employer_id' => 'required|exists:employers,id',
@@ -1102,7 +1106,12 @@ public function create(Request $request) // เพิ่ม Request $request เ
                 ->when($excludeId, fn ($q) => $q->where('id', '!=', $excludeId))
                 ->first();
 
-            if ($match) {
+            if ($match && ! \App\Support\TenantGuard::employeeVisible($match->id)) {
+                // someone else's employee (customer / caretaker accounts): say only that the
+                // number is taken — not whose it is (security audit 2026-12-01)
+                $duplicates[] = ['field' => $inputKey, 'label' => $meta['label'], 'value' => $value, 'blocking' => $meta['blocking'],
+                    'record' => ['id' => null, 'name' => __('(another customer)'), 'employer_name' => '-', 'photo_url' => null, 'edit_url' => null, 'terminated' => false]];
+            } elseif ($match) {
                 $duplicates[] = [
                     'field' => $inputKey,
                     'label' => $meta['label'],

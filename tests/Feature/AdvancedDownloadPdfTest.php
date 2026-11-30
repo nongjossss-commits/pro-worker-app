@@ -53,7 +53,7 @@ class AdvancedDownloadPdfTest extends TestCase
     private function download(string $type, Employee $employee): DownloadTask
     {
         Role::findOrCreate('staff');
-        $user = User::factory()->create();
+        $user = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $user->assignRole('staff');
         $this->actingAs($user);
 
@@ -131,7 +131,7 @@ class AdvancedDownloadPdfTest extends TestCase
     {
         $employee = $this->employeeWithFiles();
         Role::findOrCreate('staff');
-        $user = User::factory()->create();
+        $user = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $user->assignRole('staff');
 
         $res = $this->actingAs($user)->postJson(route('admin.downloads.initiate'), [
@@ -148,7 +148,7 @@ class AdvancedDownloadPdfTest extends TestCase
 
     public function test_download_center_shows_progress_and_fails_stuck_tasks(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $running = DownloadTask::create(['user_id' => $user->id, 'type' => 'pdf', 'status' => 'processing']);
         \Illuminate\Support\Facades\Cache::put('download_progress:' . $running->id, ['done' => 12, 'total' => 80], 600);
         $stuck = DownloadTask::create(['user_id' => $user->id, 'type' => 'pdf', 'status' => 'processing']);
@@ -173,7 +173,7 @@ class AdvancedDownloadPdfTest extends TestCase
         ]);
 
         Role::findOrCreate('staff');
-        $user = User::factory()->create();
+        $user = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $this->actingAs($user);
         $task = DownloadTask::create(['user_id' => $user->id, 'type' => 'zip', 'status' => 'pending']);
         ProcessDownload::dispatchSync($task->id, [$employee->id], ['insurance'], []);
@@ -192,7 +192,7 @@ class AdvancedDownloadPdfTest extends TestCase
         $employees[1]->forceFill(['employeePhoto' => "{$this->dir}/photo.jpg"])->save();
         $employees[2]->forceFill(['employeePhoto' => "{$this->dir}/photo.jpg"])->save();
 
-        $user = User::factory()->create();
+        $user = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $this->actingAs($user);
         $task = DownloadTask::create(['user_id' => $user->id, 'type' => 'pdf', 'status' => 'pending']);
         $job = new class($task->id, $employees->pluck('id')->all(), ['photo'], []) extends ProcessDownload {

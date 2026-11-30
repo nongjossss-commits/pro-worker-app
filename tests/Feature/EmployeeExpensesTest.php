@@ -40,7 +40,7 @@ class EmployeeExpensesTest extends TestCase
         parent::setUp();
         Storage::fake('local');
         Role::findOrCreate('super-admin');
-        $u = User::factory()->create();
+        $u = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $u->assignRole('super-admin');
         $this->actingAs($u);
         $this->withoutMiddleware(\App\Http\Middleware\CheckMenuAccess::class);
@@ -74,7 +74,7 @@ class EmployeeExpensesTest extends TestCase
     private function approveByAnother(ExpenseClaim $claim): void
     {
         $me = auth()->user();
-        $boss = User::factory()->create();
+        $boss = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $boss->assignRole('super-admin');
         $this->actingAs($boss)->post(route('expense-claims.approve', $claim))->assertRedirect();
         $this->actingAs($me);
@@ -594,7 +594,7 @@ class EmployeeExpensesTest extends TestCase
 
         // without the right to edit employees: no button, no pop-up
         Permission::findOrCreate('view-finance'); Permission::findOrCreate('manage-expense-claims'); Permission::findOrCreate('edit-employees');
-        $finance = User::factory()->create();
+        $finance = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $finance->givePermissionTo(['view-finance', 'manage-expense-claims']);
         $plain = $this->actingAs($finance)->get(route('expense-claims.show', $claim))->assertOk()->getContent();
         $this->assertStringNotContainsString('data-claim-edit-emp="', $plain);
@@ -602,7 +602,7 @@ class EmployeeExpensesTest extends TestCase
 
         // a deleted employee stays on the claim, without the edit button
         Employee::findOrFail($empId)->delete();
-        $u = User::factory()->create();
+        $u = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $u->assignRole('super-admin');
         $gone = $this->actingAs($u)->get(route('expense-claims.show', $claim))->assertOk()->getContent();
         $this->assertStringNotContainsString('data-claim-edit-emp="' . $empId . '"', $gone);
@@ -672,7 +672,7 @@ class EmployeeExpensesTest extends TestCase
         Permission::findOrCreate('approve-expense-claims');
         Permission::findOrCreate('view-finance');
         $item = $this->workflowItem();
-        $staff = User::factory()->create();
+        $staff = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $this->actingAs($staff);
         $this->record($item)->assertForbidden();
         $staff->givePermissionTo('create-employee-expenses');
@@ -686,7 +686,7 @@ class EmployeeExpensesTest extends TestCase
         $staff->givePermissionTo('approve-expense-claims');
         $this->post(route('expense-claims.approve', $claim))->assertRedirect();
         $this->assertSame('pending', $claim->fresh()->status, 'not their own claim');
-        $checker = User::factory()->create();
+        $checker = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $checker->givePermissionTo(['approve-expense-claims', 'view-finance']);
         $this->actingAs($checker)->post(route('expense-claims.approve', $claim))->assertRedirect();
         $this->assertSame('approved', $claim->fresh()->status);
@@ -699,7 +699,7 @@ class EmployeeExpensesTest extends TestCase
         Permission::findOrCreate('approve-expense-claims');
         Permission::findOrCreate('manage-expense-claims');
         Role::findOrCreate('admin');
-        $admin = User::factory()->create();
+        $admin = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $admin->assignRole('admin');
         $this->assertFalse($admin->can('approve-expense-claims'));
         $this->assertFalse($admin->can('manage-expense-claims'));
@@ -713,7 +713,7 @@ class EmployeeExpensesTest extends TestCase
     {
         Permission::findOrCreate('approve-expense-claims');
         $editor = auth()->user(); // a super-admin (setUp)
-        $other = User::factory()->create(['name' => 'SA Two', 'email' => 'sa2@example.test']);
+        $other = User::factory()->create(['name' => 'SA Two', 'email' => 'sa2@example.test'])->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $other->assignRole('super-admin');
         $this->assertTrue($other->can('approve-expense-claims'), 'on by default');
         $this->assertTrue($other->can('manage-expense-claims'));
@@ -756,7 +756,7 @@ class EmployeeExpensesTest extends TestCase
         // no document → refused
         $this->post(route('expense-claims.approve-paper', $claim), ['signer_name' => 'คุณสมชาย (กรรมการ)', 'signed_at' => now()->toDateString()])->assertSessionHasErrors('document');
         // a signer who is not an authorised approver → refused
-        $nobody = User::factory()->create();
+        $nobody = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $this->post(route('expense-claims.approve-paper', $claim), ['signer_user_id' => $nobody->id, 'signed_at' => now()->toDateString(), 'document' => UploadedFile::fake()->image('signed.jpg')]);
         $this->assertSame('pending', $claim->fresh()->status);
         // signed in the future → refused
@@ -799,7 +799,7 @@ class EmployeeExpensesTest extends TestCase
         $s = \App\Support\Signatory::forUser($me->fresh());
         $this->assertSame('นางสาว ผู้ขอ ทดสอบ', $s->name);
         $this->assertNotNull($s->signaturePath);
-        $plain = User::factory()->create(['name' => 'บัญชี ไม่ผูก']);
+        $plain = User::factory()->create(['name' => 'บัญชี ไม่ผูก'])->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $this->assertSame('บัญชี ไม่ผูก', \App\Support\Signatory::forUser($plain)->name);
         $this->assertNull(\App\Support\Signatory::forUser($plain)->signaturePath);
 
@@ -955,9 +955,9 @@ class EmployeeExpensesTest extends TestCase
         Role::findOrCreate('staff');
         Role::findOrCreate('admin');
         $d = \App\Models\Delegate::create(['delegateNameTh' => 'นาย ผู้อนุมัติ']);
-        $u1 = User::factory()->create();
+        $u1 = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $u1->assignRole('staff');
-        $u2 = User::factory()->create();
+        $u2 = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $u2->assignRole('staff');
         $form = fn ($u, $extra = []) => array_merge(['name' => $u->name, 'email' => $u->email, 'role_name' => 'staff'], $extra);
 
@@ -967,7 +967,7 @@ class EmployeeExpensesTest extends TestCase
         $this->put(route('admin.users.update', $u2), $form($u2, ['delegate_id' => $d->id]))->assertSessionHasErrors('delegate_id');
         $this->assertNull($u2->fresh()->delegate_id);
         // an Admin can't change the link
-        $admin = User::factory()->create();
+        $admin = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $admin->assignRole('admin');
         $this->actingAs($admin)->put(route('admin.users.update', $u1), $form($u1, ['delegate_id' => null]));
         $this->assertSame($d->id, (int) $u1->fresh()->delegate_id);
