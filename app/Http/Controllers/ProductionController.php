@@ -1281,20 +1281,104 @@ class ProductionController extends Controller
         }
 
         $workTypes = WorkType::orderBy('order')->get();
-        return view('production.create', compact('workTypes', 'preSelectedEmployees', 'employerId', 'isIndependent'));
+        // the employer list for "Standard" (it was never passed, so the list was empty unless
+        // employees were picked) — only employers this account may see (2026-12-01)
+        $employers = Employer::orderBy('employerNameTh')->get(['id', 'employerNameTh', 'employerNameEn', 'employerId']);
+        return view('production.create', compact('workTypes', 'preSelectedEmployees', 'employerId', 'isIndependent', 'employers'));
     }
 
+    /**
+     * "Create Project" (production/create — opened from Employees, Employers, Groups,
+     * Notifications, Tickets with the employees picked there).
+     *
+     * Was `return parent::callAction('store', [$request]);`, which called this same method
+     * again forever until PHP ran out of memory — the form always crashed (found in the
+     * security audit 2026-12-01). The old code before that made a job with no work type,
+     * which no menu shows any more (Pre-Production has work-type tabs like Workflow). Now:
+     * the form picks the work type, and the job is made exactly like adding employees in
+     * Pre-Production (WorkflowController::store — the same card per employer, the same
+     * checks for someone already on an open job of that kind). "Independent" with
+     * employees of several employers → one card per employer.
+     */
     public function store(Request $request)
     {
-        // Was `return parent::callAction('store', [$request]);` — that calls this same
-        // method again, forever, until PHP runs out of memory: the request always crashed,
-        // and anyone able to post here could tie up the server (security audit 2026-12-01).
-        // Jobs are made in Workflow / Pre-Production; this old form gets a clear answer.
-        if ($request->expectsJson()) {
-            return response()->json(['success' => false, 'message' => __('This form is no longer used — add the job from Workflow or Pre-Production.')], 410);
+        abort_unless(auth()->user()?->hasAnyRole(['admin', 'super-admin', 'staff', 'caretaker']), 403);
+        $data = $request->validate([
+            'work_type_id' => 'required|exists:work_types,id',
+            'type' => 'required|in:employer,independent',
+            'employer_id' => 'required_if:type,employer|nullable|exists:employers,id',
+            'selected_employees' => 'nullable|array',
+            'selected_employees.*' => 'integer|exists:employees,id',
+            'project_name' => 'nullable|string|max:255',
+        ]);
+        $ids = collect($data['selected_employees'] ?? [])->map(fn ($v) => (int) $v)->unique()->values();
+        // only employees this account may see (customer / caretaker scope)
+        $employees = Employee::whereIn('id', $ids)->get(['id', 'employer_id']);
+        if ($employees->count() !== $ids->count()) {
+            abort(403, __('This employee is not one of yours.'));
         }
 
-        return back()->with('error', __('This form is no longer used — add the job from Workflow or Pre-Production.'));
+        if ($data['type'] === 'employer') {
+            \App\Support\TenantGuard::employerOrAbort($data['employer_id']);
+            if ($employees->contains(fn ($e) => (int) $e->employer_id !== (int) $data['employer_id'])) {
+                return back()->withInput()->with('error', __('Selected employees do not belong to the selected employer. Please use "Independent" mode.'));
+            }
+            $groups = collect([(int) $data['employer_id'] => $employees->pluck('id')->all()]);
+        } else {
+            if ($employees->isEmpty()) {
+                return back()->withInput()->with('error', __('Pick employees first, or choose the employer (Standard).'));
+            }
+            if ($employees->contains(fn ($e) => ! $e->employer_id)) {
+                return back()->withInput()->with('error', __('Some employees have no employer — set their employer first.'));
+            }
+            $groups = $employees->groupBy('employer_id')->map(fn ($g) => $g->pluck('id')->all());
+        }
+
+        $made = 0;
+        $messages = [];
+        $redirect = null;
+        DB::beginTransaction();
+        try {
+            foreach ($groups as $employerId => $employeeIds) {
+                $sub = Request::create(route('workflow.store'), 'POST', array_filter([
+                    'work_type_id' => $data['work_type_id'],
+                    'employer_id' => $employerId,
+                    'employee_ids' => $employeeIds ?: null,
+                    'is_pre_production' => 1,
+                    'project_name' => $data['project_name'] ?? null,
+                ], fn ($v) => $v !== null));
+                $sub->headers->set('Accept', 'application/json');
+                $sub->setUserResolver(fn () => $request->user());
+                if ($request->hasSession()) {
+                    $sub->setLaravelSession($request->session());
+                }
+                $res = app(\App\Http\Controllers\WorkflowController::class)->store($sub);
+                $json = method_exists($res, 'getData') ? (array) $res->getData(true) : [];
+                if (($json['success'] ?? true) === false) {
+                    $messages[] = $json['message'] ?? __('Could not add.');
+                    continue;
+                }
+                $made++;
+                $redirect ??= $json['redirect_url'] ?? null;
+            }
+            if ($made === 0) {
+                DB::rollBack();
+
+                return back()->withInput()->with('error', implode(' ', $messages) ?: __('Could not add.'));
+            }
+            DB::commit();
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+            throw $e;
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            report($e);
+
+            return back()->withInput()->with('error', __('Could not add.') . ' ' . $e->getMessage());
+        }
+
+        return redirect($redirect ?: route('production.index'))
+            ->with('success', __('Added to Pre-Production: :n card(s).', ['n' => $made]) . ($messages ? ' ' . implode(' ', $messages) : ''));
     }
 
     /**

@@ -37,6 +37,10 @@
     Click a job card → opens the Edit Job page with multiple tabs: Employees, Documents, Finance, Timeline
 </div>
 
+<div class="manual-tip">
+    <strong>Make a job from picked employees (Create Project page):</strong> tick employees in Employees / Employers / Groups / Notifications and press create job → <strong>pick the work type (required)</strong> → Standard (one employer) or Independent (several employers — one card per employer) → the job is added to that work type's tab in Pre-Production, as when adding employees here (someone already on an open job of that kind is not added twice) · (2026-12-01: this page used to hang on create — fixed)
+</div>
+
 <h5>2. Edit each employee individually</h5>
 <div class="manual-step">
     On the "Employees" tab — each employee card has buttons for edit, view documents, upload photo.

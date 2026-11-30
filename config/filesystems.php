@@ -28,12 +28,25 @@ return [
     |
     */
 
+    /*
+    | Uploaded files (/storage/...) only for signed-in people with the right to see them
+    | (security 2026-12-01 — see App\Http\Controllers\StorageFileController). Takes effect
+    | once public/storage is NOT a link: the web server then hands /storage to the app.
+    | Going back to the old way (anyone with the link, no sign-in):
+    |   STORAGE_FILES_PRIVATE=false   (still through the app), or
+    |   php artisan storage:link       (the web server serves the folder directly again).
+    */
+    'public_files_private' => (bool) env('STORAGE_FILES_PRIVATE', true),
+
     'disks' => [
 
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
             'serve' => true,
+            // its signed-link route lived at /storage/{path} — the same address as the uploads
+            // below (2026-12-01: /storage is now answered by StorageFileController)
+            'url' => rtrim((string) env('APP_URL'), '/').'/private-files',
             'throw' => false,
             'report' => false,
         ],

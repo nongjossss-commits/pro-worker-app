@@ -53,6 +53,18 @@
                     </div>
                 </div>
 
+                {{-- which work-type tab the job goes in (Pre-Production) — 2026-12-01 --}}
+                <div class="mb-4">
+                    <label class="form-label fw-bold">{{ __('Work Type') }} <span class="text-danger">*</span></label>
+                    <select name="work_type_id" class="form-select" required>
+                        <option value="">-- {{ __('Choose a work type') }} --</option>
+                        @foreach($workTypes as $wt)
+                            <option value="{{ $wt->id }}" @selected((string) old('work_type_id', request('work_type_id')) === (string) $wt->id)>{{ __($wt->name) }}</option>
+                        @endforeach
+                    </select>
+                    <div class="form-text">{{ __('The job is added to this tab in Pre-Production — one card per employer, as when adding employees there.') }}</div>
+                </div>
+
                 {{-- Employer Selection (Only visible if Standard) --}}
                 <div class="mb-4" id="employerSelectionDiv" style="{{ $isIndependent ? 'display:none;' : '' }}">
                     <label class="form-label fw-bold">Select Employer</label>

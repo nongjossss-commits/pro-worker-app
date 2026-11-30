@@ -189,11 +189,11 @@ class SecurityRegressionTest extends TestCase
         $this->assertSame($eB->id, $this->actingAs($staff)->postJson(route('employees.check_duplicate'), ['employeePassport' => 'PASSB777'])->json('duplicates.0.record.id'));
     }
 
-    public function test_the_old_create_job_form_answers_instead_of_crashing(): void
+    public function test_the_create_job_form_answers_instead_of_running_out_of_memory(): void
     {
         $admin = User::factory()->create();
         $admin->assignRole('super-admin');
-        $this->actingAs($admin)->postJson('/production', [])->assertStatus(410);
+        $this->actingAs($admin)->postJson('/production', [])->assertStatus(422); // a normal validation answer
     }
 
     public function test_no_password_is_written_in_the_seeders(): void

@@ -29,6 +29,8 @@ Route::middleware(['auth', 'role:super-admin'])->prefix('super-admin')->name('su
     Route::post('/settings', [SuperAdminSettingsController::class, 'update'])->name('settings.update');
     Route::post('/settings/visibility', [SuperAdminSettingsController::class, 'updateVisibility'])->name('settings.update-visibility');
     Route::get('/sidebar', [SuperAdminSettingsController::class, 'renderSidebar'])->name('sidebar');
+    // who opened which personal document (security 2026-12-01)
+    Route::get('/file-access', [\App\Http\Controllers\SuperAdmin\FileAccessLogController::class, 'index'])->name('file-access.index');
 
     Route::post('/attachments/descriptions', [SuperAdminSettingsController::class, 'updateAttachmentDescriptions'])->name('attachments.descriptions');
     Route::post('/attachments/descriptions/single', [SuperAdminSettingsController::class, 'updateSingleAttachmentDescription'])->name('attachments.descriptions.single');
@@ -115,6 +117,10 @@ Route::middleware(['auth'])->group(function () {
 
 // Language Switch Route
 Route::get('lang/{locale}', [App\Http\Controllers\LanguageController::class, 'switch'])->name('lang.switch');
+
+// Uploaded files (/storage/...) — signed-in people with the right to see them; records who
+// opened personal documents (security 2026-12-01, see StorageFileController for the way back)
+Route::get('storage/{path}', [\App\Http\Controllers\StorageFileController::class, 'show'])->where('path', '.*')->name('storage.file');
 
 Route::get('/', function () {
     return view('welcome');

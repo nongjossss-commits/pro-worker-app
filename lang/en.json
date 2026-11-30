@@ -3749,5 +3749,20 @@
     "This employer is not one of yours.": "This employer is not one of yours.",
     "This employee is not one of yours.": "This employee is not one of yours.",
     "(another customer)": "(another customer)",
-    "This form is no longer used — add the job from Workflow or Pre-Production.": "This form is no longer used — add the job from Workflow or Pre-Production."
+    "This form is no longer used — add the job from Workflow or Pre-Production.": "This form is no longer used — add the job from Workflow or Pre-Production.",
+    "Selected employees do not belong to the selected employer. Please use \"Independent\" mode.": "Selected employees do not belong to the selected employer. Please use \"Independent\" mode.",
+    "Pick employees first, or choose the employer (Standard).": "Pick employees first, or choose the employer (Standard).",
+    "Some employees have no employer — set their employer first.": "Some employees have no employer — set their employer first.",
+    "Could not add.": "Could not add.",
+    "Added to Pre-Production: :n card(s).": "Added to Pre-Production: :n card(s).",
+    "Choose a work type": "Choose a work type",
+    "The job is added to this tab in Pre-Production — one card per employer, as when adding employees there.": "The job is added to this tab in Pre-Production — one card per employer, as when adding employees there.",
+    "File access history": "File access history",
+    "Personal documents (passports, ID cards, signatures, slips …) opened by signed-in staff. One line per person, file and day — \"times\" counts the rest of that day.": "Personal documents (passports, ID cards, signatures, slips …) opened by signed-in staff. One line per person, file and day — \"times\" counts the rest of that day.",
+    "This needs a database update first (php artisan migrate).": "This needs a database update first (php artisan migrate).",
+    "Employee name / passport / file": "Employee name / passport / file",
+    "Everyone": "Everyone",
+    "Employee / file": "Employee / file",
+    "Times": "Times",
+    "First / last": "First / last"
 }

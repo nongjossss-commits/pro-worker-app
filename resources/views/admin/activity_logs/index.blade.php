@@ -7,6 +7,10 @@
         <div class="col-12">
             <h2 class="fw-bold mb-3">Activity Logs (บันทึกการปฏิบัติงาน)</h2>
             <p class="text-muted">เลือกปีเพื่อดูบันทึกข้อมูลการทำงาน หรือค้นหาวันที่โดยตรง</p>
+            @role('super-admin')
+                {{-- who opened which personal document (security 2026-12-01) --}}
+                <a href="{{ route('super-admin.file-access.index') }}" class="btn btn-outline-primary btn-sm mb-2"><i class="bi bi-shield-lock me-1"></i>{{ __('File access history') }}</a>
+            @endrole
         </div>
     </div>
 

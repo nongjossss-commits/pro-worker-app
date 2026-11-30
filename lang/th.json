@@ -3799,5 +3799,20 @@
     "This employer is not one of yours.": "นายจ้างรายนี้ไม่ได้อยู่ในความดูแลของคุณ",
     "This employee is not one of yours.": "ลูกจ้างรายนี้ไม่ได้อยู่ในความดูแลของคุณ",
     "(another customer)": "(ของลูกค้ารายอื่น)",
-    "This form is no longer used — add the job from Workflow or Pre-Production.": "แบบฟอร์มนี้ไม่ได้ใช้แล้ว — เพิ่มงานจากเมนู Workflow หรือ Pre-Production"
+    "This form is no longer used — add the job from Workflow or Pre-Production.": "แบบฟอร์มนี้ไม่ได้ใช้แล้ว — เพิ่มงานจากเมนู Workflow หรือ Pre-Production",
+    "Selected employees do not belong to the selected employer. Please use \"Independent\" mode.": "ลูกจ้างที่เลือกไม่ได้อยู่กับนายจ้างที่เลือก — ให้ใช้แบบ \"Independent\" (หลายนายจ้าง)",
+    "Pick employees first, or choose the employer (Standard).": "เลือกลูกจ้างก่อน หรือเลือกนายจ้าง (แบบ Standard)",
+    "Some employees have no employer — set their employer first.": "ลูกจ้างบางคนยังไม่มีนายจ้าง — ระบุนายจ้างก่อน",
+    "Could not add.": "เพิ่มไม่สำเร็จ",
+    "Added to Pre-Production: :n card(s).": "เพิ่มเข้า Pre-Production แล้ว: :n การ์ด",
+    "Choose a work type": "เลือกประเภทงาน",
+    "The job is added to this tab in Pre-Production — one card per employer, as when adding employees there.": "งานจะถูกเพิ่มเข้าแท็บนี้ในเมนู Pre-Production — นายจ้างละ 1 การ์ด เหมือนการเพิ่มลูกจ้างในเมนูนั้น",
+    "File access history": "ประวัติการเปิดไฟล์เอกสาร",
+    "Personal documents (passports, ID cards, signatures, slips …) opened by signed-in staff. One line per person, file and day — \"times\" counts the rest of that day.": "เอกสารส่วนบุคคล (พาสปอร์ต บัตร ลายเซ็น สลิป ฯลฯ) ที่เจ้าหน้าที่เปิดดู — 1 บรรทัดต่อคน ต่อไฟล์ ต่อวัน ช่อง \"ครั้ง\" นับการเปิดซ้ำในวันนั้น",
+    "This needs a database update first (php artisan migrate).": "ต้องอัปเดตฐานข้อมูลก่อน (php artisan migrate)",
+    "Employee name / passport / file": "ชื่อลูกจ้าง / พาสปอร์ต / ไฟล์",
+    "Everyone": "ทุกคน",
+    "Employee / file": "ลูกจ้าง / ไฟล์",
+    "Times": "ครั้ง",
+    "First / last": "ครั้งแรก / ล่าสุด"
 }

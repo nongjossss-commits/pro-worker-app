@@ -2705,5 +2705,21 @@
     "This employer is not one of yours.": "该雇主不在您的负责范围内。",
     "This employee is not one of yours.": "该员工不在您的负责范围内。",
     "(another customer)": "（其他客户）",
-    "This form is no longer used — add the job from Workflow or Pre-Production.": "此表单已停用——请从 Workflow 或 Pre-Production 添加工作。"
+    "This form is no longer used — add the job from Workflow or Pre-Production.": "此表单已停用——请从 Workflow 或 Pre-Production 添加工作。",
+    "Selected employees do not belong to the selected employer. Please use \"Independent\" mode.": "所选员工不属于所选雇主——请使用 \"Independent\"（多雇主）模式。",
+    "Pick employees first, or choose the employer (Standard).": "请先选择员工，或选择雇主（Standard）。",
+    "Some employees have no employer — set their employer first.": "部分员工尚无雇主——请先设置雇主。",
+    "Could not add.": "添加失败。",
+    "Added to Pre-Production: :n card(s).": "已添加到 Pre-Production：:n 张卡片。",
+    "Choose a work type": "选择工作类型",
+    "The job is added to this tab in Pre-Production — one card per employer, as when adding employees there.": "工作将添加到 Pre-Production 的此标签——每个雇主一张卡片，与在该菜单添加员工相同。",
+    "File access history": "文件访问记录",
+    "Personal documents (passports, ID cards, signatures, slips …) opened by signed-in staff. One line per person, file and day — \"times\" counts the rest of that day.": "员工打开过的个人文件（护照、证件、签名、转账单等）——每人每文件每天一行，“次数”统计当天其余的打开",
+    "This needs a database update first (php artisan migrate).": "需要先更新数据库（php artisan migrate）。",
+    "Employee name / passport / file": "员工姓名 / 护照 / 文件",
+    "Everyone": "所有人",
+    "Employee / file": "员工 / 文件",
+    "Times": "次数",
+    "First / last": "首次 / 最后",
+    "Who": "打开人"
 }

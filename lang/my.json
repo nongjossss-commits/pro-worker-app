@@ -2705,5 +2705,21 @@
     "This employer is not one of yours.": "ဤအလုပ်ရှင်သည် သင်တာဝန်ယူထားသူ မဟုတ်ပါ။",
     "This employee is not one of yours.": "ဤဝန်ထမ်းသည် သင်တာဝန်ယူထားသူ မဟုတ်ပါ။",
     "(another customer)": "(အခြားဖောက်သည်၏)",
-    "This form is no longer used — add the job from Workflow or Pre-Production.": "ဤဖောင်ကို မသုံးတော့ပါ — Workflow သို့မဟုတ် Pre-Production မှ အလုပ်ထည့်ပါ။"
+    "This form is no longer used — add the job from Workflow or Pre-Production.": "ဤဖောင်ကို မသုံးတော့ပါ — Workflow သို့မဟုတ် Pre-Production မှ အလုပ်ထည့်ပါ။",
+    "Selected employees do not belong to the selected employer. Please use \"Independent\" mode.": "ရွေးထားသော ဝန်ထမ်းများသည် ရွေးထားသော အလုပ်ရှင်နှင့် မသက်ဆိုင်ပါ — \"Independent\" ကို သုံးပါ။",
+    "Pick employees first, or choose the employer (Standard).": "ဝန်ထမ်းများကို အရင်ရွေးပါ သို့မဟုတ် အလုပ်ရှင်ကို ရွေးပါ (Standard)။",
+    "Some employees have no employer — set their employer first.": "ဝန်ထမ်းအချို့တွင် အလုပ်ရှင် မရှိသေးပါ — အလုပ်ရှင်ကို အရင်သတ်မှတ်ပါ။",
+    "Could not add.": "ထည့်၍ မရပါ။",
+    "Added to Pre-Production: :n card(s).": "Pre-Production သို့ ထည့်ပြီး: ကတ် :n ခု။",
+    "Choose a work type": "အလုပ်အမျိုးအစား ရွေးပါ",
+    "The job is added to this tab in Pre-Production — one card per employer, as when adding employees there.": "အလုပ်ကို Pre-Production ရှိ ဤတဘ်သို့ ထည့်မည် — အလုပ်ရှင်တစ်ဦးလျှင် ကတ်တစ်ခု၊ ထိုမီနူးတွင် ဝန်ထမ်းထည့်သကဲ့သို့။",
+    "File access history": "ဖိုင်ဖွင့်ကြည့်မှု မှတ်တမ်း",
+    "Personal documents (passports, ID cards, signatures, slips …) opened by signed-in staff. One line per person, file and day — \"times\" counts the rest of that day.": "ဝန်ထမ်းများ ဖွင့်ကြည့်ခဲ့သော ကိုယ်ရေးစာရွက်စာတမ်းများ (ပတ်စပို့၊ ကတ်၊ လက်မှတ်၊ စလစ် …) — လူ၊ ဖိုင်၊ နေ့ တစ်ခုစီလျှင် တစ်ကြောင်း",
+    "This needs a database update first (php artisan migrate).": "ဒေတာဘေ့စ်ကို အရင် အပ်ဒိတ်လုပ်ရန် လိုသည် (php artisan migrate)။",
+    "Employee name / passport / file": "ဝန်ထမ်းအမည် / ပတ်စပို့ / ဖိုင်",
+    "Everyone": "လူတိုင်း",
+    "Employee / file": "ဝန်ထမ်း / ဖိုင်",
+    "Times": "အကြိမ်",
+    "First / last": "ပထမ / နောက်ဆုံး",
+    "Who": "ဖွင့်သူ"
 }
