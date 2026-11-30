@@ -126,8 +126,9 @@ class AppointmentSearchTest extends TestCase
         ]));
         $response->assertStatus(200)->assertJson(['count' => 2]);
         $html = $response->json('html');
-        $this->assertStringContainsString($empDay1->employeeNameEn, $html);
-        $this->assertStringContainsString($empDay2->employeeNameEn, $html);
+        // e(): a made-up name like "O'Kon" is HTML-escaped on the page (the test failed now and then)
+        $this->assertStringContainsString(e($empDay1->employeeNameEn), $html);
+        $this->assertStringContainsString(e($empDay2->employeeNameEn), $html);
         // Two distinct date headers present.
         $this->assertSame(2, substr_count($html, 'bi-calendar-event'));
     }

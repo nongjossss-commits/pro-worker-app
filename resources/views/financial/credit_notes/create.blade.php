@@ -23,7 +23,7 @@
         <div class="card-body">
             @if($transaction)
                 <div class="alert alert-info mb-0">
-                    <div class="fw-bold">{{ __('Bill') }} #{{ $transaction->id }}</div>
+                    <div class="fw-bold">{{ __('Bill') }} #{{ $transaction->production_order_id }}-{{ $transaction->id }}</div>
                     <div class="small">
                         {{ __('Employer') }}: {{ $transaction->productionOrder?->employer?->employerNameTh ?? $transaction->productionOrder?->employer?->employerNameEn ?? '—' }}
                         &middot; {{ __('Billed Amount') }}: {{ number_format($transaction->amount, 2) }}

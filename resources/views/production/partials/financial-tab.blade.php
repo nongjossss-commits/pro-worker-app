@@ -288,19 +288,12 @@ class="row">
                                             <label class="form-label text-muted small mb-1" style="font-size: 0.7rem;">{{ __('Price (฿)') }}</label>
                                             <input type="number" class="form-control form-control-sm" x-model="tier.price" @input="updateTotal()" placeholder="Price">
                                         </div>
+                                        {{-- (2026-11-30) a tier is a price option: nobody is put in it here any more —
+                                             the price is picked per employee on the installment --}}
                                         <div style="flex: 0 0 auto;">
-                                            <label class="form-label text-muted small mb-1" style="font-size: 0.7rem;">{{ __('Assigned') }}</label>
-                                            <div class="input-group input-group-sm">
-                                                <div class="input-group-text p-0 overflow-hidden" style="width: 60px;">
-                                                    <div class="d-flex flex-column w-100" style="font-size: 0.65rem; line-height: 1;">
-                                                        <span class="text-primary fw-bold" title="Remaining to Bill" x-text="getTierRemainingCount(index)"></span>
-                                                        <hr class="my-0">
-                                                        <span class="text-muted" title="Total Assigned" x-text="tier.item_ids ? tier.item_ids.length : 0"></span>
-                                                    </div>
-                                                </div>
-                                                <button class="btn btn-outline-secondary" type="button" @click="openManageEmployeesModal(index)" title="Manage Employees">
-                                                    <i class="bi bi-people-fill"></i>
-                                                </button>
+                                            <label class="form-label text-muted small mb-1" style="font-size: 0.7rem;">{{ __('On installments') }}</label>
+                                            <div class="form-control form-control-sm bg-body-tertiary text-center" style="width: 70px;" :title="@js(__('Employees at this price on installments not fully paid yet'))">
+                                                <i class="bi bi-people me-1 text-muted"></i><span class="fw-bold" x-text="tierUsedCount(tier)"></span>
                                             </div>
                                         </div>
                                         <div class="ms-auto">
@@ -351,12 +344,13 @@ class="row">
                     <div class="d-flex flex-column gap-1 small mt-2">
                         <div class="d-flex justify-content-between">
                             <span>{{ __('Total Employees') }}: <strong x-text="employeeCount"></strong></span>
-                            <span>{{ __('Assigned') }}: <strong x-text="tierCountSum"></strong></span>
+                            <span :title="@js(__('On installments not fully paid yet — fully paid ones are under the Fully paid tab'))">{{ __('On installments') }}: <strong class="text-info" x-text="billedEmployeeCount"></strong></span>
                         </div>
                         <div class="d-flex justify-content-between text-muted" style="font-size: 0.75rem;">
-                            <span>{{ __('Unassigned') }}: <strong class="text-warning" x-text="unassignedEmployeeCount"></strong></span>
-                            <span>{{ __('Billed') }}: <strong class="text-info" x-text="billedItemIds.size"></strong></span>
+                            <span>{{ __('Not on an installment yet') }}: <strong class="text-warning" x-text="notBilledEmployeeCount"></strong></span>
+                            <span>{{ __('No price yet') }}: <strong :class="billedUnpricedCount ? 'text-danger' : ''" x-text="billedUnpricedCount"></strong></span>
                         </div>
+                        <div class="text-muted" style="font-size: 0.72rem;"><i class="bi bi-info-circle me-1"></i>{{ __('Tiers are the price options of this tab. Put employees on an installment, then pick each one\'s tier there — at once or later.') }} {{ __('The numbers count installments not fully paid yet.') }}</div>
                     </div>
                 </div>
 
@@ -416,6 +410,9 @@ class="row">
                 <!-- VAT & WHT Settings -->
                 <div class="mb-3 border-top pt-3">
                     <label class="form-label small text-muted">{{ __('Tax Settings (Service Fee Only)') }}</label>
+                    {{-- (2026-11-30) these are the tab's settings: the Document Center's documents and the
+                         starting values of each NEW installment — an installment's own tax is in its Payment History --}}
+                    <div class="small text-muted mb-2" style="font-size: .72rem;"><i class="bi bi-info-circle me-1"></i>{{ __('Used for the Document Center\'s documents and as the starting tax of each new installment. Each installment\'s own tax is set in its Payment History — installments already made keep theirs.') }}</div>
 
                     <!-- VAT Toggle -->
                     <div class="d-flex align-items-center justify-content-between mb-2 pb-2" :class="vatEnabled ? 'border-bottom' : ''">
@@ -567,6 +564,9 @@ class="row">
                             <li><a class="dropdown-item" href="#" @click.prevent="openDocument('quotation', null, 'service_only', false, false, null, quotationShowTotal); if(typeof bootstrap !== 'undefined') { bootstrap.Dropdown.getOrCreateInstance($el.closest('.btn-group').querySelector('.dropdown-toggle')).hide(); }">{{ __('Service Fee Only') }}</a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="#" @click.prevent="openSelectionModal('quotation'); if(typeof bootstrap !== 'undefined') { bootstrap.Dropdown.getOrCreateInstance($el.closest('.btn-group').querySelector('.dropdown-toggle')).hide(); }">{{ __('Select Installment(s)...') }}</a></li>
+                            {{-- (2026-11-30) price tiers × number of people, or the people picked by name --}}
+                            <li x-show="pricingMode === 'per_head' && pricingTiers.length > 0"><hr class="dropdown-divider"></li>
+                            <li x-show="pricingMode === 'per_head' && pricingTiers.length > 0"><a class="dropdown-item fw-semibold" href="#" @click.prevent="openQuoteBuilder(); if(typeof bootstrap !== 'undefined') { bootstrap.Dropdown.getOrCreateInstance($el.closest('.btn-group').querySelector('.dropdown-toggle')).hide(); }"><i class="bi bi-ui-checks me-1"></i>{{ __('Choose price tiers / employees...') }}</a></li>
                         </ul>
                     </div>
 
@@ -730,6 +730,12 @@ class="row">
                                     <td class="ps-3">
                                         <div class="fw-bold" x-text="formatType(t.type)"></div>
                                         <div class="small text-muted" x-text="t.notes || '-'"></div>
+                                        {{-- per-head: employees on it without a price yet — pick it in Payment History (2026-11-30) --}}
+                                        <template x-if="txUnpricedCount(t) > 0">
+                                            <button type="button" class="badge border-0 bg-warning text-dark mt-1" @click="openPayModal(t)" :title="@js(__('Pick their price tier in Payment History → Edit Employees'))">
+                                                <i class="bi bi-exclamation-triangle me-1"></i><span x-text="@js(__('No price yet: :n')).replace(':n', txUnpricedCount(t))"></span>
+                                            </button>
+                                        </template>
                                         <template x-if="t.discount_amount > 0">
                                             <div class="small text-danger mt-1">
                                                 <i class="bi bi-tag-fill me-1"></i>ส่วนลด: <span x-text="formatCurrency(t.discount_amount)"></span>
@@ -1256,13 +1262,31 @@ class="row">
                                         <button type="button" class="btn btn-outline-secondary py-0" style="font-size: 0.7rem;" @click="deselectAllTransactionItems()">None</button>
                                     </div>
                                 </div>
+                                {{-- per-head (2026-11-30): the price of each employee is picked here — or later, in Payment History --}}
+                                <div class="d-flex align-items-center gap-2 mb-2 flex-wrap" x-show="pricingMode === 'per_head' && pricingTiers.length > 0 && selectedTransactionItems.length > 0" x-cloak>
+                                    <span class="small text-muted" style="font-size: 0.75rem;">{{ __('Price for everyone ticked') }}:</span>
+                                    <select class="form-select form-select-sm w-auto" style="font-size: 0.75rem;" @change="if ($event.target.value !== '__') { setAllNewItemTiers($event.target.value); } $event.target.value = '__'">
+                                        <option value="__">— {{ __('choose') }} —</option>
+                                        <option value="">{{ __('No price yet') }}</option>
+                                        <template x-for="t in pricingTiers" :key="'all-' + t.id"><option :value="t.id" x-text="tierLabel(t)"></option></template>
+                                    </select>
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border" x-show="newUnpricedCount > 0" x-text="@js(__('No price yet: :n')).replace(':n', newUnpricedCount)"></span>
+                                </div>
                                 <div class="border rounded bg-light" style="max-height: max(250px, calc(100vh - 330px)); overflow-y: auto;">
                                     <div class="list-group list-group-flush">
                                         <!-- Available Items -->
                                         <template x-for="item in availableItems" :key="item.id">
-                                            <label class="list-group-item py-1 px-2 d-flex gap-2 align-items-center bg-white" style="font-size: 0.8rem;">
+                                            <label class="list-group-item py-1 px-2 d-flex gap-2 align-items-center bg-white flex-wrap" style="font-size: 0.8rem;">
                                                 <input class="form-check-input mt-0" type="checkbox" :value="item.id" x-model="selectedTransactionItems" @change="recalcAmount()">
-                                                <span class="badge bg-light text-dark border ms-auto" x-text="getItemPrice(item.id)" style="font-size: 0.65rem;"></span>
+                                                <span class="badge bg-light text-dark border ms-auto" x-show="pricingMode !== 'per_head'" x-text="getItemPrice(item.id)" style="font-size: 0.65rem;"></span>
+                                                {{-- the tier of this person (ticked only) — the one they were in before is chosen for them --}}
+                                                <select class="form-select form-select-sm ms-auto order-last" style="width: auto; max-width: 100%; font-size: 0.72rem;"
+                                                        x-show="pricingMode === 'per_head' && pricingTiers.length > 0 && selectedTransactionItems.some(v => v == item.id)" x-cloak
+                                                        :class="newItemPrice(item.id) === null ? 'border-warning text-warning-emphasis' : ''"
+                                                        @click.stop @change="setNewItemTier(item.id, $event.target.value)">
+                                                    <option value="" :selected="newItemTier(item.id) === ''">{{ __('No price yet') }}</option>
+                                                    <template x-for="t in pricingTiers" :key="'nt-' + item.id + '-' + t.id"><option :value="t.id" :selected="String(newItemTier(item.id)) === String(t.id)" x-text="tierLabel(t)"></option></template>
+                                                </select>
                                                 <div class="d-flex align-items-center gap-2 overflow-hidden w-100">
                                                     <img :src="item.photo || 'https://ui-avatars.com/api/?name=User&background=random'" class="rounded-circle flex-shrink-0" style="width: 24px; height: 24px; object-fit: cover;">
                                                     <div class="d-flex flex-column" style="line-height: 1.1; min-width: 0;">
@@ -1311,7 +1335,7 @@ class="row">
                                             </label>
                                         </template>
                                         <div x-show="availableItems.length === 0" class="p-2 text-center text-muted small">
-                                            No available employees.
+                                            {{ __('Everyone of this job card is already on an installment of this tab.') }}
                                         </div>
                                     </div>
                                 </div>
@@ -1611,7 +1635,7 @@ class="row">
                                 </div>
 
                                 <div class="mb-2" x-show="editingTransaction.type !== 'advance_payment' && editingTransaction.type !== 'advance_receipt'">
-                                    <label class="form-label small">WHT (หัก ณ ที่จ่าย 3%)</label>
+                                    <label class="form-label small">WHT (หัก ณ ที่จ่าย <span x-text="(editingTransaction.tax_wht_rate === '' || editingTransaction.tax_wht_rate == null) ? 3 : parseFloat(editingTransaction.tax_wht_rate)"></span>%)</label>{{-- the rate of this installment (2026-11-30) --}}
                                     <select class="form-select form-select-sm mb-1" x-model="editingTransaction.wht_status">
                                         <option value="not_required">Not Required</option>
                                         <option value="pending">Pending</option>
@@ -1630,6 +1654,47 @@ class="row">
                                             <a x-show="editingTransaction.wht_document_path && !editingTransaction.wht_file" :href="'/storage/' + editingTransaction.wht_document_path" target="_blank" class="btn btn-outline-info btn-sm">
                                                 <i class="bi bi-eye"></i>
                                             </a>
+                                        </div>
+                                    </div>
+                                </div>
+                                {{-- this installment's own tax (2026-11-30): for the documents made from it
+                                     (its invoice / tax invoice / receipts) — the amounts it collects don't change --}}
+                                <div class="card border-info-subtle mb-2">
+                                    <div class="card-header py-1 px-2 bg-info-subtle bg-opacity-50 d-flex align-items-center gap-2">
+                                        <label class="form-label small mb-0 fw-bold text-info-emphasis"><i class="bi bi-percent me-1"></i>{{ __('Tax of this installment') }}</label>
+                                        <span class="small text-muted ms-auto" style="font-size: .7rem;">{{ __('For the documents of this installment') }}</span>
+                                    </div>
+                                    <div class="card-body p-2">
+                                        <div class="d-flex flex-wrap align-items-center gap-3 mb-1">
+                                            <div class="form-check form-switch mb-0">
+                                                <input class="form-check-input" type="checkbox" role="switch" :id="'txVat-' + productionId" x-model="editingTransaction.tax_vat_enabled">
+                                                <label class="form-check-label small" :for="'txVat-' + productionId">{{ __('VAT') }}</label>
+                                            </div>
+                                            <div class="input-group input-group-sm" style="width: 110px;" x-show="editingTransaction.tax_vat_enabled">
+                                                <input type="number" step="0.01" min="0" max="100" class="form-control" x-model="editingTransaction.tax_vat_rate">
+                                                <span class="input-group-text">%</span>
+                                            </div>
+                                            <div class="form-check form-switch mb-0" x-show="editingTransaction.tax_vat_enabled">
+                                                <input class="form-check-input" type="checkbox" role="switch" :id="'txVatInc-' + productionId" x-model="editingTransaction.tax_vat_included">
+                                                <label class="form-check-label small" :for="'txVatInc-' + productionId">{{ __('Price includes VAT') }}</label>
+                                            </div>
+                                        </div>
+                                        <div class="d-flex flex-wrap align-items-center gap-3">
+                                            <div class="form-check form-switch mb-0">
+                                                <input class="form-check-input" type="checkbox" role="switch" :id="'txWht-' + productionId" x-model="editingTransaction.tax_wht_enabled">
+                                                <label class="form-check-label small" :for="'txWht-' + productionId">{{ __('Withholding tax (WHT)') }}</label>
+                                            </div>
+                                            <div class="input-group input-group-sm" style="width: 110px;" x-show="editingTransaction.tax_wht_enabled">
+                                                <input type="number" step="0.01" min="0" max="100" class="form-control" x-model="editingTransaction.tax_wht_rate">
+                                                <span class="input-group-text">%</span>
+                                            </div>
+                                        </div>
+                                        <div class="small text-muted mt-1 border-top pt-1" style="font-size: .72rem;">
+                                            {{ __('On its documents') }}:
+                                            <span x-text="@js(__('before VAT')) + ' ' + formatCurrency(editTaxPreview.base)"></span>
+                                            <span x-show="editTaxPreview.vat > 0"> · VAT <span x-text="formatCurrency(editTaxPreview.vat)"></span></span>
+                                            · {{ __('Total') }} <strong x-text="formatCurrency(editTaxPreview.total)"></strong>
+                                            <span x-show="editTaxPreview.wht > 0"> · WHT <span x-text="formatCurrency(editTaxPreview.wht)"></span> · {{ __('Net') }} <strong x-text="formatCurrency(editTaxPreview.net)"></strong></span>
                                         </div>
                                     </div>
                                 </div>
@@ -1750,7 +1815,7 @@ class="row">
                                 </div>
                                 {{-- "+ Add employees": priced employees not on any bill of this tab yet (2026-11-20) --}}
                                 <div class="border border-primary-subtle rounded p-2 mb-2 bg-primary-subtle bg-opacity-25" x-show="editAddOpen" x-cloak>
-                                    <div class="small text-muted mb-1" style="font-size: 0.72rem;">{{ __('Employees who have a price and are not on any bill yet — press + to put them on this bill.') }}</div>
+                                    <div class="small text-muted mb-1" style="font-size: 0.72rem;">{{ __('Employees of this job card not on any installment of this tab yet — press + to put them on this bill, then pick their price.') }}</div>
                                     <input type="text" class="form-control form-control-sm mb-1" placeholder="{{ __('Search by name, passport, work permit, ID no., RA no., reference no....') }}" x-model="editAddSearch">
                                     <div style="max-height: 220px; overflow-y: auto;">
                                         <template x-for="item in editAddableItems" :key="'add-' + item.id">
@@ -1759,11 +1824,11 @@ class="row">
                                                 <span class="fw-bold text-truncate flex-grow-1" x-text="item.name_en ? ((item.title_en ? item.title_en + ' ' : '') + item.name_en) : item.name"></span>
                                                 <span x-show="item.cancelled" class="badge bg-secondary flex-shrink-0" style="font-size: 0.6em;" title="{{ __('Cancelled after being priced — stays on its bill') }}"><i class="bi bi-x-circle me-1"></i>{{ __('Cancelled') }}</span>
                                                 <span x-show="item.deleted" class="badge bg-danger flex-shrink-0" style="font-size: 0.6em;" title="{{ __('Deleted (in the trash) after being billed — stays on its bill') }}"><i class="bi bi-trash3 me-1"></i>{{ __('Deleted') }}</span>
-                                                <span class="badge bg-light text-dark border" x-show="pricingMode === 'per_head'" x-text="formatCurrency(getItemPrice(item.id))"></span>
+                                                <span class="badge bg-light text-dark border" x-show="pricingMode === 'per_head' && getTierForItem(item.id)" x-text="formatCurrency(getItemPrice(item.id))"></span>
                                                 <button type="button" class="btn btn-sm btn-success py-0 px-2" @click="addEmployeeToBill(item.id)" title="{{ __('Add to this bill') }}"><i class="bi bi-plus-lg"></i></button>
                                             </div>
                                         </template>
-                                        <div class="text-center text-muted small py-2" x-show="editAddableItems.length === 0">{{ __('No employees with a price are waiting for a bill.') }}</div>
+                                        <div class="text-center text-muted small py-2" x-show="editAddableItems.length === 0">{{ __('Everyone of this job card is already on an installment of this tab.') }}</div>
                                     </div>
                                 </div>
                                 <ul class="nav nav-pills nav-pills-sm custom-nav-pills mb-2" style="font-size: 0.75rem;">
@@ -1795,7 +1860,9 @@ class="row">
                                                 <input class="form-check-input mt-0" type="checkbox" :value="item.id" x-model="selectedTransactionItems" @change="recalcEditAmount()"
                                                        :disabled="item.attached && itemHasCollected(item.id) && selectedTransactionItems.some(v => v == item.id)"
                                                        :title="itemHasCollected(item.id) ? '{{ __('Money was already received for this person on this bill — delete those payments first.') }}' : ''">
-                                                <span class="badge bg-light text-dark border ms-auto" x-text="formatCurrency(editItemPrice(item.id))" style="font-size: 0.65rem;"></span>
+                                                <span class="badge border ms-auto" style="font-size: 0.65rem;"
+                                                      :class="pricingMode === 'per_head' && !editItemPriced(item.id) ? 'bg-warning text-dark' : 'bg-light text-dark'"
+                                                      x-text="pricingMode === 'per_head' && !editItemPriced(item.id) ? @js(__('No price yet')) : formatCurrency(editItemPrice(item.id))"></span>
                                                 <div class="d-flex align-items-center gap-2 overflow-hidden w-100">
                                                     <img :src="item.photo || 'https://ui-avatars.com/api/?name=User&background=random'" class="rounded-circle flex-shrink-0" style="width: 24px; height: 24px; object-fit: cover;">
                                                     <div class="d-flex flex-column" style="line-height: 1.1; min-width: 0;">
@@ -1856,7 +1923,7 @@ class="row">
                                                 <button type="button" class="btn btn-sm btn-outline-primary py-0 px-1 flex-shrink-0" style="font-size: 0.65rem;"
                                                         x-show="pricingMode === 'per_head' && pricingTiers.length > 0 && !isLeavingBill(item) && selectedTransactionItems.some(v => v == item.id)"
                                                         @click.prevent="chooseTierForItem(item)" title="{{ __('Change price tier') }}">
-                                                    <i class="bi bi-pencil-square me-1"></i>{{ __('Change price') }}
+                                                    <i class="bi bi-pencil-square me-1"></i><span x-text="editItemPriced(item.id) ? @js(__('Change price')) : @js(__('Set price'))"></span>
                                                 </button>
                                                 {{-- ticked off: leaves this bill on Update — or pick another price tier and keep them on it --}}
                                                 {{-- x-show on a plain wrapper: Bootstrap's d-flex is !important and would keep it visible --}}
@@ -1884,6 +1951,8 @@ class="row">
     <div class="d-none" x-ref="ftText" data-text="{{ json_encode([
         'pickTierTitle' => __('Pick the price tier for this employee'),
         'pickTierOk' => __('Use this price'),
+        'noPriceYet' => __('No price yet'),
+        'quoteEmpty' => __('Type the number of people (or pick employees) for at least one price.'),
         'cancel' => __('Cancel'),
         // money received above the bill's new total (2026-11-21)
         'ovpTitle' => __('More money received than the new total'),
@@ -2088,6 +2157,78 @@ class="row">
     </div>
 
     <!-- Document Selection Modal -->
+    {{-- Quotation from the price tiers (2026-11-30): pick tiers, the number of people of each,
+         or the people by name — a printed quotation with the tab's tax settings, nothing saved --}}
+    <div class="modal fade" :id="'quoteBuilderModal-' + productionId" tabindex="-1" x-ref="quoteBuilderModal">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title"><i class="bi bi-ui-checks me-1"></i>{{ __('Quotation from the price tiers') }}</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="small text-muted mb-2">{{ __('Type how many people for each price, or pick the employees by name (the number follows). Tiers left at 0 are not on the quotation.') }}</div>
+                    <template x-for="(row, ri) in quoteRows" :key="'q-' + row.tier">
+                        <div class="border rounded p-2 mb-2" :class="quoteRowQty(row) > 0 ? 'border-primary-subtle bg-primary-subtle bg-opacity-25' : ''">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <div class="fw-semibold flex-grow-1" style="min-width: 160px;">
+                                    <span x-text="tierById(row.tier) ? formatCurrency(parseFloat(tierById(row.tier).price) || 0) : ''"></span>
+                                    <span class="text-muted fw-normal small" x-show="tierById(row.tier) && tierById(row.tier).note" x-text="'— ' + (tierById(row.tier) ? tierById(row.tier).note : '')"></span>
+                                </div>
+                                <div class="input-group input-group-sm" style="width: 150px;">
+                                    <span class="input-group-text">{{ __('People') }}</span>
+                                    <input type="number" min="0" step="1" class="form-control" x-model="row.qty" :placeholder="row.employees.length">
+                                </div>
+                                <button type="button" class="btn btn-sm" :class="quotePickOpen === ri ? 'btn-primary' : 'btn-outline-primary'" @click="quotePickOpen = quotePickOpen === ri ? null : ri; quoteSearch = ''">
+                                    <i class="bi bi-person-check me-1"></i>{{ __('Pick employees') }} <span class="badge bg-light text-dark ms-1" x-text="row.employees.length"></span>
+                                </button>
+                                <div class="text-end fw-bold" style="min-width: 110px;" x-text="formatCurrency(quoteRowTotal(row))"></div>
+                            </div>
+                            <div class="mt-2" x-show="quotePickOpen === ri" x-cloak>
+                                <input type="text" class="form-control form-control-sm mb-1" x-model="quoteSearch" placeholder="{{ __('Search by name or passport...') }}">
+                                <div class="border rounded bg-body" style="max-height: 220px; overflow-y: auto;">
+                                    <template x-for="e in quoteEmployees.filter(e => !quoteSearch || (e.name + ' ' + (e.passport || '')).toLowerCase().includes(quoteSearch.toLowerCase()))" :key="'qe-' + ri + '-' + e.id">
+                                        <label class="d-flex align-items-center gap-2 px-2 py-1 border-bottom small" style="cursor: pointer;">
+                                            <input type="checkbox" class="form-check-input mt-0" :checked="row.employees.some(id => String(id) === String(e.id))" @change="toggleQuoteEmployee(row, e.id)">
+                                            <img :src="e.photo || 'https://ui-avatars.com/api/?name=User&background=random'" class="rounded-circle" style="width: 22px; height: 22px; object-fit: cover;">
+                                            <span class="flex-grow-1 text-truncate" x-text="e.name"></span>
+                                            <span class="text-muted" x-text="e.passport || ''"></span>
+                                            <span class="badge bg-secondary-subtle text-secondary-emphasis" x-show="quoteEmployeeRow(e.id) !== null && quoteEmployeeRow(e.id) !== ri" x-text="@js(__('Other price'))"></span>
+                                        </label>
+                                    </template>
+                                    <div class="text-center text-muted small py-2" x-show="quoteEmployees.length === 0">{{ __('No employees on this job card.') }}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                    <div class="d-flex flex-wrap align-items-center gap-3 border-top pt-2 mt-2">
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" :id="'quoteTotal-' + productionId" x-model="quotationShowTotal">
+                            <label class="form-check-label small" :for="'quoteTotal-' + productionId">{{ __('Quotation: Show Grand Total') }}</label>
+                        </div>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" :id="'quoteList-' + productionId" x-model="quoteIncludeList">
+                            <label class="form-check-label small" :for="'quoteList-' + productionId">{{ __('Attach the list of employees picked') }}</label>
+                        </div>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" :id="'quoteAdv-' + productionId" x-model="quoteWithAdvance">
+                            <label class="form-check-label small" :for="'quoteAdv-' + productionId">{{ __('Include the advance items') }}</label>
+                        </div>
+                        <div class="ms-auto text-end">
+                            <div class="small text-muted"><span x-text="quoteHeadcount"></span> {{ __('people') }} · {{ __('before tax') }}</div>
+                            <div class="fs-5 fw-bold" x-text="formatCurrency(quoteTotal)"></div>
+                        </div>
+                    </div>
+                    <div class="small text-muted mt-1"><i class="bi bi-info-circle me-1"></i>{{ __('VAT / WHT follow this tab\'s tax settings (Advance & Tax).') }}</div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">{{ __('Cancel') }}</button>
+                    <button type="button" class="btn btn-primary btn-sm" @click="generateQuote()"><i class="bi bi-printer me-1"></i>{{ __('Make the quotation') }}</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal fade" :id="'documentSelectionModal-' + productionId" tabindex="-1" x-ref="docSelectionModal">
         <div class="modal-dialog modal-sm">
             <div class="modal-content">

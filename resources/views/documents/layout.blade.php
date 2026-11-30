@@ -351,7 +351,14 @@
                 $pricingMode = $financial['pricing_mode'] ?? 'per_head';
                 $pricingTiers = $financial['pricing_tiers'] ?? [];
 
-                if ($pricingMode === 'per_head') {
+                if (!empty($quoteLines)) {
+                    // a quotation built from the price tiers (2026-11-30): its rows
+                    $calculatedTotal = collect($quoteLines)->sum(fn ($l) => $l['qty'] * $l['price']);
+                    if (isset($financial['discount']) && $financial['discount'] > 0) {
+                        $discount = $financial['discount'];
+                    }
+                    $serviceTotal = max(0, $calculatedTotal - $discount);
+                } elseif ($pricingMode === 'per_head') {
                     $calculatedTotal = 0;
                     foreach ($pricingTiers as $tier) {
                         $count = count($tier['item_ids'] ?? []);
@@ -376,49 +383,24 @@
                  $advanceTotal = $advanceItems->sum('total');
             }
 
-            // Helper to get Tier Object for an Item
+            // The tier of an employee ON A BILL (2026-11-30, App\Support\PerHeadPricing): the one
+            // picked on the bill, else the one they were put in before — no more "every
+            // unassigned employee falls into the first empty tier" (tiers are price options now).
             $getTierForItem = function($item, $tiers) {
-                // Returns the entire tier object or null
-                foreach ($tiers as $tier) {
-                    $itemIds = array_map('strval', $tier['item_ids'] ?? []);
-                    // Manual bills use $item->id without prefix. Standard bills use emp_{employee_id} or just employee_id
-                    if (in_array(strval($item->id), $itemIds, true) ||
-                        in_array('emp_' . $item->id, $itemIds, true) ||
-                        ($item->employee_id && in_array('emp_' . $item->employee_id, $itemIds, true)) ||
-                        ($item->employee_id && in_array(strval($item->employee_id), $itemIds, true))) {
-                        return $tier;
-                    }
-                }
-                // Fallback to default tier if empty or unnamed
-                foreach ($tiers as $tier) {
-                    if (empty($tier['item_ids']) || ($tier['name'] ?? '') === 'Default Tier') {
-                        return $tier;
-                    }
-                }
-                return null;
+                return \App\Support\PerHeadPricing::itemTier(\App\Support\PerHeadPricing::tiers(['pricing_tiers' => $tiers]), $item);
             };
-
-            // Helper to generate a unique key for grouping (Price + Note)
-            // Actually, we should group by Tier Index or Unique Content
-            // Since tiers don't have IDs, we use the tier object itself (or its properties)
             $getTierKey = function($item, $tiers) {
-                foreach ($tiers as $idx => $tier) {
-                    $itemIds = array_map('strval', $tier['item_ids'] ?? []);
-                    if (in_array(strval($item->id), $itemIds, true) ||
-                        in_array('emp_' . $item->id, $itemIds, true) ||
-                        ($item->employee_id && in_array('emp_' . $item->employee_id, $itemIds, true)) ||
-                        ($item->employee_id && in_array(strval($item->employee_id), $itemIds, true))) {
-                        return $idx; // Use Index as Key
-                    }
+                $all = \App\Support\PerHeadPricing::tiers(['pricing_tiers' => $tiers]);
+                $tier = \App\Support\PerHeadPricing::itemTier($all, $item);
+                if (! $tier) {
+                    return -1;
                 }
-
-                // Fallback: If not found but default tier exists, return default tier index
-                foreach ($tiers as $idx => $tier) {
-                    if (empty($tier['item_ids']) || ($tier['name'] ?? '') === 'Default Tier') {
+                foreach ($all as $idx => $t) {
+                    if ($t['id'] === $tier['id']) {
                         return $idx;
                     }
                 }
-                return -1; // Not in tier
+                return -1;
             };
 
             $vatIncluded = $financial['vat_included'] ?? false;
@@ -640,10 +622,10 @@
                                 @php
                                     // Employees keep the price they were billed at (pivot unit_price snapshot),
                                     // so they are grouped by tier AND that price.
-                                    $tierGroups = $items->groupBy(function($item) use ($getTierKey, $pricingTiers) {
-                                        $key = $getTierKey($item, $pricingTiers);
-                                        $billed = $item->pivot->unit_price ?? null;
-                                        return $billed !== null ? $key . '@' . $billed : (string) $key;
+                                    // (2026-11-30) someone with no price picked yet is not part of the bill's amount → no line
+                                    $headPrice = fn ($item) => \App\Support\PerHeadPricing::itemPrice(\App\Support\PerHeadPricing::tiers(['pricing_tiers' => $pricingTiers]), $item);
+                                    $tierGroups = $items->filter(fn ($item) => $headPrice($item) !== null)->groupBy(function($item) use ($getTierKey, $pricingTiers, $headPrice) {
+                                        return $getTierKey($item, $pricingTiers) . '@' . $headPrice($item);
                                     });
                                 @endphp
 
@@ -651,7 +633,7 @@
                                     @php
                                         $count = $groupedItems->count();
                                         $tierIdx = (int) explode('@', (string) $tierGroupKey)[0];
-                                        $billedPrice = $groupedItems->first()->pivot->unit_price ?? null;
+                                        $billedPrice = $headPrice($groupedItems->first());
                                         // Get tier data
                                         $tier = ($tierIdx >= 0 && isset($pricingTiers[$tierIdx])) ? $pricingTiers[$tierIdx] : null;
 
@@ -762,9 +744,27 @@
                              $pricingTiers = $financial['pricing_tiers'] ?? [];
                         @endphp
 
-                        @if($pricingMode === 'per_head' && !empty($pricingTiers))
+                        @if(!empty($quoteLines))
+                            {{-- a quotation built from the price tiers: tier × people (2026-11-30) --}}
+                            @foreach($quoteLines as $qi => $ql)
+                                <tr>
+                                    <td class="text-center">{{ $qi + 1 }}</td>
+                                    <td>
+                                        <strong>{{ $production->project_name ?? 'Service Fee' }}</strong>
+                                        @if(!empty($ql['note'])) <br><small class="text-muted">({{ $ql['note'] }})</small> @endif
+                                        <br><span class="text-muted" style="font-size: 11px;">{{ $showTotal ? $ql['qty'] . ' Employees @ ' : '' }}{{ number_format($ql['price'], 2) }} ฿{{ $showTotal ? '' : ' / head' }}</span>
+                                    </td>
+                                    <td class="text-center">{{ $showTotal ? $ql['qty'] : '1' }}</td>
+                                    <td class="text-right">{{ number_format($ql['price'], 2) }}</td>
+                                    <td class="text-right"><strong>{{ $showTotal ? number_format($ql['price'] * $ql['qty'], 2) : '—' }}</strong></td>
+                                </tr>
+                            @endforeach
+                        @elseif($pricingMode === 'per_head' && !empty($pricingTiers))
+                            {{-- (2026-11-30) employees are no longer put in a tier before billing:
+                                 with nobody counted in any tier, every tier is quoted as a per-head rate --}}
+                            @php $rateQuote = collect($pricingTiers)->sum(fn ($t) => count($t['item_ids'] ?? [])) === 0; @endphp
                             @foreach($pricingTiers as $idx => $tier)
-                                @php $count = count($tier['item_ids'] ?? []); @endphp
+                                @php $count = count($tier['item_ids'] ?? []); $showTotal = $rateQuote ? false : $showTotal; @endphp
                                 {{-- Without a grand total, this is a per-unit rate quote — a tier
                                      with nobody assigned yet still needs to show its price, since
                                      the whole point is "we don't know the headcount yet". --}}

@@ -249,6 +249,8 @@
                                     <td>{{ $c->creator->name ?? '-' }}</td>
                                     <td class="text-center text-nowrap">
                                         <a href="{{ route('expense-claims.show', $c) }}" class="btn btn-sm btn-outline-primary" title="{{ __('View details') }}"><i class="bi bi-eye"></i></a>
+                                        {{-- view the claim document right here, nothing downloaded (2026-11-30) --}}
+                                        <form method="POST" action="{{ route('expense-claims.pdf', $c) }}" data-bg-view="{{ $c->claim_no }}" class="d-inline">@csrf<button class="btn btn-sm btn-outline-secondary" title="{{ __('View the PDF (no download)') }}"><i class="bi bi-file-earmark-richtext"></i></button></form>
                                         <form method="POST" action="{{ route('expense-claims.pdf', $c) }}" data-bg-download class="d-inline">@csrf<button class="btn btn-sm btn-outline-danger" title="{{ __('PDF (everything in one file)') }}"><i class="bi bi-file-earmark-pdf"></i></button></form>
                                     </td>
                                 </tr>

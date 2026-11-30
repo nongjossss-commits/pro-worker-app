@@ -144,7 +144,18 @@ class FinancialController extends Controller
             'line_items.*.description' => 'nullable|string|max:255',
             'line_items.*.amount' => 'required_with:line_items|numeric|min:0',
             'line_items.*.fixed_item_id' => 'nullable|string|max:64',
+            // per-head: the tier picked for each employee, {itemId|emp_{employeeId}: {tier, price}} (2026-11-30)
+            'item_tiers' => 'nullable|array',
         ]);
+
+        // the tiers picked must be the tab's saved prices (not unsaved edits on the screen)
+        $pickedTiers = $this->parseItemTierChanges($request, 'item_tiers');
+        if ($pickedTiers instanceof \Illuminate\Http\JsonResponse) {
+            return $pickedTiers;
+        }
+        if ($why = $this->tierChangesMismatch(\App\Models\ProductionFinancialGroup::find($request->financial_group_id), $pickedTiers)) {
+            return response()->json(['success' => false, 'message' => $why], 422);
+        }
 
         $transaction = FinancialTransaction::create([
             'production_order_id' => $productionId,
@@ -192,7 +203,11 @@ class FinancialController extends Controller
         // This ensures invoices can map the new item back to its price tier correctly.
         $this->syncPricingTiers($request->financial_group_id, $createdItemMap);
 
-        // Per-head: remember each employee's price on this bill (later tier edits don't change it).
+        // Per-head: the tier picked for each employee (2026-11-30); someone not picked
+        // keeps the tier they were in before, if any — else no price yet (pick it later)
+        if ($pickedTiers) {
+            $this->applyItemTierChanges($transaction, $pickedTiers);
+        }
         $transaction->snapshotItemPrices();
 
         // Return transaction with items to update frontend state if needed
@@ -234,13 +249,8 @@ class FinancialController extends Controller
         if ($tierChanges instanceof \Illuminate\Http\JsonResponse) {
             return $tierChanges;
         }
-        if ($tierChanges) {
-            $savedTiers = $transaction->financialGroup()->first()?->financial_data['pricing_tiers'] ?? [];
-            foreach ($tierChanges as $c) {
-                if (! isset($savedTiers[$c['tier']]) || abs((float) ($savedTiers[$c['tier']]['price'] ?? 0) - $c['price']) > 0.005) {
-                    return response()->json(['success' => false, 'message' => __('The price tiers have changes that are not saved yet — save the pricing settings first, then pick the price again.')], 422);
-                }
-            }
+        if ($why = $this->tierChangesMismatch($transaction->financialGroup()->first(), $tierChanges)) {
+            return response()->json(['success' => false, 'message' => $why], 422);
         }
         if ($blocked = $this->billEditBlockReason($transaction, $request, $extraCharges)) {
             return response()->json(['success' => false, 'message' => $blocked], 422);
@@ -1307,13 +1317,19 @@ class FinancialController extends Controller
         'payment_collection_mode' => 'nullable|in:lump_sum,per_employee',
         'sync_items'              => 'nullable|boolean',  // the employee list was sent (may be empty)
         'extra_charges_json'      => 'nullable|string',   // [{id, description, amount}]
-        'item_tiers_json'         => 'nullable|string',   // {itemId: {tier, price}}
+        'item_tiers_json'         => 'nullable|string',   // {itemId|emp_{employeeId}: {tier: tier id ('' = no price yet), price}}
         // what to do with money received above the bill's new total (2026-11-21)
         'overpayment_action'      => 'nullable|in:keep,refund,transfer,reallocate',
         'overpayment_note'        => 'nullable|string|max:255',
         'overpayment_date'        => 'nullable|date',
         'overpayment_bank_account_id' => 'nullable|exists:bank_accounts,id',
         'overpayment_target_id'   => 'nullable|integer',
+        // this installment's own tax (2026-11-30) — for its documents only, never its amounts
+        'tax_vat_enabled'         => 'nullable|boolean',
+        'tax_vat_included'        => 'nullable|boolean',
+        'tax_vat_rate'            => 'nullable|numeric|min:0|max:100',
+        'tax_wht_enabled'         => 'nullable|boolean',
+        'tax_wht_rate'            => 'nullable|numeric|min:0|max:100',
     ];
 
     /**
@@ -1348,24 +1364,59 @@ class FinancialController extends Controller
     }
 
     /** {itemId: {tier, price}} — a new price tier for an employee on this bill. */
-    private function parseItemTierChanges(Request $request)
+    /**
+     * The tier picked per employee (2026-11-30): {itemId | emp_{employeeId}: {tier, price}}
+     * — tier = the tier's id, '' = no price yet; price = what the screen showed.
+     * From item_tiers_json (edit form) or an item_tiers array (new installment).
+     */
+    private function parseItemTierChanges(Request $request, string $field = 'item_tiers_json')
     {
-        if (! $request->filled('item_tiers_json')) {
-            return [];
+        if ($field === 'item_tiers_json') {
+            if (! $request->filled('item_tiers_json')) {
+                return [];
+            }
+            $raw = json_decode((string) $request->input('item_tiers_json'), true);
+        } else {
+            $raw = $request->input($field);
+            if ($raw === null || $raw === []) {
+                return [];
+            }
         }
-        $raw = json_decode((string) $request->input('item_tiers_json'), true);
         if (! is_array($raw)) {
             return response()->json(['success' => false, 'message' => __('Invalid price tier change.')], 422);
         }
         $out = [];
-        foreach ($raw as $itemId => $c) {
-            if (! is_numeric($itemId) || ! isset($c['tier']) || ! is_numeric($c['tier'])) {
+        foreach ($raw as $key => $c) {
+            $key = (string) $key;
+            if (! preg_match('/^(emp_)?\d+$/', $key) || ! is_array($c) || ! array_key_exists('tier', $c)
+                || (! is_scalar($c['tier']) && $c['tier'] !== null) || strlen((string) $c['tier']) > 64) {
                 return response()->json(['success' => false, 'message' => __('Invalid price tier change.')], 422);
             }
-            $out[(int) $itemId] = ['tier' => (int) $c['tier'], 'price' => round((float) ($c['price'] ?? -1), 2)];
+            $tier = (string) ($c['tier'] ?? '');
+            $out[ctype_digit($key) ? (int) $key : $key] = ['tier' => $tier, 'price' => $tier === '' ? 0.0 : round((float) ($c['price'] ?? -1), 2)];
         }
 
         return $out;
+    }
+
+    /** A picked tier that is not (or no longer at that price) among the tab's SAVED tiers → why. */
+    private function tierChangesMismatch($group, array $changes): ?string
+    {
+        if (! $changes) {
+            return null;
+        }
+        $tiers = \App\Support\PerHeadPricing::tiers($group?->financial_data ?? []);
+        foreach ($changes as $c) {
+            if ($c['tier'] === '') {
+                continue;
+            }
+            $t = \App\Support\PerHeadPricing::resolve($tiers, $c['tier']);
+            if (! $t || abs((float) ($t['price'] ?? 0) - $c['price']) > 0.005) {
+                return __('The price tiers have changes that are not saved yet — save the pricing settings first, then pick the price again.');
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -1426,9 +1477,11 @@ class FinancialController extends Controller
     }
 
     /**
-     * Put employees of this bill on another price tier: moved in the tab's
-     * pricing tiers, and the bill uses that tier's price for them. The price
-     * sent must still be the tier's saved price (else: settings not saved).
+     * The tier picked for employees of this bill (2026-11-30): the bill keeps that
+     * tier and its saved price for them ('' = no price yet). Tiers are only price
+     * options now — someone still listed in a tier from before is taken out of
+     * it, so the choice made on the bill is the one that counts from now on.
+     * Keys: item id, or emp_{employeeId} for someone just put on the bill.
      */
     private function applyItemTierChanges(FinancialTransaction $transaction, array $changes): void
     {
@@ -1437,28 +1490,41 @@ class FinancialController extends Controller
             return;
         }
         $data = $group->financial_data ?? [];
-        $tiers = $data['pricing_tiers'] ?? [];
-        $onBill = $transaction->items()->get()->keyBy('id');
+        $tiers = \App\Support\PerHeadPricing::tiers($data);
+        $onBill = $transaction->items()->get();
+        $byId = $onBill->keyBy('id');
+        $byEmployee = $onBill->whereNotNull('employee_id')->keyBy('employee_id');
+        $legacyChanged = false;
 
-        foreach ($changes as $itemId => $c) {
-            $item = $onBill->get($itemId);
-            if (! $item || ! isset($tiers[$c['tier']])) {
+        foreach ($changes as $key => $c) {
+            $item = is_int($key) ? $byId->get($key) : $byEmployee->get((int) substr($key, 4));
+            if (! $item) {
                 continue;
             }
-            $aliases = array_filter([(string) $itemId, 'emp_' . $itemId, $item->employee_id ? 'emp_' . $item->employee_id : null]);
-            foreach ($tiers as $k => $t) {
-                $tiers[$k]['item_ids'] = array_values(array_filter($t['item_ids'] ?? [], fn ($id) => ! in_array((string) $id, $aliases, true)));
+            $tier = \App\Support\PerHeadPricing::resolve($tiers, $c['tier']);
+            if ($c['tier'] !== '' && ! $tier) {
+                continue;
             }
-            $tiers[$c['tier']]['item_ids'][] = (int) $itemId;
+            $transaction->items()->updateExistingPivot($item->id, $tier
+                ? ['unit_price' => (float) ($tier['price'] ?? 0), 'price_tier_id' => (string) $tier['id']]
+                : ['unit_price' => null, 'price_tier_id' => null]);
+
+            $aliases = array_filter([(string) $item->id, 'emp_' . $item->id, $item->employee_id ? 'emp_' . $item->employee_id : null, $item->employee_id ? (string) $item->employee_id : null]);
             foreach ($tiers as $k => $t) {
-                $tiers[$k]['count'] = count($t['item_ids'] ?? []);
+                $kept = array_values(array_filter($t['item_ids'] ?? [], fn ($id) => ! in_array((string) $id, $aliases, true)));
+                if (count($kept) !== count($t['item_ids'] ?? [])) {
+                    $tiers[$k]['item_ids'] = $kept;
+                    $tiers[$k]['count'] = count($kept);
+                    $legacyChanged = true;
+                }
             }
-            $transaction->items()->updateExistingPivot($itemId, ['unit_price' => (float) ($tiers[$c['tier']]['price'] ?? 0)]);
         }
 
-        $data['pricing_tiers'] = $tiers;
-        $group->financial_data = $data;
-        $group->save();
+        if ($legacyChanged) {
+            $data['pricing_tiers'] = $tiers;
+            $group->financial_data = $data;
+            $group->save();
+        }
     }
 
     /** Field ที่ apply ตรงๆ จาก request → transaction (apply เฉพาะ field ที่ส่งมาใน request) */
@@ -1511,6 +1577,17 @@ class FinancialController extends Controller
         foreach (self::TRANSACTION_FILLABLE_FIELDS as $field) {
             if ($request->has($field)) {
                 $transaction->{$field} = $request->{$field};
+            }
+        }
+        // this installment's tax (2026-11-30): only what was sent; an empty rate keeps the old one
+        foreach (['tax_vat_enabled', 'tax_vat_included', 'tax_wht_enabled'] as $field) {
+            if ($request->has($field) && $request->input($field) !== null && $request->input($field) !== '') {
+                $transaction->{$field} = $request->boolean($field);
+            }
+        }
+        foreach (['tax_vat_rate', 'tax_wht_rate'] as $field) {
+            if ($request->filled($field)) {
+                $transaction->{$field} = round((float) $request->input($field), 2);
             }
         }
     }

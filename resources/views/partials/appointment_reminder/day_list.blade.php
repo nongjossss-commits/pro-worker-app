@@ -75,7 +75,12 @@
                                 @endif
                             </div>
                             @if($item->appointment_location)
-                                <div class="small text-muted"><i class="bi bi-geo-alt"></i> {{ $item->appointment_location }}</div>
+                                <div class="small text-muted"><i class="bi bi-geo-alt"></i> {{ $item->appointment_location }}
+                                    {{-- searched by province: the word of the place that matched (2026-11-30) --}}
+                                    @if(!empty($item->place_hit))
+                                        <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle ms-1" title="{{ __('Matched in the appointment place') }}"><i class="bi bi-geo-alt-fill me-1"></i>{{ $item->place_hit }}</span>
+                                    @endif
+                                </div>
                             @endif
                         </div>
                         <div class="appt-side">

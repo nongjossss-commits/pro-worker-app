@@ -102,7 +102,7 @@
         'caption' => 'Financial Tab — create pricing tiers + installments + billing',
         'callouts' => [
             '<strong>+ Add Tab:</strong> create multiple financial tabs per job (e.g. "Service Fee", "Employer Change Installment")',
-            '<strong>Pricing Tiers:</strong> set per-head prices in tiers + headcount + notes',
+            '<strong>Pricing Tiers:</strong> per-head price options (price + note) — no employees put in them; pick each employee's price on the installment, or later in Edit Employees',
             '<strong>Note popup:</strong> click the note → a large popup with a 500-character counter',
             '<strong>Pencil / trash buttons:</strong> edit/delete a tier (delete asks for confirmation)',
         ],
@@ -112,7 +112,7 @@
         <ol>
             <li>Open Edit Job → click the <strong>"Financial"</strong> tab or the "Finance" button</li>
             <li>Click <strong>"+ Add Tab"</strong> → name it (cannot be blank/duplicate)</li>
-            <li>Select "Per-head" mode → add a Pricing Tier</li>
+            <li>Select "Per-head" mode → add a Pricing Tier (price + note) → "+ Add installment", tick the employees and pick each one's price (or "No price yet" and set it later)</li>
             <li>Click the <strong>note box</strong> → a popup opens for typing</li>
             <li>A <strong>fully paid</strong> installment stays in Current items for 24 h, then moves to the <strong>Fully paid</strong> tab (click to look back) · by month + monthly summary</li>
             <li>Left column tabs: <strong>Pricing</strong> / <strong>Advance &amp; Tax</strong> / <strong>Summary</strong> / <strong>Documents</strong> — switch instead of scrolling</li>

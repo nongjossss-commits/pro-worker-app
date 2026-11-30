@@ -351,13 +351,19 @@ class EmployeeExpensesTest extends TestCase
         $claim = ExpenseClaim::first();
 
         $this->get(route('expense-claims.show', $claim))->assertOk()->assertSee($claim->claim_no)->assertSee('ค่าเปลี่ยนนายจ้าง');
+        // View PDF (2026-11-30): the list and the claim page have a "view, don't download" button —
+        // the same background PDF, opened in the viewer (data-bg-view)
+        $viewForm = 'action="' . route('expense-claims.pdf', $claim) . '" data-bg-view="' . $claim->claim_no . '"';
+        $this->assertStringContainsString($viewForm, $this->get(route('expense-claims.show', $claim))->getContent());
+        $this->assertStringContainsString($viewForm, $this->get(route('expense-claims.index'))->getContent());
 
         $path = $this->claimDoc($claim);
         $this->assertStringEndsWith('.pdf', $path);
         $body = file_get_contents($path);
         $this->assertStringStartsWith('%PDF', $body);
-        // cover + 2 channel pages + 2 people (a: 2 proof pages, b: 1 notice page) ≥ 8 pages
-        $this->assertGreaterThanOrEqual(8, preg_match_all('/\/Type\s*\/Page[^s]/', $body));
+        // summary + 2 channel pages + a: their details with the 1st picture under them, the 2nd picture
+        // + b: their details, the notice page for the broken file = 7 (2026-11-30: the 1st picture shares the page)
+        $this->assertSame(7, preg_match_all('/\/Type\s*\/Page[^s]/', $body));
 
         $path = $this->claimDoc($claim, 'per_person');
         $z = new \ZipArchive();
@@ -555,6 +561,62 @@ class EmployeeExpensesTest extends TestCase
         $this->assertStringContainsString(__('Employee deleted'), $gone);
     }
 
+    public function test_claim_pdf_lists_people_with_photos_and_gives_pages_only_to_attachments(): void
+    {
+        Storage::fake('public');
+        // 30 people, no proof-of-work files, no channel yet — one with a photo, the others show initials
+        $items = collect(range(1, 30))->map(fn () => $this->workflowItem());
+        Storage::disk('public')->put('employee_photos/p1.jpg', UploadedFile::fake()->image('p.jpg', 600, 800)->getContent());
+        $items[0]->employee->forceFill(['employeePhoto' => 'employee_photos/p1.jpg'])->saveQuietly();
+        foreach ($items as $it) {
+            $this->record($it, ['channel_mode' => 'none', 'channel_files' => [], 'evidence' => []])->assertOk();
+        }
+        $this->postJson(route('expense-claims.store'), ['expense_ids' => EmployeeExpense::pluck('id')->all()])->assertOk();
+        $claim = ExpenseClaim::firstOrFail();
+        $countPages = fn ($path) => preg_match_all('/\/Type\s*\/Page[^s]/', file_get_contents($path));
+
+        // the list runs over a few pages (30 rows) — not a page per person (it was 1 + 30)
+        $pages = $countPages($this->claimDoc($claim));
+        $this->assertGreaterThanOrEqual(2, $pages);
+        $this->assertLessThanOrEqual(6, $pages);
+
+        // one person gets a proof-of-work picture → exactly one page more (their details + the picture)
+        $e = EmployeeExpense::firstOrFail();
+        $e->files()->create(['path' => UploadedFile::fake()->image('proof.jpg', 800, 600)->store('employee_expenses/' . $e->id, 'local'), 'original_name' => 'proof.jpg', 'mime' => 'image/jpeg', 'size' => 1000]);
+        $this->assertSame($pages + 1, $countPages($this->claimDoc($claim)));
+
+        // the per-person ZIP still has a file for each person
+        $z = new \ZipArchive();
+        $this->assertTrue($z->open($this->claimDoc($claim, 'per_person')) === true);
+        $this->assertSame(31, $z->numFiles, 'summary + 30 people');
+        $z->close();
+    }
+
+    public function test_work_permit_type_shows_in_the_group_popup_and_on_the_claim(): void
+    {
+        $a = $this->workflowItem();
+        $b = $this->workflowItem();
+        $a->employee->forceFill(['workPermitMOUGroup' => 'MOU'])->saveQuietly();
+        $b->employee->forceFill(['workPermitMOUGroup' => 'อื่นๆ', 'workPermitMOUGroupOther' => 'มาตรา 59'])->saveQuietly();
+        $this->assertSame('MOU', $a->employee->fresh()->workPermitTypeLabel());
+        $this->assertSame('อื่นๆ (มาตรา 59)', $b->employee->fresh()->workPermitTypeLabel());
+        $this->assertNull(Employee::factory()->create(['workPermitMOUGroup' => null])->workPermitTypeLabel());
+
+        // the group popup (the people come as data for the table)
+        $form = $this->post(route('employee-expenses.bulk-form'), ['menu' => 'workflow', 'tab' => $this->wt->slug, 'employee_ids' => [$a->employee_id, $b->employee_id]])->assertOk()->getContent();
+        $this->assertStringContainsString('p.wp_type', $form);
+        $decoded = html_entity_decode($form);
+        $this->assertTrue(str_contains($decoded, '"wp_type":"MOU"') || str_contains($decoded, '&quot;wp_type&quot;:&quot;MOU&quot;'), 'wp_type in the people data');
+
+        // the claim page
+        $this->record($a)->assertOk();
+        $this->record($b)->assertOk();
+        $this->postJson(route('expense-claims.store'), ['expense_ids' => EmployeeExpense::pluck('id')->all()])->assertOk();
+        $page = $this->get(route('expense-claims.show', ExpenseClaim::firstOrFail()))->assertOk()->getContent();
+        $this->assertStringContainsString('<i class="bi bi-card-list me-1"></i>MOU</span>', $page);
+        $this->assertStringContainsString('อื่นๆ (มาตรา 59)', $page);
+    }
+
     public function test_permissions(): void
     {
         Permission::findOrCreate('create-employee-expenses');
@@ -597,6 +659,41 @@ class EmployeeExpensesTest extends TestCase
         $admin->givePermissionTo('approve-expense-claims');
         $this->assertTrue($admin->fresh()->can('approve-expense-claims'));
         $this->assertFalse($admin->fresh()->can('manage-expense-claims'));
+    }
+
+    public function test_super_admin_approves_by_default_and_another_super_admin_can_take_it_away_and_give_it_back(): void
+    {
+        Permission::findOrCreate('approve-expense-claims');
+        $editor = auth()->user(); // a super-admin (setUp)
+        $other = User::factory()->create(['name' => 'SA Two', 'email' => 'sa2@example.test']);
+        $other->assignRole('super-admin');
+        $this->assertTrue($other->can('approve-expense-claims'), 'on by default');
+        $this->assertTrue($other->can('manage-expense-claims'));
+
+        // the edit page shows the box, ticked
+        $page = $this->get(route('admin.users.edit', $other))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/id="sa_approve_expense_claims"[^>]*checked/s', $page);
+
+        $save = fn (string $tick) => $this->put(route('admin.users.update', $other), [
+            'name' => 'SA Two', 'email' => 'sa2@example.test', 'role_name' => 'super-admin', 'sa_approve_expense_claims' => $tick,
+        ]);
+        // taken away: no approving (in the system or as the signer of a paper approval) — everything else as before
+        $save('0')->assertRedirect();
+        $this->assertFalse($other->fresh()->can('approve-expense-claims'));
+        $this->assertTrue($other->fresh()->can('manage-expense-claims'), 'only the approval is taken away');
+        $this->assertTrue($other->fresh()->can('some-other-ability'));
+        $this->record($this->workflowItem())->assertOk();
+        $this->postJson(route('expense-claims.store'), ['expense_ids' => EmployeeExpense::pluck('id')->all()])->assertOk();
+        $claim = ExpenseClaim::firstOrFail();
+        $this->actingAs($other->fresh())->post(route('expense-claims.approve', $claim))->assertForbidden();
+        $this->actingAs($editor);
+        $this->assertStringNotContainsString('>SA Two<', $this->get(route('expense-claims.show', $claim))->getContent());
+
+        // given back
+        $save('1')->assertRedirect();
+        $this->assertTrue($other->fresh()->can('approve-expense-claims'));
+        $this->actingAs($other->fresh())->post(route('expense-claims.approve', $claim))->assertRedirect();
+        $this->assertSame('approved', $claim->fresh()->status);
     }
 
     public function test_paper_approval_needs_the_signed_document_and_an_authorised_signer(): void

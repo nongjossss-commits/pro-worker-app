@@ -204,6 +204,19 @@
                     </div>
                     <div class="mt-6 text-sm text-gray-500" x-cloak x-show="selectedRole === 'super-admin'" x-transition style="display: none;">
                         {{ __('Super Admin always has full access — individual permissions cannot be restricted for this role.') }}
+                        {{-- the one exception (2026-11-30): approving expense claims — on by default, can be taken away --}}
+                        @if(auth()->user()->hasRole('super-admin'))
+                        <div class="mt-3 p-3 border rounded bg-gray-50 text-gray-700">
+                            <label for="sa_approve_expense_claims" class="inline-flex items-center">
+                                <input type="hidden" name="sa_approve_expense_claims" value="0">
+                                <input id="sa_approve_expense_claims" type="checkbox" name="sa_approve_expense_claims" value="1"
+                                    {{ old('sa_approve_expense_claims', $user->hasRevoked('approve-expense-claims') ? '0' : '1') == '1' ? 'checked' : '' }}
+                                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
+                                <span class="ml-2 text-sm font-medium">{{ \App\Helpers\PermissionHelper::getLabel('approve-expense-claims') }}</span>
+                            </label>
+                            <p class="text-xs text-gray-500 mt-1">{{ __('Every Super Admin can approve expense claims unless this is unticked for them. Untick to take it away from this ID; tick again to give it back.') }}</p>
+                        </div>
+                        @endif
                     </div>
 
 

@@ -573,6 +573,21 @@ class Employee extends Model
         return $tab;
     }
 
+    /**
+     * "ประเภทใบอนุญาตทำงาน" as the preview shows it (workPermitMOUGroup; "อื่นๆ"
+     * with what was written in) — null when not filled in (2026-11-30).
+     */
+    public function workPermitTypeLabel(): ?string
+    {
+        $type = trim((string) $this->workPermitMOUGroup);
+        if ($type === '') {
+            return null;
+        }
+        $other = trim((string) $this->workPermitMOUGroupOther);
+
+        return $type === 'อื่นๆ' && $other !== '' ? $type . ' (' . $other . ')' : $type;
+    }
+
     public function getActiveWorkflowsAttribute()
     {
         // --- Perf: Use eager-loaded productionItems if available to avoid N+1 queries ---

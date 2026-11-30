@@ -112,8 +112,11 @@ class BillEditEmployeesAndExtraChargesTest extends TestCase
 
         $pivot = $bill->fresh()->items->firstWhere('id', $this->ids[0])->pivot;
         $this->assertSame(5000.0, (float) $pivot->unit_price);
+        // (2026-11-30) the bill keeps the tier picked; tiers are price options — the
+        // employee leaves the tier they were put in before and is put in none
+        $this->assertSame('idx1', $pivot->price_tier_id);
         $tiers = $this->group->fresh()->financial_data['pricing_tiers'];
-        $this->assertContains($this->ids[0], $tiers[1]['item_ids']);
+        $this->assertNotContains($this->ids[0], $tiers[1]['item_ids'] ?? []);
         $this->assertNotContains($this->ids[0], $tiers[0]['item_ids']);
 
         // a price that is not the tier's saved price (unsaved settings) is refused

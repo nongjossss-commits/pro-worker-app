@@ -93,6 +93,16 @@ if (typeof window.financialManager === 'undefined') {
             editAddOpen: false,
             editAddSearch: '',
             editTierOverrides: {},
+            // "Add installment": the tier picked per employee ({itemId | emp_X: tierId}, '' = no price yet) —
+            // tiers are only price options now; nobody has to be put in a tier before billing (2026-11-30)
+            newItemTiers: {},
+            // Document Center → Quotation → "Choose price tiers / employees" (2026-11-30):
+            // rows {tier, qty, employees: [employee ids]} — a printed quotation, nothing saved
+            quoteRows: [],
+            quoteIncludeList: false,
+            quoteWithAdvance: false,
+            quotePickOpen: null,
+            quoteSearch: '',
             editStatusAsOpened: null,
             paymentSlipFile: null,
             isSavingPayment: false,
@@ -160,6 +170,9 @@ if (typeof window.financialManager === 'undefined') {
                 if (this.financialGroups.length > 0) {
                     this.switchGroup(this.financialGroups[0].id);
                 }
+                // per-head total = the people on the installments with a price (2026-11-30):
+                // follows every installment added / edited / deleted
+                if (this.$watch) this.$watch('transactions', () => this.updateTotal());
 
                 // Listen for insurance-updated event from _employee_card.blade.php
                 window.addEventListener('insurance-updated', (e) => {
@@ -207,14 +220,16 @@ if (typeof window.financialManager === 'undefined') {
                 this.useCustomCustomer = !!data.customer_override;
                 this.customCustomerData = data.customer_override || { name:'', address:'', tax_id:'', phone:'' };
 
-                // Initialize item_ids if missing
-                this.pricingTiers.forEach(t => {
+                // Initialize item_ids if missing; every tier has an id (an older one: its place
+                // in the list, stored when the prices are saved — the same rule as the server)
+                this.pricingTiers.forEach((t, i) => {
                     if (!Array.isArray(t.item_ids)) t.item_ids = [];
+                    if (!t.id) t.id = 'idx' + i;
                 });
 
                 // Default tier if empty
                 if (this.pricingMode === 'per_head' && this.pricingTiers.length === 0) {
-                    this.pricingTiers.push({ price: 0, count: this.employeeCount, note: 'Standard Price', item_ids: [] });
+                    this.pricingTiers.push({ id: this.makeTierId(), price: 0, count: 0, note: 'Standard Price', item_ids: [] });
                 }
 
                 this.updateTotal();
@@ -256,14 +271,104 @@ if (typeof window.financialManager === 'undefined') {
                 return tier ? parseFloat(tier.price || 0) : 0;
             },
 
-            // Price an employee was billed at on this bill (pivot unit_price
-            // snapshot) — editing/deleting a tier later does not change it.
-            // Not on the bill yet / no snapshot → today's tier price.
+            // ── Price tiers = price options (2026-11-30) ──────────────────────────
+            // Employees go on an installment straight away; each one's tier is picked
+            // there (then or later). Someone put in a tier BEFORE (tier.item_ids) keeps
+            // that tier until another is picked for them. Same rule as App\Support\PerHeadPricing.
+            tierById(id) {
+                if (id === '' || id === null || id === undefined) return null;
+                return this.pricingTiers.find(t => String(t.id) === String(id)) || null;
+            },
+            tierLabel(t) {
+                return t ? this.formatCurrency(parseFloat(t.price || 0)) + (t.note ? ' — ' + t.note : '') : '';
+            },
+            legacyTierId(itemId) {
+                const t = this.getTierForItem(itemId);
+                return t ? t.id : '';
+            },
+            newItemTier(id) {
+                return Object.prototype.hasOwnProperty.call(this.newItemTiers, id) ? this.newItemTiers[id] : this.legacyTierId(id);
+            },
+            setNewItemTier(id, tierId) {
+                this.newItemTiers = { ...this.newItemTiers, [id]: tierId };
+                this.recalcAmount();
+            },
+            setAllNewItemTiers(tierId) {
+                const m = { ...this.newItemTiers };
+                this.selectedTransactionItems.forEach(id => { m[id] = tierId; });
+                this.newItemTiers = m;
+                this.recalcAmount();
+            },
+            /** Price picked for someone in "Add installment" — null = no price yet. */
+            newItemPrice(id) {
+                const t = this.tierById(this.newItemTier(id));
+                return t ? parseFloat(t.price || 0) : null;
+            },
+            get newUnpricedCount() {
+                if (this.pricingMode !== 'per_head') return 0;
+                return this.selectedTransactionItems.filter(id => this.newItemPrice(id) === null).length;
+            },
+
+            // Price an employee is on this bill at: the price picked on the bill (pivot
+            // unit_price — editing/deleting a tier later does not change it), else the
+            // tier picked, else the tier they were put in before; none = 0 (no price yet).
             billItemPrice(itemId, tx) {
                 const att = (tx && Array.isArray(tx.items)) ? tx.items.find(i => i.id == itemId) : null;
                 const snap = att && att.pivot ? att.pivot.unit_price : null;
                 if (snap !== null && snap !== undefined && snap !== '') return parseFloat(snap);
+                if (att && att.pivot && att.pivot.price_tier_id) {
+                    const t = this.tierById(att.pivot.price_tier_id);
+                    return t ? parseFloat(t.price || 0) : 0;
+                }
                 return this.getItemPrice(itemId);
+            },
+            billItemTierId(itemId, tx) {
+                const att = (tx && Array.isArray(tx.items)) ? tx.items.find(i => i.id == itemId) : null;
+                if (att && att.pivot && att.pivot.price_tier_id) return String(att.pivot.price_tier_id);
+                return this.legacyTierId(itemId);
+            },
+            /** Does this person have a price on this bill? */
+            billItemPriced(itemId, tx) {
+                const att = (tx && Array.isArray(tx.items)) ? tx.items.find(i => i.id == itemId) : null;
+                const snap = att && att.pivot ? att.pivot.unit_price : null;
+                if (snap !== null && snap !== undefined && snap !== '') return true;
+                if (att && att.pivot && att.pivot.price_tier_id) return !!this.tierById(att.pivot.price_tier_id);
+                return !!this.getTierForItem(itemId);
+            },
+            /** People on a bill without a price yet (per-head). */
+            txUnpricedCount(t) {
+                if (this.pricingMode !== 'per_head') return 0;
+                return (t.items || []).filter(i => !this.billItemPriced(i.id, t)).length;
+            },
+            /** People on the bills of this tab whose tier is this one. */
+            // Counts on the price tiers / under them = installments NOT fully paid yet (2026-11-30):
+            // a fully paid one leaves the count, so it goes up and down with the work still
+            // open — paid ones are under the "Fully paid" tab. Display only.
+            get openIncomeTransactions() {
+                return this.incomeTransactions.filter(t => t.status !== 'paid');
+            },
+            tierUsedCount(tier) {
+                let n = 0;
+                this.openIncomeTransactions.forEach(t => (t.items || []).forEach(i => {
+                    if (this.billItemPriced(i.id, t) && String(this.billItemTierId(i.id, t)) === String(tier.id)) n++;
+                }));
+                return n;
+            },
+            _employeesOn(list) {
+                const emp = new Set();
+                list.forEach(t => (t.items || []).forEach(i => emp.add(i.employee_id != null ? 'e' + i.employee_id : 'i' + i.id)));
+                return emp;
+            },
+            /** Employees on an installment of this tab not fully paid yet. */
+            get billedEmployeeCount() {
+                return this._employeesOn(this.openIncomeTransactions).size;
+            },
+            /** Employees of this card on no installment of this tab at all (paid ones count as billed). */
+            get notBilledEmployeeCount() {
+                return Math.max(0, this.employeeCount - this._employeesOn(this.incomeTransactions).size);
+            },
+            get billedUnpricedCount() {
+                return this.openIncomeTransactions.reduce((n, t) => n + this.txUnpricedCount(t), 0);
             },
 
             assignItemsToTier(tierIndex, itemIds) {
@@ -532,13 +637,7 @@ if (typeof window.financialManager === 'undefined') {
                     if (this.newTransactionEmployeeFilter === 'active' && isCancelled) return;
                     if (this.newTransactionEmployeeFilter === 'cancelled' && !isCancelled) return;
 
-                    let hasPrice = true;
-                    if (this.pricingMode === 'per_head') {
-                         hasPrice = !!this.getTierForItem(item.id);
-                    }
-
-                    if (this.pricingMode === 'per_head' && !hasPrice) return;
-
+                    // (2026-11-30) no tier needed first — the price is picked on the installment
                     if (item.employee_id) {
                         if (usedEmployeeIds.has(item.employee_id)) return;
                     }
@@ -563,8 +662,8 @@ if (typeof window.financialManager === 'undefined') {
                     });
                 });
 
-                // 3. Add Candidates (Employees)
-                if (this.pricingMode !== 'per_head') {
+                // 3. Add Candidates (Employees) — per-head too now (2026-11-30)
+                {
                     this.employees.forEach(emp => {
                         if (itemsByEmpId[emp.id]) return;
                         if (usedEmployeeIds.has(emp.id)) return;
@@ -653,15 +752,10 @@ if (typeof window.financialManager === 'undefined') {
                     if (this.editTransactionEmployeeFilter === 'cancelled' && !isCancelled) return;
                     if (this.editTransactionEmployeeFilter === 'active' && isCancelled && !isAttached && !isPicked) return;
 
-                    let hasPrice = true;
-                    if (this.pricingMode === 'per_head') {
-                        hasPrice = !!this.getTierForItem(item.id);
-                    }
-
                     // The list shows the employees of THIS bill (and the ones just ticked in
                     // "+ Add employees"); employees not on it are offered in that add list
-                    // instead (editAddableItems) (2026-11-20).
-                    if (isAttached || (isPicked && hasPrice && !isUsed)) {
+                    // instead (editAddableItems) (2026-11-20). No tier needed first (2026-11-30).
+                    if (isAttached || (isPicked && !isUsed)) {
                          list.push({
                             id: item.id,
                             name: item.name,
@@ -686,8 +780,8 @@ if (typeof window.financialManager === 'undefined') {
                     }
                 });
 
-                // 2. Candidates (lump-sum pricing only) — same: on the bill or just picked
-                if (this.pricingMode !== 'per_head') {
+                // 2. Candidates — same: on the bill or just picked (per-head too, 2026-11-30)
+                {
                     this.employees.forEach(emp => {
                         if (itemsByEmpId[emp.id]) return;
                         if (!attachedEmployeeIds.has(emp.id) && !this.selectedTransactionItems.includes('emp_' + emp.id)) return;
@@ -737,10 +831,9 @@ if (typeof window.financialManager === 'undefined') {
                     if (onThis.has(item.id) || (item.employee_id != null && onThisEmp.has(item.employee_id))) return;
                     if (used.has(item.id) || (item.employee_id != null && usedEmp.has(item.employee_id))) return;
                     if (picked.has(String(item.id))) return;
-                    if (this.pricingMode === 'per_head' && !this.getTierForItem(item.id)) return;
                     list.push({ ...this._editRow(item), id: item.id, type: 'item', cancelled: this.isItemCancelled(item) });
                 });
-                if (this.pricingMode !== 'per_head') {
+                {
                     this.employees.forEach(emp => {
                         if (itemsByEmpId[emp.id] || onThisEmp.has(emp.id) || usedEmp.has(emp.id)) return;
                         if (picked.has('emp_' + emp.id)) return;
@@ -770,24 +863,31 @@ if (typeof window.financialManager === 'undefined') {
             chooseTierForItem(item) {
                 const tiers = this.pricingTiers || [];
                 if (!tiers.length) return;
-                const inputOptions = {};
-                tiers.forEach((t, i) => { inputOptions[i] = this.formatCurrency(parseFloat(t.price || 0)) + (t.note ? ' — ' + t.note : ''); });
-                const current = this.editTierOverrides[item.id] ? this.editTierOverrides[item.id].tier : tiers.indexOf(this.getTierForItem(item.id));
+                const inputOptions = { '': this.ftText('noPriceYet') };
+                tiers.forEach(t => { inputOptions[t.id] = this.tierLabel(t); });
+                const current = this.editTierOverrides[item.id] ? this.editTierOverrides[item.id].tier : this.billItemTierId(item.id, this.editingTransaction);
                 this._safeFire({
                     title: this.ftText('pickTierTitle'),
                     text: (item.name_en ? ((item.title_en ? item.title_en + ' ' : '') + item.name_en) : item.name) || '',
                     input: 'select',
                     inputOptions,
-                    inputValue: current >= 0 ? String(current) : '',
+                    inputValue: current ? String(current) : '',
                     showCancelButton: true,
                     confirmButtonText: this.ftText('pickTierOk'),
                     cancelButtonText: this.ftText('cancel'),
                 }).then(r => {
-                    if (!r.isConfirmed || r.value === '' || r.value == null) return;
-                    const idx = parseInt(r.value, 10);
-                    this.editTierOverrides = { ...this.editTierOverrides, [item.id]: { tier: idx, price: parseFloat(tiers[idx].price || 0) } };
+                    if (!r.isConfirmed || r.value == null) return;
+                    const t = this.tierById(r.value);
+                    this.editTierOverrides = { ...this.editTierOverrides, [item.id]: { tier: t ? t.id : '', price: t ? parseFloat(t.price || 0) : 0 } };
                     this.addEmployeeToBill(item.id); // stays on the bill, at the new price
                 });
+            },
+
+            /** Has one employee of the bill being edited a price (a newly picked tier wins)? */
+            editItemPriced(itemId) {
+                const o = this.editTierOverrides[itemId];
+                if (o) return o.tier !== '';
+                return this.billItemPriced(itemId, this.editingTransaction);
             },
 
             /** Price of one employee on the bill being edited — a newly picked tier wins. */
@@ -963,9 +1063,9 @@ if (typeof window.financialManager === 'undefined') {
                 if (this.pricingMode === 'per_head') {
                     let total = 0;
                     this.selectedTransactionItems.forEach(val => {
-                         total += this.getItemPrice(val);
+                         total += this.newItemPrice(val) || 0; // no price yet = not in the amount (2026-11-30)
                     });
-                    this.newTransaction.amount = total;
+                    this.newTransaction.amount = Math.round(total * 100) / 100;
                 }
             },
 
@@ -998,6 +1098,7 @@ if (typeof window.financialManager === 'undefined') {
             // --- Transaction Actions ---
             openAddModal() {
                 this.selectedTransactionItems = [];
+                this.newItemTiers = {};
                 this.newTransaction.amount = '';
                 // Reset editingTransaction so availableItems treats every existing
                 // transaction's items as "used" — without this, items from the last
@@ -1034,11 +1135,21 @@ if (typeof window.financialManager === 'undefined') {
                     .filter(Boolean)
                     .map(fi => ({ description: fi.description || '', amount: parseFloat(fi.amount) || 0, fixed_item_id: fi.id }));
 
+                // per-head: the tier picked for each employee ('' = no price yet — pick it later)
+                const itemTiers = {};
+                if (this.pricingMode === 'per_head') {
+                    this.selectedTransactionItems.forEach(val => {
+                        const tierId = this.newItemTier(val);
+                        const t = this.tierById(tierId);
+                        itemTiers[val] = { tier: t ? t.id : '', price: t ? parseFloat(t.price || 0) : 0 };
+                    });
+                }
                 const payload = {
                     ...this.newTransaction,
                     financial_group_id: this.activeGroupId,
                     item_ids: itemIds,
                     employee_ids: employeeIds,
+                    item_tiers: Object.keys(itemTiers).length ? itemTiers : undefined,
                     line_items: lineItems.length ? lineItems : undefined
                 };
 
@@ -1058,6 +1169,7 @@ if (typeof window.financialManager === 'undefined') {
 
                         this.newTransaction = { type: 'installment', amount: '', due_date: '', notes: '', discount_amount: '', discount_description: '', payment_collection_mode: 'lump_sum' };
                         this.selectedTransactionItems = [];
+                        this.newItemTiers = {};
                         this.selectedFixedItemIds = [];
 
                         if (data.transaction.items) {
@@ -1096,6 +1208,13 @@ if (typeof window.financialManager === 'undefined') {
                 this.editingTransaction = { ...t };
                 this.editingTransaction.wht_status = t.wht_status || 'not_required';
                 this.editingTransaction.withholding_tax_amount = t.withholding_tax_amount || '';
+                // this installment's tax (2026-11-30) — none saved yet: the tab's settings
+                const tx = this.billTax(t);
+                this.editingTransaction.tax_vat_enabled = tx.vatEnabled;
+                this.editingTransaction.tax_vat_included = tx.vatIncluded;
+                this.editingTransaction.tax_vat_rate = tx.vatRate;
+                this.editingTransaction.tax_wht_enabled = tx.whtEnabled;
+                this.editingTransaction.tax_wht_rate = tx.whtRate;
                 this.editingTransaction.bank_account_id = t.bank_account_id || '';
                 this.editingTransaction.wht_file = null;
                 this.editingTransaction.payment_collection_mode = t.payment_collection_mode || 'lump_sum';
@@ -1709,6 +1828,12 @@ if (typeof window.financialManager === 'undefined') {
                 formData.append('bank_account_id', this.editingTransaction.bank_account_id || '');
                 formData.append('wht_status', this.editingTransaction.wht_status || 'not_required');
                 formData.append('withholding_tax_amount', this.editingTransaction.withholding_tax_amount || '');
+                // this installment's own tax (2026-11-30)
+                formData.append('tax_vat_enabled', this.editingTransaction.tax_vat_enabled ? '1' : '0');
+                formData.append('tax_vat_included', this.editingTransaction.tax_vat_included ? '1' : '0');
+                formData.append('tax_vat_rate', this.editingTransaction.tax_vat_rate === '' || this.editingTransaction.tax_vat_rate == null ? '' : String(this.editingTransaction.tax_vat_rate));
+                formData.append('tax_wht_enabled', this.editingTransaction.tax_wht_enabled ? '1' : '0');
+                formData.append('tax_wht_rate', this.editingTransaction.tax_wht_rate === '' || this.editingTransaction.tax_wht_rate == null ? '' : String(this.editingTransaction.tax_wht_rate));
                 formData.append('discount_amount', this.editingTransaction.discount_amount || 0);
                 formData.append('discount_description', this.editingTransaction.discount_description || '');
                 formData.append('payment_collection_mode', this.editingTransaction.payment_collection_mode || 'lump_sum');
@@ -1728,7 +1853,7 @@ if (typeof window.financialManager === 'undefined') {
                 formData.append('extra_charges_json', JSON.stringify(this.editExtraCharges));
                 const tierChanges = {};
                 Object.keys(this.editTierOverrides).forEach(id => {
-                    if (this.selectedTransactionItems.some(v => v == id) && !String(id).startsWith('emp_')) tierChanges[id] = this.editTierOverrides[id];
+                    if (this.selectedTransactionItems.some(v => v == id)) tierChanges[id] = this.editTierOverrides[id]; // emp_X too (just added)
                 });
                 if (Object.keys(tierChanges).length) formData.append('item_tiers_json', JSON.stringify(tierChanges));
 
@@ -1941,7 +2066,10 @@ if (typeof window.financialManager === 'undefined') {
 
             // --- Pricing Logic ---
             addTier() {
-                this.pricingTiers.push({ price: 0, count: 0, note: '', item_ids: [] });
+                this.pricingTiers.push({ id: this.makeTierId(), price: 0, count: 0, note: '', item_ids: [] });
+            },
+            makeTierId() {
+                return 't' + Math.random().toString(16).slice(2, 12);
             },
             // Mount Swal inside any open Bootstrap modal so its focus trap doesn't
             // fight with the textarea/input — otherwise typing is impossible.
@@ -2270,17 +2398,66 @@ if (typeof window.financialManager === 'undefined') {
                 this.newTransaction.amount = total;
             },
 
+            /** An installment's tax (its own; none saved → the tab's settings). (2026-11-30) */
+            billTax(t) {
+                const own = t && t.tax_vat_enabled !== null && t.tax_vat_enabled !== undefined;
+                const num = (v, d) => (v === null || v === undefined || v === '' || isNaN(parseFloat(v))) ? d : parseFloat(v);
+                if (own) {
+                    return {
+                        vatEnabled: !!t.tax_vat_enabled && t.tax_vat_enabled !== '0', vatIncluded: !!t.tax_vat_included && t.tax_vat_included !== '0',
+                        vatRate: num(t.tax_vat_rate, 7), whtEnabled: !!t.tax_wht_enabled && t.tax_wht_enabled !== '0', whtRate: num(t.tax_wht_rate, 3),
+                    };
+                }
+                return { vatEnabled: !!this.vatEnabled, vatIncluded: !!this.vatIncluded, vatRate: num(this.vatRate, 7), whtEnabled: !!this.whtEnabled, whtRate: num(this.whtRate, 3) };
+            },
+            /** base / VAT / total / WHT / net of an amount — the same sums as the documents. */
+            taxSplit(amount, tx) {
+                amount = parseFloat(amount) || 0;
+                let base, vat, total;
+                if (!tx.vatEnabled || tx.vatRate <= 0) { base = amount; vat = 0; total = amount; }
+                else if (tx.vatIncluded) { total = amount; base = amount / (1 + tx.vatRate / 100); vat = total - base; }
+                else { base = amount; vat = amount * (tx.vatRate / 100); total = base + vat; }
+                const wht = tx.whtEnabled ? base * (tx.whtRate / 100) : 0;
+                return { base, vat, total, wht, net: total - wht };
+            },
+            get editTaxPreview() {
+                const t = this.editingTransaction || {};
+                const tx = this.billTax({ ...t, tax_vat_enabled: t.tax_vat_enabled === undefined ? null : t.tax_vat_enabled });
+                return this.taxSplit((parseFloat(t.amount) || 0) - (parseFloat(t.discount_amount) || 0), tx);
+            },
+
             updateTotal() {
                 let gross = 0;
                 if (this.pricingMode === 'per_head') {
-                    gross = this.pricingTiers.reduce((sum, t) => {
-                         const count = t.item_ids ? t.item_ids.length : (parseInt(t.count) || 0);
-                         return sum + (parseFloat(t.price || 0) * count);
-                    }, 0);
+                    // the employees ON the installments with a price — tiers are only price
+                    // options now, nobody is counted in a tier before billing (2026-11-30)
+                    gross = this.incomeTransactions.reduce((sum, t) => sum + (t.items || []).reduce((s, i) =>
+                        s + (this.billItemPriced(i.id, t) ? this.billItemPrice(i.id, t) : 0), 0), 0);
+                    gross = Math.round(gross * 100) / 100;
                 } else {
                     gross = parseFloat(this.fixedTotal) || 0;
                 }
                 this.baseTotal = gross;
+
+                // per-head: VAT / WHT of each installment's people at that installment's own tax
+                // (2026-11-30) — installments made before carry the tab's settings, so the
+                // figures are the same as before until someone changes an installment's tax
+                if (this.pricingMode === 'per_head' && !(parseFloat(this.discount) > 0)) {
+                    let sub = 0, vat = 0, tot = 0, wht = 0;
+                    this.incomeTransactions.forEach(t => {
+                        const g = (t.items || []).reduce((s, i) => s + (this.billItemPriced(i.id, t) ? this.billItemPrice(i.id, t) : 0), 0);
+                        const x = this.taxSplit(g, this.billTax(t));
+                        sub += x.base; vat += x.vat; tot += x.total; wht += x.wht;
+                    });
+                    this.subtotalAmount = sub;
+                    this.vatAmount = vat;
+                    this.totalAmount = tot;
+                    this.whtAmount = wht;
+                    this.netReceivable = tot - wht;
+                    this.advanceTotal = this.advanceItems.reduce((sum, item) => sum + ((parseFloat(item.quantity) || 0) * (parseFloat(item.unit_price) || 0)), 0);
+                    this.grandTotalReceivable = this.netReceivable + this.advanceTotal;
+                    return;
+                }
 
                 let netBase = Math.max(0, gross - (parseFloat(this.discount) || 0));
 
@@ -2577,6 +2754,63 @@ if (typeof window.financialManager === 'undefined') {
                 const map = { pending: 'bg-secondary', partial: 'bg-warning text-dark', paid: 'bg-success', overdue: 'bg-danger' };
                 return map[status] || 'bg-light text-dark';
             },
+            // ── Quotation from the price tiers (2026-11-30) ──────────────────────
+            openQuoteBuilder() {
+                if (!this.quoteRows.length || this.quoteRows.some(r => !this.tierById(r.tier))) {
+                    this.quoteRows = this.pricingTiers.map(t => ({ tier: t.id, qty: 0, employees: [] }));
+                }
+                this.quotePickOpen = null;
+                this.quoteSearch = '';
+                bootstrap.Modal.getOrCreateInstance(this.$refs.quoteBuilderModal).show();
+            },
+            /** Everyone of this job card, once (job items and the employer's people listed here). */
+            get quoteEmployees() {
+                const seen = new Map();
+                const add = (empId, src) => {
+                    if (!empId || seen.has(String(empId))) return;
+                    seen.set(String(empId), { id: empId, name: src.name_en ? ((src.title_en ? src.title_en + ' ' : '') + src.name_en) : (src.name || ''), photo: src.photo, passport: src.passport, cancelled: this.isCancelledStatus ? this.isCancelledStatus(src.status) : false });
+                };
+                this.productionItems.forEach(i => add(i.employee_id, i));
+                this.employees.forEach(e => add(e.id, e));
+                return Array.from(seen.values());
+            },
+            quoteRowQty(row) {
+                return Math.max(parseInt(row.qty, 10) || 0, row.employees.length);
+            },
+            quoteRowTotal(row) {
+                const t = this.tierById(row.tier);
+                return t ? this.quoteRowQty(row) * (parseFloat(t.price) || 0) : 0;
+            },
+            get quoteTotal() {
+                return this.quoteRows.reduce((s, r) => s + this.quoteRowTotal(r), 0);
+            },
+            get quoteHeadcount() {
+                return this.quoteRows.reduce((s, r) => s + this.quoteRowQty(r), 0);
+            },
+            /** Tick / untick someone for a row — a person is in one row only. */
+            toggleQuoteEmployee(row, empId) {
+                const has = row.employees.some(id => String(id) === String(empId));
+                this.quoteRows.forEach(r => { r.employees = r.employees.filter(id => String(id) !== String(empId)); });
+                if (!has) row.employees.push(empId);
+            },
+            quoteEmployeeRow(empId) {
+                const i = this.quoteRows.findIndex(r => r.employees.some(id => String(id) === String(empId)));
+                return i === -1 ? null : i;
+            },
+            generateQuote() {
+                const lines = this.quoteRows
+                    .filter(r => this.quoteRowQty(r) > 0 && this.tierById(r.tier))
+                    .map(r => ({ tier: r.tier, qty: this.quoteRowQty(r), employees: r.employees }));
+                if (!lines.length) {
+                    this._safeFire({ icon: 'info', title: this.ftText('quoteEmpty'), confirmButtonText: 'OK' });
+                    return;
+                }
+                const named = lines.some(l => l.employees.length);
+                this.openDocument('quotation', null, this.quoteWithAdvance ? 'combined' : 'service_only', this.quoteIncludeList && named, false, null, this.quotationShowTotal, false, { lines });
+                const inst = bootstrap.Modal.getInstance(this.$refs.quoteBuilderModal);
+                if (inst) inst.hide();
+            },
+
             openSelectionModal(type) {
                 this.documentTypeToGenerate = type;
                 this.selectedTransactionIds = [];
@@ -2809,7 +3043,7 @@ if (typeof window.financialManager === 'undefined') {
                 const includeList = this.invoiceModalVariant !== 'invoice';
                 const listOnly = this.invoiceModalVariant === 'list_only';
                 const paymentMethods = this.buildInvoicePaymentMethods();
-                this.openDocument('invoice', String(this.invoiceModalTransactionId), null, includeList, listOnly, paymentMethods);
+                this.openDocument('invoice', String(this.invoiceModalTransactionId), null, includeList, listOnly, paymentMethods, true, true); // the installment's own tax
                 const inst = bootstrap.Modal.getInstance(this.$refs.createInvoiceModal);
                 if (inst) inst.hide();
             },
@@ -2826,8 +3060,11 @@ if (typeof window.financialManager === 'undefined') {
                 const inst = bootstrap.Modal.getInstance(this.$refs.docSelectionModal);
                 if (inst) inst.hide();
             },
-            openDocument(type, transactionIds = null, mode = null, includeEmployeeList = false, listOnly = false, paymentMethods = null, showTotal = true) {
+            openDocument(type, transactionIds = null, mode = null, includeEmployeeList = false, listOnly = false, paymentMethods = null, showTotal = true, taxFromBill = false, quote = null) {
                 let url = `/production/${this.productionId}/documents/${type}?profile_id=${this.selectedProfileId}`;
+                // made from an installment → its own VAT / WHT; the Document Center → the tab's (2026-11-30)
+                if (taxFromBill && transactionIds) url += '&tax_from=bill';
+                if (quote) url += '&quote=' + encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(quote)))));
                 if (this.activeGroupId) {
                     url += `&group_id=${this.activeGroupId}`;
                 }

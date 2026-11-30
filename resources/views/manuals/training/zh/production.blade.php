@@ -102,7 +102,7 @@
         'caption' => '财务标签 —— 创建定价分期 + 分期付款 + 开票',
         'callouts' => [
             '<strong>+ 新增标签:</strong> 每份工作可创建多个财务标签(例如"服务费"、"转雇主分期")',
-            '<strong>定价分期(Pricing Tiers):</strong> 按分期设定人头价格 + 人数 + 备注',
+            '<strong>定价档位(Pricing Tiers):</strong> 按人头的价格选项（价格 + 备注）— 不需要放入员工；在新增分期时为每人选择价格，或之后在 Edit Employees 中设定',
             '<strong>备注弹窗:</strong> 点击备注 → 弹出大窗口，附 500 字符计数器',
             '<strong>铅笔 / 垃圾桶按钮:</strong> 编辑/删除分期(删除时会要求确认)',
         ],

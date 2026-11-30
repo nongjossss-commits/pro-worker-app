@@ -547,6 +547,63 @@ document.addEventListener('DOMContentLoaded', function() {
                 .finally(function () { if (btn) btn.disabled = false; });
         });
 
+        // "View PDF" (2026-11-30): the same background document, opened in the file viewer
+        // when ready — nothing downloaded (e.g. an approver checking a claim). A result that is
+        // not one PDF (a very big claim split into a ZIP) goes to the Download Center instead.
+        window.startBackgroundView = function (taskId, title) {
+            const url = '{{ route("admin.downloads.download", ":id") }}'.replace(':id', taskId);
+            const started = Date.now();
+            const tick = function () {
+                fetch('{{ route("admin.downloads.index") }}', { headers: { 'Accept': 'application/json' } })
+                    .then(function (r) { return r.json(); })
+                    .then(function (tasks) {
+                        const t = (tasks || []).find(function (x) { return x.id === taskId; });
+                        if (t && t.status === 'completed') {
+                            if (/\.pdf$/i.test(t.file_path || '') && window.openAttachViewer) {
+                                window.openAttachViewer([{ url: url + '?disposition=inline', name: title || '', image: false }], 0);
+                            } else {
+                                showToast(@js(__('This document is in several files (ZIP) — download it from the Download Center.')), 'warning');
+                                window.startBackgroundDownload(taskId);
+                            }
+                            return;
+                        }
+                        if (t && t.status === 'failed') {
+                            if (window.appAlert) appAlert(t.error_message || @js(__('Could not make the document.')), { icon: 'error' });
+                            return;
+                        }
+                        if (Date.now() - started > 15 * 60 * 1000) {
+                            window.startBackgroundDownload(taskId); // still working: follow it in the Download Center
+                            return;
+                        }
+                        setTimeout(tick, 1500);
+                    })
+                    .catch(function () { setTimeout(tick, 3000); });
+            };
+            tick();
+        };
+        document.addEventListener('submit', function (e) {
+            const form = e.target;
+            if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-bg-view')) return;
+            e.preventDefault();
+            const btn = form.querySelector('button');
+            if (btn) { btn.disabled = true; btn.dataset.html = btn.innerHTML; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+            const done = function () { if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.html; } };
+            fetch(form.action, { method: 'POST', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: new FormData(form) })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data && data.task_id) {
+                        showToast(@js(__('Preparing the PDF to view…')), 'info');
+                        window.startBackgroundView(data.task_id, form.getAttribute('data-bg-view') || '');
+                        // the button stays busy until the viewer opens (or a few seconds)
+                        setTimeout(done, 4000);
+                    } else {
+                        done();
+                        showToast(@js(__('Could not start making the document. Please try again.')), 'danger');
+                    }
+                })
+                .catch(function () { done(); showToast(@js(__('Could not start making the document. Please try again.')), 'danger'); });
+        });
+
         // Listen for a custom event (optional, if you add a navbar link)
         document.addEventListener('open-download-center', function() {
             window.openDownloadCenter();

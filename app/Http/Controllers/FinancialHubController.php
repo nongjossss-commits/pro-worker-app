@@ -89,9 +89,9 @@ class FinancialHubController extends Controller
 
             // Search — id, notes, project, employer (Th/En/suffix), job owner
             if ($request->filled('search')) {
-                $search = $request->search;
+                $search = trim((string) $request->search);
                 $query->where(function($q) use ($search, $employerFilterId) {
-                    $q->where('id', 'like', "%{$search}%")
+                    $q->where(fn ($b) => $this->whereBillNumber($b, $search))
                       ->orWhere('notes', 'like', "%{$search}%")
                       ->orWhereHas('productionOrder', function($po) use ($search, $employerFilterId) {
                           $po->where('project_name', 'like', "%{$search}%");
@@ -356,14 +356,20 @@ class FinancialHubController extends Controller
                 if ($billingStatus === 'not_billed') {
                     $filtered = $filtered->filter(fn($o) => (float)($o->billed_amount ?? 0) <= 0.005);
                 } elseif ($billingStatus === 'partial_billed') {
+                    // per-head (2026-11-30): the total comes from the bills themselves, so
+                    // "partly" = billed, but someone is not on a bill / has no price yet
                     $filtered = $filtered->filter(fn($o) =>
                         (float)($o->billed_amount ?? 0) > 0.005
-                        && (float)($o->billed_amount ?? 0) < (float)($o->total_amount ?? 0) - 0.005
+                        && (! empty($o->has_per_head)
+                            ? $o->unpriced_employees_count > 0
+                            : (float)($o->billed_amount ?? 0) < (float)($o->total_amount ?? 0) - 0.005)
                     );
                 } elseif ($billingStatus === 'fully_billed') {
                     $filtered = $filtered->filter(fn($o) =>
-                        (float)($o->total_amount ?? 0) > 0.005
-                        && (float)($o->billed_amount ?? 0) >= (float)($o->total_amount ?? 0) - 0.005
+                        ! empty($o->has_per_head)
+                            ? (float)($o->billed_amount ?? 0) > 0.005 && $o->unpriced_employees_count === 0
+                            : (float)($o->total_amount ?? 0) > 0.005
+                                && (float)($o->billed_amount ?? 0) >= (float)($o->total_amount ?? 0) - 0.005
                     );
                 }
 
@@ -453,14 +459,20 @@ class FinancialHubController extends Controller
                 if ($billingStatus === 'not_billed') {
                     $filtered = $filtered->filter(fn($o) => (float)($o->billed_amount ?? 0) <= 0.005);
                 } elseif ($billingStatus === 'partial_billed') {
+                    // per-head (2026-11-30): the total comes from the bills themselves, so
+                    // "partly" = billed, but someone is not on a bill / has no price yet
                     $filtered = $filtered->filter(fn($o) =>
                         (float)($o->billed_amount ?? 0) > 0.005
-                        && (float)($o->billed_amount ?? 0) < (float)($o->total_amount ?? 0) - 0.005
+                        && (! empty($o->has_per_head)
+                            ? $o->unpriced_employees_count > 0
+                            : (float)($o->billed_amount ?? 0) < (float)($o->total_amount ?? 0) - 0.005)
                     );
                 } elseif ($billingStatus === 'fully_billed') {
                     $filtered = $filtered->filter(fn($o) =>
-                        (float)($o->total_amount ?? 0) > 0.005
-                        && (float)($o->billed_amount ?? 0) >= (float)($o->total_amount ?? 0) - 0.005
+                        ! empty($o->has_per_head)
+                            ? (float)($o->billed_amount ?? 0) > 0.005 && $o->unpriced_employees_count === 0
+                            : (float)($o->total_amount ?? 0) > 0.005
+                                && (float)($o->billed_amount ?? 0) >= (float)($o->total_amount ?? 0) - 0.005
                     );
                 }
 
@@ -529,9 +541,9 @@ class FinancialHubController extends Controller
                 ->latest('created_at');
 
             if ($request->filled('search')) {
-                $search = $request->search;
+                $search = trim((string) $request->search);
                 $query->where(function($q) use ($search) {
-                    $q->where('id', 'like', "%{$search}%")
+                    $q->where(fn ($b) => $this->whereBillNumber($b, $search))
                       ->orWhereHas('productionOrder', function($po) use ($search) {
                           $po->whereHas('employer', function($e) use ($search) {
                               $e->where('employerNameTh', 'like', "%{$search}%")
@@ -602,8 +614,8 @@ class FinancialHubController extends Controller
             };
 
             $transactions = FinancialTransaction::where($excludeQuotations)
-                ->where(function ($tq) use ($like) {
-                    $tq->where('id', 'like', $like)
+                ->where(function ($tq) use ($like, $q) {
+                    $tq->where(fn ($b) => $this->whereBillNumber($b, $q))
                        ->orWhere('notes', 'like', $like)
                        ->orWhereHas('productionOrder', function ($po) use ($like) {
                            $po->where('project_name', 'like', $like)
@@ -625,11 +637,12 @@ class FinancialHubController extends Controller
             foreach ($transactions as $t) {
                 $employer = optional(optional($t->productionOrder)->employer);
                 $results[] = [
-                    'label' => $employer->employerNameTh ?? $employer->employerNameEn ?? ('บิล #' . $t->id),
+                    'label' => $employer->employerNameTh ?? $employer->employerNameEn ?? ('บิล #' . $t->production_order_id . '-' . $t->id),
                     'sub_label' => trim(implode(' | ', array_filter([
                         optional($t->productionOrder)->project_name,
-                        "เลขที่บิล: {$t->id}",
+                        "เลขที่บิล: #{$t->production_order_id}-{$t->id}",
                     ]))),
+                    'value' => '#' . $t->production_order_id . '-' . $t->id,
                     'group' => __('บิล'),
                 ];
             }
@@ -729,8 +742,8 @@ class FinancialHubController extends Controller
         };
 
         $transactions = FinancialTransaction::where($excludeQuotations)
-            ->where(function ($tq) use ($like) {
-                $tq->where('id', 'like', $like)
+            ->where(function ($tq) use ($like, $q) {
+                $tq->where(fn ($b) => $this->whereBillNumber($b, $q))
                    ->orWhere('notes', 'like', $like)
                    ->orWhereHas('productionOrder', function ($po) use ($like) {
                        $po->where('project_name', 'like', $like)
@@ -751,16 +764,37 @@ class FinancialHubController extends Controller
         foreach ($transactions as $t) {
             $employer = optional(optional($t->productionOrder)->employer);
             $results[] = [
-                'label' => $employer->employerNameTh ?? $employer->employerNameEn ?? ('บิล #' . $t->id),
+                'label' => $employer->employerNameTh ?? $employer->employerNameEn ?? ('บิล #' . $t->production_order_id . '-' . $t->id),
                 'sub_label' => trim(implode(' | ', array_filter([
                     optional($t->productionOrder)->project_name,
-                    "เลขที่บิล: {$t->id}",
+                    "เลขที่บิล: #{$t->production_order_id}-{$t->id}",
                 ]))),
+                'value' => '#' . $t->production_order_id . '-' . $t->id,
                 'group' => __('บิล'),
             ];
         }
 
         return response()->json($results);
+    }
+
+    /**
+     * Bill-number match (2026-11-30). A bill shows everywhere as "#job-bill" (#60-38 =
+     * job 60, bill 38 — both database ids, so never two alike). The old LIKE on id never
+     * matched "#60-38" / "60-38", and "38" also hit 138, 380…
+     *   "#60-38" / "60-38" / "60 - 38" → exactly that bill
+     *   "38" / "#38"                    → bill 38, or the bills of job 38
+     *   anything else                   → nothing here (callers OR their text matches on)
+     */
+    protected function whereBillNumber($q, string $search): void
+    {
+        $search = trim($search);
+        if (preg_match('/^#?\s*(\d+)\s*-\s*(\d+)$/', $search, $m)) {
+            $q->where('production_order_id', (int) $m[1])->where('id', (int) $m[2]);
+        } elseif (preg_match('/^#?\s*(\d+)$/', $search, $m)) {
+            $q->where('id', (int) $m[1])->orWhere('production_order_id', (int) $m[1]);
+        } else {
+            $q->whereRaw('1 = 0');
+        }
     }
 
     /**
@@ -873,15 +907,22 @@ class FinancialHubController extends Controller
         $pricedItemIds = [];
         $totalAmount = 0;
 
-        $order->loadMissing(['financialGroups.transactions', 'financialGroups.transactions.payments']);
+        $order->loadMissing(['financialGroups.transactions', 'financialGroups.transactions.payments', 'financialGroups.transactions.items']);
 
         foreach ($order->financialGroups as $group) {
             $financialData = $group->financial_data ?? [];
-            if (isset($financialData['pricing_tiers']) && is_array($financialData['pricing_tiers'])) {
-                foreach ($financialData['pricing_tiers'] as $tier) {
-                    if (isset($tier['item_ids']) && is_array($tier['item_ids'])) {
-                        $pricedItemIds = array_merge($pricedItemIds, $tier['item_ids']);
-                        $totalAmount += (count($tier['item_ids']) * ($tier['price'] ?? 0));
+            // Per-head (2026-11-30): the employees ON a bill with a price (picked on the
+            // bill, or the tier they were put in before) — tiers are only price options now.
+            if (($financialData['pricing_mode'] ?? 'per_head') === 'per_head' && ! empty($financialData['pricing_tiers'])) {
+                $order->has_per_head = true;
+                $tiers = \App\Support\PerHeadPricing::tiers($financialData);
+                foreach ($group->transactions as $txn) {
+                    foreach ($txn->items as $item) {
+                        $price = \App\Support\PerHeadPricing::itemPrice($tiers, $item);
+                        if ($price !== null && ! in_array($item->id, $pricedItemIds, true)) {
+                            $pricedItemIds[] = $item->id;
+                            $totalAmount += $price;
+                        }
                     }
                 }
             }

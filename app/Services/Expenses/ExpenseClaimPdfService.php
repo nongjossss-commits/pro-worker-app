@@ -35,6 +35,11 @@ class ExpenseClaimPdfService
     protected bool $thai = false;
     protected array $accent = [234, 88, 12];
     protected array $channelNo = [];
+    /** small pictures made for this document (employee photos, logo) — removed when done */
+    protected array $thumbFiles = [];
+    protected array $thumbCache = [];
+    /** text at the foot of every page of ours */
+    protected string $footer = '';
 
     /** Problems met while building (a file that could not be drawn …) — shown in the Download Center. */
     public array $notes = [];
@@ -55,8 +60,11 @@ class ExpenseClaimPdfService
     public function toFile(ExpenseClaim $claim, Collection $expenses, array $groups, string $mode, string $dir, ?callable $tick = null): array
     {
         $this->notes = [];
+        $this->accent = $this->brandRgb();
+        $this->footer = (BrandService::current()['app_name'] ?? config('app.name')) . ' · ใบเบิกค่าใช้จ่าย ' . $claim->claim_no . ' · พิมพ์ ' . now()->format('d/m/Y H:i');
         $this->numberChannels($groups);
-        $people = $this->byPerson($expenses);
+        // in the order of the list on the summary page (by channel, then person)
+        $people = $this->orderedPeople($groups, $expenses);
         $total = 1 + count($groups) + $people->count();
         $done = 0;
         $step = function () use (&$done, $total, $tick) {
@@ -103,8 +111,10 @@ class ExpenseClaimPdfService
                 $step();
                 $flush(false);
             }
+            // a person gets pages only for their proof-of-work files (2026-11-30) —
+            // the summary list already shows everything else about them
             foreach ($people as $personExpenses) {
-                $this->personPages($pdf, $claim, $personExpenses);
+                $this->personPages($pdf, $claim, $personExpenses, false);
                 $step();
                 $flush(false);
             }
@@ -126,6 +136,11 @@ class ExpenseClaimPdfService
             return [$zipPath, 'zip'];
         } finally {
             $this->cleanupTempImages();
+            foreach ($this->thumbFiles as $f) {
+                @unlink($f);
+            }
+            $this->thumbFiles = [];
+            $this->thumbCache = [];
         }
     }
 
@@ -149,7 +164,7 @@ class ExpenseClaimPdfService
         $n = 0;
         foreach ($people as $personExpenses) {
             $pdf = $this->newPdf();
-            $this->personPages($pdf, $claim, $personExpenses);
+            $this->personPages($pdf, $claim, $personExpenses, true); // a file of its own: always the person's page
             foreach ($personExpenses->pluck('paymentChannel')->filter()->unique('id') as $channel) {
                 $members = $expenses->where('payment_channel_id', $channel->id);
                 $this->channelPages($pdf, $claim, $channel, $members, round((float) $members->sum('total'), 2));
@@ -202,69 +217,432 @@ class ExpenseClaimPdfService
 
     // ── pages ────────────────────────────────────────────────────────────
 
+    /**
+     * The summary (2026-11-30, new look): a header in the brand colour, cards
+     * for who asked / approved / paid and the total, then everybody by payment
+     * channel — one row per person with their photo, name, passport / work
+     * permit, employer, each expense line and their total — the grand total
+     * (in words too), the total per channel and the signatures.
+     */
     protected function cover(Fpdi $pdf, ExpenseClaim $claim, Collection $expenses, array $groups): void
     {
         $pdf->AddPage('P', 'A4');
+        $pdf->SetAutoPageBreak(false); // rows break pages themselves (a row is never cut in two)
+        $this->coverHeader($pdf, $claim, $expenses, $groups);
+
+        $this->sectionTitle($pdf, 'รายการเบิกจ่าย', 'แยกตามช่องทางชำระเงิน · เรียงตามลำดับลูกจ้าง');
+        $no = 0;
+        foreach ($groups as $g) {
+            $this->channelStrip($pdf, $claim, $g);
+            $zebra = false;
+            foreach ($g['expenses']->groupBy('employee_id') as $personExpenses) {
+                $this->personRow($pdf, $personExpenses->values(), ++$no, $zebra, function () use ($pdf, $claim, $g) {
+                    $this->continuedPage($pdf, $claim);
+                    $this->channelStrip($pdf, $claim, $g, true);
+                });
+                $zebra = ! $zebra;
+            }
+            $pdf->Ln(3);
+        }
+        $this->grandTotal($pdf, $claim, $expenses);
+        $this->channelSummary($pdf, $claim, $groups);
+        $this->signatures($pdf, $claim);
+        $pdf->SetAutoPageBreak(true, 12);
+    }
+
+    protected function coverHeader(Fpdi $pdf, ExpenseClaim $claim, Collection $expenses, array $groups): void
+    {
+        $a = $this->accent;
         $app = BrandService::current()['app_name'] ?? config('app.name');
-        $this->font($pdf, 18);
-        $pdf->Cell(190, 9, $this->t($app . ' — ' . 'ใบเบิกค่าใช้จ่ายดำเนินงาน (Expense Claim)'), 0, 1, 'C');
-        $this->font($pdf, 13);
-        $pdf->Cell(190, 6, $this->t('เลขที่ ' . $claim->claim_no . '   ·   สถานะ: ' . $claim->statusLabel()), 0, 1, 'C');
+        // colour band
+        $pdf->SetFillColor(...$a);
+        $pdf->Rect(0, 0, 210, 34, 'F');
+        $pdf->SetFillColor(...$this->shade($a, -0.25));
+        $pdf->Rect(0, 34, 210, 1.4, 'F');
+        $x = 12;
+        if ($logo = $this->logoThumb()) {
+            $pdf->SetFillColor(255, 255, 255);
+            $pdf->Rect(12, 6, 22, 22, 'F');
+            $this->placeImage($pdf, $logo, 13, 7, 20, 20);
+            $x = 38;
+        }
+        $pdf->SetTextColor(255, 255, 255);
+        $this->font($pdf, 10);
+        $pdf->SetXY($x, 6);
+        $pdf->Cell(100, 5, $this->fit($pdf, (string) $app, 100), 0, 0);
+        $this->font($pdf, 22);
+        $this->bold($pdf, $x, 11.5, 100, 10, 'ใบเบิกค่าใช้จ่ายดำเนินงาน');
+        $this->font($pdf, 10);
+        $pdf->SetXY($x, 22.5);
+        $pdf->Cell(100, 5, 'EXPENSE CLAIM', 0, 0);
+        // number + status, on the right
+        $this->font($pdf, 10);
+        $pdf->SetXY(120, 6);
+        $pdf->Cell(78, 5, $this->t('เลขที่เอกสาร'), 0, 0, 'R');
+        $this->font($pdf, 19);
+        $this->bold($pdf, 120, 11, 78, 9, $claim->claim_no, 'R');
         $this->font($pdf, 11);
-        $meta = 'สร้างเมื่อ ' . $claim->created_at->format('d/m/Y H:i') . ' โดย ' . (Signatory::forUser($claim->creator)?->name ?? '-');
+        // in Thai whatever the language of the background job
+        $label = $this->t(['pending' => 'รออนุมัติ', 'approved' => 'อนุมัติแล้ว', 'paid' => 'จ่ายแล้ว', 'cancelled' => 'ยกเลิก'][$claim->status] ?? $claim->statusLabel());
+        $pw = $pdf->GetStringWidth($label) + 8;
+        $pdf->SetFillColor(255, 255, 255);
+        $pdf->Rect(198 - $pw, 22, $pw, 6.5, 'F');
+        $pdf->SetTextColor(...$this->statusRgb($claim->status));
+        $pdf->SetXY(198 - $pw, 22);
+        $pdf->Cell($pw, 6.5, $label, 0, 0, 'C');
+        $pdf->SetTextColor(0, 0, 0);
+
+        // cards: requester · approval / payment · total
+        $y = 41;
+        $creator = Signatory::forUser($claim->creator)?->name ?? '-';
+        $this->infoCard($pdf, 12, $y, 60, 24, 'ผู้ขอเบิก', [$creator, 'วันที่ ' . $claim->created_at->format('d/m/Y H:i')]);
+        $lines = [];
+        if ($claim->cancelled_at) {
+            $lines[] = 'ยกเลิก ' . $claim->cancelled_at->format('d/m/Y');
+        }
         if ($claim->approved_at) {
-            $meta .= '   ·   อนุมัติ ' . $claim->approved_at->format('d/m/Y') . ' โดย '
-                . ($claim->approval_method === 'paper' ? ($claim->approval_signer_name ?: '-') . ' (เอกสารลงนาม)' : (Signatory::forUser($claim->approver)?->name ?? '-'));
+            $lines[] = 'อนุมัติ ' . $claim->approved_at->format('d/m/Y') . ($claim->approval_method === 'paper' ? ' (ลงนามในเอกสาร)' : ' (ในระบบ)');
+            $lines[] = 'โดย ' . ($claim->approval_method === 'paper' ? ($claim->approval_signer_name ?: '-') : (Signatory::forUser($claim->approver)?->name ?? '-'));
+        } elseif (! $claim->cancelled_at) {
+            $lines[] = 'รออนุมัติ';
         }
         if ($claim->paid_at) {
-            $meta .= '   ·   จ่ายแล้ว ' . $claim->paid_at->format('d/m/Y') . ($claim->paidBankAccount ? ' (' . $claim->paidBankAccount->bank_name . ')' : '');
+            $lines[] = 'จ่ายแล้ว ' . $claim->paid_at->format('d/m/Y') . ($claim->paidBankAccount ? ' — ' . $claim->paidBankAccount->bank_name . ' ' . $claim->paidBankAccount->account_number : '');
         }
-        $pdf->Cell(190, 5, $this->t($meta), 0, 1, 'C');
+        $this->infoCard($pdf, 74, $y, 60, 24, 'การอนุมัติ / การจ่ายเงิน', $lines);
+        // the total: tinted, big
+        $pdf->SetFillColor(...$this->tint($a, 0.12));
+        $pdf->Rect(136, $y, 62, 24, 'F');
+        $pdf->SetFillColor(...$a);
+        $pdf->Rect(136, $y, 1.4, 24, 'F');
+        $this->font($pdf, 9.5);
+        $pdf->SetTextColor(...$this->shade($a, -0.3));
+        $pdf->SetXY(140, $y + 2);
+        $pdf->Cell(56, 4.5, $this->t('ยอดเบิกรวม'), 0, 0);
+        $this->font($pdf, 20);
+        $pdf->SetTextColor(...$this->shade($a, -0.15));
+        $this->bold($pdf, 140, $y + 7, 56, 9, number_format((float) $expenses->sum('total'), 2) . ' บาท', 'R');
+        $this->font($pdf, 9.5);
+        $pdf->SetTextColor(90, 90, 90);
+        $pdf->SetXY(140, $y + 17);
+        $people = $expenses->pluck('employee_id')->unique()->count();
+        $pdf->Cell(56, 4.5, $this->t($people . ' คน · ' . $expenses->count() . ' รายการ · ' . count(array_filter($groups, fn ($g) => $g['channel'])) . ' ช่องทาง'), 0, 0, 'R');
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetY($y + 27);
+
         if ($claim->note) {
-            $pdf->MultiCell(190, 5, $this->t('หมายเหตุ: ' . $claim->note), 0, 'C');
+            $this->font($pdf, 10.5);
+            $text = $this->t('หมายเหตุ: ' . $claim->note);
+            $nb = max(1, (int) ceil($pdf->GetStringWidth($text) / 180));
+            $h = 4 + $nb * 5;
+            $top = $pdf->GetY();
+            $pdf->SetFillColor(255, 248, 225);
+            $pdf->Rect(12, $top, 186, $h, 'F');
+            $pdf->SetXY(15, $top + 2);
+            $pdf->MultiCell(180, 5, $text, 0, 'L');
+            $pdf->SetY($top + $h + 3);
         }
-        $pdf->Ln(3);
+    }
 
-        $w = [8, 52, 40, 52, 22, 16];
-        $this->tableHead($pdf, $w, ['#', 'ลูกจ้าง', 'นายจ้าง / งาน', 'รายการ', 'จำนวนเงิน', 'ช่องทาง']);
-        $this->font($pdf, 10);
-        $i = 0;
-        foreach ($expenses as $e) {
-            if ($pdf->GetY() > 270) {
-                $pdf->AddPage('P', 'A4');
-                $this->tableHead($pdf, $w, ['#', 'ลูกจ้าง', 'นายจ้าง / งาน', 'รายการ', 'จำนวนเงิน', 'ช่องทาง']);
-                $this->font($pdf, 10);
-            }
-            $lines = $e->lines->map(fn ($l) => $l->description . ' ' . number_format((float) $l->amount, 2))->implode(', ');
-            $pdf->Cell($w[0], 6, (string) ++$i, 1, 0, 'C');
-            $pp = $e->employee?->employeePassport;
-            $pdf->Cell($w[1], 6, $this->fit($pdf, $this->personName($e) . ($pp ? ' (' . $pp . ')' : ''), $w[1]), 1);
-            $pdf->Cell($w[2], 6, $this->fit($pdf, ($e->employer->employerNameTh ?? '-') . ' · ' . ($e->context_label ?? ''), $w[2]), 1);
-            $pdf->Cell($w[3], 6, $this->fit($pdf, $lines, $w[3]), 1);
-            $pdf->Cell($w[4], 6, number_format((float) $e->total, 2), 1, 0, 'R');
-            $pdf->Cell($w[5], 6, $e->payment_channel_id ? $this->t('#' . ($this->channelNo[$e->payment_channel_id] ?? '?')) : '-', 1, 1, 'C');
+    /** A light card: small grey label, then lines (the first one darker). */
+    protected function infoCard(Fpdi $pdf, float $x, float $y, float $w, float $h, string $label, array $lines): void
+    {
+        $pdf->SetFillColor(246, 247, 249);
+        $pdf->Rect($x, $y, $w, $h, 'F');
+        $pdf->SetFillColor(...$this->accent);
+        $pdf->Rect($x, $y, 1.4, $h, 'F');
+        $this->font($pdf, 9.5);
+        $pdf->SetTextColor(120, 120, 120);
+        $pdf->SetXY($x + 4, $y + 2);
+        $pdf->Cell($w - 6, 4.5, $this->t($label), 0, 0);
+        $yy = $y + 7.5;
+        foreach (array_slice($lines, 0, 3) as $i => $line) {
+            $this->font($pdf, $i === 0 ? 12 : 10);
+            $pdf->SetTextColor(...($i === 0 ? [30, 30, 30] : [90, 90, 90]));
+            $pdf->SetXY($x + 4, $yy);
+            $pdf->Cell($w - 6, 5, $this->fit($pdf, $line, $w - 6), 0, 0);
+            $yy += $i === 0 ? 5.5 : 4.8;
         }
-        $this->fillTint($pdf);
+        $pdf->SetTextColor(0, 0, 0);
+    }
+
+    protected function sectionTitle(Fpdi $pdf, string $title, string $sub = ''): void
+    {
+        if ($pdf->GetY() > 262) {
+            $pdf->AddPage('P', 'A4');
+            $pdf->SetY(12);
+        }
+        $y = $pdf->GetY() + 1;
+        $this->font($pdf, 14);
+        $pdf->SetTextColor(...$this->shade($this->accent, -0.2));
+        $this->bold($pdf, 12, $y, 120, 7, $title);
+        $tw = $pdf->GetStringWidth($this->t($title));
+        if ($sub !== '') {
+            $this->font($pdf, 9.5);
+            $pdf->SetTextColor(130, 130, 130);
+            $pdf->SetXY(12 + $tw + 4, $y + 1.2);
+            $pdf->Cell(100, 6, $this->t($sub), 0, 0);
+        }
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetDrawColor(...$this->tint($this->accent, 0.45));
+        $pdf->SetLineWidth(0.4);
+        $pdf->Line(12, $y + 8, 198, $y + 8);
+        $pdf->SetLineWidth(0.2);
+        $pdf->SetDrawColor(0, 0, 0);
+        $pdf->SetY($y + 10);
+    }
+
+    /** The head of one payment channel in the list: number, how, payee, people, amount, slip / receipt. */
+    protected function channelStrip(Fpdi $pdf, ExpenseClaim $claim, array $g, bool $continued = false): void
+    {
+        if ($pdf->GetY() > 255) {
+            $this->continuedPage($pdf, $claim);
+        }
+        $y = $pdf->GetY();
+        $ch = $g['channel'];
+        $base = $ch ? $this->accent : [220, 53, 69];
+        $pdf->SetFillColor(...$this->tint($base, 0.13));
+        $pdf->Rect(12, $y, 186, 11.5, 'F');
+        $pdf->SetFillColor(...$base);
+        $pdf->Rect(12, $y, 1.6, 11.5, 'F');
         $this->font($pdf, 12);
-        $pdf->Cell(array_sum(array_slice($w, 0, 4)), 7, $this->t('รวมทั้งสิ้น (' . $expenses->count() . ' รายการ)'), 1, 0, 'R', true);
-        $pdf->Cell($w[4] + $w[5], 7, number_format((float) $expenses->sum('total'), 2), 1, 1, 'R', true);
-
-        // how much to pay through each channel
-        $pdf->Ln(4);
-        $this->font($pdf, 13);
-        $pdf->Cell(190, 7, $this->t('ยอดที่ต้องชำระตามช่องทาง'), 0, 1);
-        $cw = [16, 96, 18, 30, 30];
-        $this->tableHead($pdf, $cw, ['ช่องทาง', 'รายละเอียด', 'จำนวนคน', 'ยอดชำระ', 'สลิป / ใบเสร็จ']);
-        $this->font($pdf, 10);
-        foreach ($groups as $g) {
-            $pdf->Cell($cw[0], 6, $g['channel'] ? $this->t('#' . $this->channelNo[$g['channel']->id]) : '-', 1, 0, 'C');
-            $pdf->Cell($cw[1], 6, $this->fit($pdf, $g['channel'] ? $this->channelText($g['channel']) : 'ยังไม่ระบุช่องทางชำระเงิน', $cw[1]), 1);
-            $pdf->Cell($cw[2], 6, (string) $g['expenses']->pluck('employee_id')->unique()->count(), 1, 0, 'C');
-            $pdf->Cell($cw[3], 6, number_format($g['total'], 2), 1, 0, 'R');
-            $pk = $claim->proofs->where('payment_channel_id', $g['channel']?->id);
-            $pdf->Cell($cw[4], 6, $this->t(($pk->where('kind', 'slip')->count() ? 'มี' : '-') . ' / ' . ($pk->where('kind', 'receipt')->count() ? 'มี' : '-')), 1, 1, 'C');
+        $pdf->SetTextColor(...$this->shade($base, -0.25));
+        $title = $ch ? 'ช่องทาง #' . ($this->channelNo[$ch->id] ?? '?') : 'ยังไม่ระบุช่องทางชำระเงิน';
+        $this->bold($pdf, 16, $y + 0.8, 40, 6, $title . ($continued ? ' (ต่อ)' : ''));
+        $tw = $pdf->GetStringWidth($this->t($title . ($continued ? ' (ต่อ)' : ''))) + 6;
+        $pdf->SetTextColor(40, 40, 40);
+        $this->font($pdf, 11);
+        if ($ch) {
+            $pdf->SetXY(16 + $tw, $y + 0.8);
+            $pdf->Cell(130 - $tw, 6, $this->fit($pdf, $this->channelText($ch), 130 - $tw), 0, 0);
         }
-        $this->signatures($pdf, $claim);
+        // proof status (slip / receipt) under the title
+        $pk = $claim->proofs->where('payment_channel_id', $ch?->id);
+        $this->font($pdf, 9);
+        $pdf->SetTextColor(110, 110, 110);
+        $pdf->SetXY(16, $y + 6.3);
+        $pdf->Cell(120, 4.5, $this->t('สลิปโอนเงิน: ' . ($pk->where('kind', 'slip')->count() ? 'มี (' . $pk->where('kind', 'slip')->count() . ')' : 'ยังไม่มี')
+            . '   ·   ใบเสร็จผู้รับเงิน: ' . ($pk->where('kind', 'receipt')->count() ? 'มี (' . $pk->where('kind', 'receipt')->count() . ')' : 'ยังไม่มี')
+            . ($ch && ! empty($ch->files) ? '   ·   QR / ไฟล์ช่องทาง อยู่ในหน้าช่องทาง #' . ($this->channelNo[$ch->id] ?? '?') : '')), 0, 0);
+        // people + amount on the right
+        $this->font($pdf, 10);
+        $pdf->SetXY(140, $y + 0.8);
+        $pdf->Cell(55, 5, $this->t($g['expenses']->pluck('employee_id')->unique()->count() . ' คน'), 0, 0, 'R');
+        $this->font($pdf, 13);
+        $pdf->SetTextColor(...$this->shade($base, -0.25));
+        $this->bold($pdf, 140, $y + 5.3, 55, 6, number_format((float) $g['total'], 2) . ' บาท', 'R');
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetY($y + 13);
+    }
+
+    /**
+     * One person: number, photo, name / Thai name / passport / work permit /
+     * employer on the left, each expense (job + lines) in the middle, their
+     * total on the right. Starts a new page (via $onBreak) rather than cut.
+     */
+    protected function personRow(Fpdi $pdf, Collection $personExpenses, ?int $no, bool $zebra, ?callable $onBreak = null): void
+    {
+        $first = $personExpenses->first();
+        $emp = $first->employee;
+        // the middle column: [kind, text, amount]
+        $items = [];
+        foreach ($personExpenses as $e) {
+            $items[] = ['job', trim(($e->context_label ?? '') . ' · บันทึก ' . $e->created_at->format('d/m/Y')), null];
+            foreach ($e->lines as $l) {
+                $items[] = ['line', $l->description, (float) $l->amount];
+            }
+            if ($e->lines->isEmpty()) {
+                $items[] = ['line', '-', (float) $e->total];
+            }
+            if ($e->note) {
+                $items[] = ['note', 'หมายเหตุ: ' . $e->note, null];
+            }
+        }
+        $itemsH = array_sum(array_map(fn ($it) => $it[0] === 'line' ? 5 : 4.4, $items));
+        $files = $personExpenses->sum(fn ($e) => $e->files->count());
+        $h = max($files ? 27.5 : 23, $itemsH + 5); // the left column: name + 3 lines (+ the files line)
+        if ($pdf->GetY() + $h > 282 && $onBreak) {
+            $onBreak();
+        }
+        $y = $pdf->GetY();
+        if ($zebra) {
+            $pdf->SetFillColor(250, 250, 251);
+            $pdf->Rect(12, $y, 186, $h, 'F');
+        }
+        // number
+        if ($no !== null) {
+            $this->font($pdf, 10);
+            $pdf->SetTextColor(150, 150, 150);
+            $pdf->SetXY(12, $y + 2);
+            $pdf->Cell(7, 5, (string) $no, 0, 0, 'C');
+        }
+        // photo (or initials)
+        $px = 19.5;
+        if ($ph = $this->photoThumb($emp)) {
+            $pdf->Image($ph, $px, $y + 2.5, 15, 18);
+        } else {
+            $pdf->SetFillColor(...$this->tint($this->accent, 0.2));
+            $pdf->Rect($px, $y + 2.5, 15, 18, 'F');
+            $this->font($pdf, 14);
+            $pdf->SetTextColor(...$this->shade($this->accent, -0.2));
+            $pdf->SetXY($px, $y + 8);
+            $pdf->Cell(15, 6, $this->t($this->initials($first)), 0, 0, 'C');
+        }
+        $pdf->SetDrawColor(220, 220, 225);
+        $pdf->Rect($px, $y + 2.5, 15, 18, 'D');
+        // who
+        $ix = 37;
+        $iw = 58;
+        $this->font($pdf, 12.5);
+        $pdf->SetTextColor(25, 25, 25);
+        $this->bold($pdf, $ix, $y + 2, $iw, 5.5, $this->personName($first), 'L', true);
+        $this->font($pdf, 9.5);
+        $pdf->SetTextColor(95, 95, 95);
+        $yy = $y + 7.6;
+        foreach (array_filter([
+            $emp ? trim(($emp->employeeTitleTh ?? '') . ' ' . ($emp->employeeNameTh ?? '')) : null,
+            trim(($emp?->employeePassport ? 'พาสปอร์ต ' . $emp->employeePassport : '') . ($emp?->employeeWorkPermit ? '   WP ' . $emp->employeeWorkPermit : '')
+                . (($t = $emp?->workPermitTypeLabel()) ? '   (' . $t . ')' : '')), // + ประเภทใบอนุญาตทำงาน (2026-11-30)
+            $first->employer->employerNameTh ?? null,
+        ]) as $line) {
+            $pdf->SetXY($ix, $yy);
+            $pdf->Cell($iw, 4.2, $this->fit($pdf, $line, $iw), 0, 0);
+            $yy += 4.2;
+        }
+        if ($files) {
+            $this->font($pdf, 9);
+            $pdf->SetTextColor(...$this->shade($this->accent, -0.15));
+            $pdf->SetXY($ix, $yy + 0.3);
+            $pdf->Cell($iw, 4, $this->t('แนบหลักฐาน ' . $files . ' ไฟล์ (หน้าถัดไปของเอกสาร)'), 0, 0);
+        }
+        // what was spent
+        $mx = 97;
+        $yy = $y + 2.2;
+        foreach ($items as [$kind, $text, $amount]) {
+            if ($kind === 'job') {
+                $this->font($pdf, 9);
+                $pdf->SetTextColor(...$this->shade($this->accent, -0.15));
+                $pdf->SetXY($mx, $yy);
+                $pdf->Cell(74, 4.4, $this->fit($pdf, $text, 74), 0, 0);
+                $yy += 4.4;
+            } elseif ($kind === 'note') {
+                $this->font($pdf, 9);
+                $pdf->SetTextColor(130, 130, 130);
+                $pdf->SetXY($mx, $yy);
+                $pdf->Cell(74, 4.4, $this->fit($pdf, $text, 74), 0, 0);
+                $yy += 4.4;
+            } else {
+                $this->font($pdf, 11);
+                $pdf->SetTextColor(45, 45, 45);
+                $pdf->SetXY($mx + 2, $yy);
+                $pdf->Cell(50, 5, $this->fit($pdf, $text, 50), 0, 0);
+                $pdf->SetTextColor(100, 100, 100);
+                $pdf->Cell(22, 5, number_format((float) $amount, 2), 0, 0, 'R');
+                $yy += 5;
+            }
+        }
+        // their total
+        $this->font($pdf, 13);
+        $pdf->SetTextColor(20, 20, 20);
+        $this->bold($pdf, 172, $y + 2, 25, 6, number_format((float) $personExpenses->sum('total'), 2), 'R');
+        $this->font($pdf, 8.5);
+        $pdf->SetTextColor(140, 140, 140);
+        $pdf->SetXY(172, $y + 8);
+        $pdf->Cell(25, 4, $this->t('บาท'), 0, 0, 'R');
+        // line under the row
+        $pdf->SetDrawColor(232, 232, 236);
+        $pdf->Line(12, $y + $h, 198, $y + $h);
+        $pdf->SetDrawColor(0, 0, 0);
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetY($y + $h);
+    }
+
+    /** A follow-on page of the summary: a slim band with the claim number. */
+    protected function continuedPage(Fpdi $pdf, ExpenseClaim $claim): void
+    {
+        $pdf->AddPage('P', 'A4');
+        $pdf->SetFillColor(...$this->accent);
+        $pdf->Rect(0, 0, 210, 9, 'F');
+        $this->font($pdf, 10.5);
+        $pdf->SetTextColor(255, 255, 255);
+        $pdf->SetXY(12, 1.5);
+        $pdf->Cell(186, 6, $this->t('ใบเบิกค่าใช้จ่ายดำเนินงาน · ' . $claim->claim_no . ' (ต่อ)'), 0, 0, 'L');
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetY(14);
+    }
+
+    protected function grandTotal(Fpdi $pdf, ExpenseClaim $claim, Collection $expenses): void
+    {
+        if ($pdf->GetY() > 258) {
+            $this->continuedPage($pdf, $claim);
+        }
+        $y = $pdf->GetY() + 1;
+        $total = (float) $expenses->sum('total');
+        $this->font($pdf, 10);
+        $pdf->SetTextColor(110, 110, 110);
+        $pdf->SetXY(12, $y + 1);
+        $pdf->Cell(95, 5, $this->t($expenses->pluck('employee_id')->unique()->count() . ' คน · ' . $expenses->count() . ' รายการ'), 0, 0);
+        $pdf->SetFillColor(...$this->accent);
+        $pdf->Rect(110, $y, 88, 13, 'F');
+        $pdf->SetTextColor(255, 255, 255);
+        $this->font($pdf, 12);
+        $pdf->SetXY(114, $y + 3.5);
+        $pdf->Cell(30, 6, $this->t('รวมทั้งสิ้น'), 0, 0);
+        $this->font($pdf, 17);
+        $this->bold($pdf, 140, $y + 2.6, 55, 8, number_format($total, 2) . ' บาท', 'R');
+        $this->font($pdf, 10);
+        $pdf->SetTextColor(...$this->shade($this->accent, -0.25));
+        $pdf->SetXY(12, $y + 14);
+        $pdf->Cell(186, 5, $this->t('(' . $this->bahtText($total) . ')'), 0, 0, 'R');
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetY($y + 22);
+    }
+
+    /** How much to pay through each channel — a light table. */
+    protected function channelSummary(Fpdi $pdf, ExpenseClaim $claim, array $groups): void
+    {
+        $need = 22 + count($groups) * 7;
+        if ($pdf->GetY() + min($need, 60) > 282) {
+            $this->continuedPage($pdf, $claim);
+        }
+        $this->sectionTitle($pdf, 'สรุปยอดที่ต้องชำระตามช่องทาง');
+        $w = [16, 100, 16, 28, 26];
+        $x = 12;
+        $y = $pdf->GetY();
+        $pdf->SetFillColor(...$this->accent);
+        $pdf->Rect($x, $y, 186, 7, 'F');
+        $this->font($pdf, 10);
+        $pdf->SetTextColor(255, 255, 255);
+        $pdf->SetXY($x, $y);
+        foreach (['ช่องทาง', 'รายละเอียด', 'คน', 'ยอดชำระ', 'สลิป / ใบเสร็จ'] as $i => $l) {
+            $pdf->Cell($w[$i], 7, $this->t($l), 0, 0, $i === 1 ? 'L' : 'C');
+        }
+        $pdf->SetTextColor(40, 40, 40);
+        $y += 7;
+        foreach ($groups as $k => $g) {
+            if ($y > 280) {
+                $this->continuedPage($pdf, $claim);
+                $y = $pdf->GetY();
+            }
+            if ($k % 2) {
+                $pdf->SetFillColor(248, 248, 250);
+                $pdf->Rect($x, $y, 186, 7, 'F');
+            }
+            $pk = $claim->proofs->where('payment_channel_id', $g['channel']?->id);
+            $this->font($pdf, 10.5);
+            $pdf->SetXY($x, $y);
+            $pdf->Cell($w[0], 7, $g['channel'] ? $this->t('#' . $this->channelNo[$g['channel']->id]) : '-', 0, 0, 'C');
+            $pdf->Cell($w[1], 7, $this->fit($pdf, $g['channel'] ? $this->channelText($g['channel']) : 'ยังไม่ระบุช่องทางชำระเงิน', $w[1]), 0, 0);
+            $pdf->Cell($w[2], 7, (string) $g['expenses']->pluck('employee_id')->unique()->count(), 0, 0, 'C');
+            $pdf->Cell($w[3], 7, number_format($g['total'], 2), 0, 0, 'R');
+            $pdf->Cell($w[4], 7, $this->t(($pk->where('kind', 'slip')->count() ? 'มี' : '-') . ' / ' . ($pk->where('kind', 'receipt')->count() ? 'มี' : '-')), 0, 0, 'C');
+            $y += 7;
+        }
+        $pdf->SetDrawColor(...$this->tint($this->accent, 0.45));
+        $pdf->Line($x, $y, $x + 186, $y);
+        $pdf->SetDrawColor(0, 0, 0);
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetY($y + 2);
     }
 
     protected function channelPages(Fpdi $pdf, ExpenseClaim $claim, PaymentChannel $channel, Collection $members, float $total): void
@@ -297,8 +675,8 @@ class ExpenseClaimPdfService
                     $pdf->AddPage('P', 'A4');
                     $top = 15;
                 }
-                $this->placeImage($pdf, $img, 30, $top, 150, 285 - $top);
-                $pdf->SetY(285);
+                $this->placeImage($pdf, $img, 30, $top, 150, 280 - $top);
+                $pdf->SetY(280);
             } elseif ($kind === 'pdf') {
                 $this->pdfPages($pdf, $path, 'QR / ช่องทางชำระเงิน #' . ($this->channelNo[$channel->id] ?? '?'), $f['name'] ?? '');
             } else {
@@ -320,7 +698,7 @@ class ExpenseClaimPdfService
                     $this->tempImageFiles[] = $img;
                     $pdf->AddPage('P', 'A4');
                     $this->band($pdf, $title);
-                    $this->placeImage($pdf, $img, 10, 22, 190, 268);
+                    $this->placeImage($pdf, $img, 10, 22, 190, 262);
                 } elseif ($fk === 'pdf') {
                     $this->pdfPages($pdf, $path, $title, $p->original_name ?? '');
                 } else {
@@ -330,60 +708,250 @@ class ExpenseClaimPdfService
         }
     }
 
-    protected function personPages(Fpdi $pdf, ExpenseClaim $claim, Collection $personExpenses): void
+    /**
+     * One person's proof-of-work files (2026-11-30): only when there are any
+     * ($always = the per-person ZIP, where the file is about this person).
+     * The first page starts with the person's row (photo, details, lines);
+     * an image fits under it when there is room, else every file has its own page.
+     */
+    protected function personPages(Fpdi $pdf, ExpenseClaim $claim, Collection $personExpenses, bool $always = false): void
     {
+        $files = $personExpenses->flatMap(fn ($e) => $e->files->map(fn ($f) => [$e, $f]))->values();
+        if ($files->isEmpty() && ! $always) {
+            return;
+        }
+        // pictures first: the first one fits on the page with the person's details
+        $files = $files->sortBy(fn ($pair) => $pair[1]->isImage() ? 0 : 1)->values();
         $first = $personExpenses->first();
         $pdf->AddPage('P', 'A4');
-        $this->band($pdf, $this->personName($first) . ' — ' . $claim->claim_no);
-        $emp = $first->employee;
-        $this->font($pdf, 12);
-        $info = array_filter([
-            $emp?->employeeNameTh ? 'ชื่อไทย: ' . $emp->employeeNameTh : null,
-            $emp?->employeePassport ? 'พาสปอร์ต: ' . $emp->employeePassport : null,
-            $emp?->employeeWorkPermit ? 'Work Permit: ' . $emp->employeeWorkPermit : null,
-            'นายจ้าง: ' . ($first->employer->employerNameTh ?? '-'),
-        ]);
-        $pdf->MultiCell(190, 6, $this->t(implode('   ·   ', $info)));
-        $pdf->Ln(1);
-
-        foreach ($personExpenses as $e) {
-            $this->font($pdf, 12);
-            $pdf->Cell(190, 6, $this->t(($e->context_label ?? '') . '   (บันทึก ' . $e->created_at->format('d/m/Y') . ($e->creator ? ' โดย ' . $e->creator->name : '') . ')'), 0, 1);
-            $w = [140, 50];
-            $this->tableHead($pdf, $w, ['รายการ', 'จำนวนเงิน']);
-            $this->font($pdf, 11);
-            foreach ($e->lines as $l) {
-                $pdf->Cell($w[0], 6, $this->fit($pdf, $l->description, $w[0]), 1);
-                $pdf->Cell($w[1], 6, number_format((float) $l->amount, 2), 1, 1, 'R');
+        $this->band($pdf, ($files->isNotEmpty() ? 'หลักฐานการดำเนินงาน — ' : '') . $this->personName($first) . ' — ' . $claim->claim_no);
+        $pdf->SetAutoPageBreak(false);
+        $pdf->SetY(21);
+        $this->personRow($pdf, $personExpenses, null, false, fn () => $this->continuedPage($pdf, $claim));
+        if ($always) {
+            $this->font($pdf, 10.5);
+            $pdf->SetTextColor(80, 80, 80);
+            $pdf->SetXY(12, $pdf->GetY() + 2);
+            foreach ($personExpenses as $e) {
+                $pdf->Cell(186, 5.5, $this->t('ช่องทางชำระเงิน: ' . ($e->paymentChannel ? '#' . ($this->channelNo[$e->payment_channel_id] ?? '?') . ' ' . $this->channelText($e->paymentChannel) : 'ยังไม่ระบุ')), 0, 2);
             }
-            $this->fillTint($pdf);
-            $pdf->Cell($w[0], 6, $this->t('รวม'), 1, 0, 'R', true);
-            $pdf->Cell($w[1], 6, number_format((float) $e->total, 2), 1, 1, 'R', true);
-            $pdf->Cell(190, 6, $this->t('ช่องทางชำระเงิน: ' . ($e->paymentChannel ? '#' . ($this->channelNo[$e->payment_channel_id] ?? '?') . ' ' . $this->channelText($e->paymentChannel) : 'ยังไม่ระบุ')), 0, 1);
-            if ($e->note) {
-                $pdf->MultiCell(190, 5, $this->t('หมายเหตุ: ' . $e->note));
-            }
-            $pdf->Ln(2);
+            $pdf->SetTextColor(0, 0, 0);
         }
+        // what follows: the files, in order
+        if ($files->isNotEmpty()) {
+            $this->font($pdf, 9.5);
+            $pdf->SetTextColor(110, 110, 110);
+            $list = $files->map(fn ($pair, $i) => ($i + 1) . ') ' . ($pair[1]->original_name ?: basename($pair[1]->path)) . ($pair[1]->isImage() ? '' : ' (PDF)'))->implode('   ');
+            $pdf->SetXY(12, $pdf->GetY() + 1.5);
+            $pdf->MultiCell(186, 4.5, $this->t('ไฟล์แนบ ' . $files->count() . ' ไฟล์: ' . $list), 0, 'L');
+            $pdf->SetTextColor(0, 0, 0);
+        }
+        $pdf->SetAutoPageBreak(true, 12);
+        $room = 284 - $pdf->GetY();
 
-        // proof of work: every file, one page each (PDF pages as they are)
-        foreach ($personExpenses as $e) {
-            foreach ($e->files as $f) {
-                $path = Storage::disk('local')->path($f->path);
-                $kind = file_exists($path) ? $this->fileKind($path) : null;
-                $title = 'หลักฐานการดำเนินงาน — ' . $this->personName($e);
-                if ($kind === 'image' && ($img = $this->normalizeImage($path))) {
-                    $this->tempImageFiles[] = $img;
+        foreach ($files as $i => [$e, $f]) {
+            $path = Storage::disk('local')->path($f->path);
+            $kind = file_exists($path) ? $this->fileKind($path) : null;
+            $title = 'หลักฐานการดำเนินงาน — ' . $this->personName($e) . ' (' . ($i + 1) . '/' . $files->count() . ')';
+            if ($kind === 'image' && ($img = $this->normalizeImage($path))) {
+                $this->tempImageFiles[] = $img;
+                if ($i === 0 && $room >= 110) { // under the person's row
+                    $this->placeImage($pdf, $img, 12, $pdf->GetY() + 4, 186, $room - 6);
+                } else {
                     $pdf->AddPage('P', 'A4');
                     $this->band($pdf, $title);
-                    $this->placeImage($pdf, $img, 10, 22, 190, 268);
-                } elseif ($kind === 'pdf') {
-                    $this->pdfPages($pdf, $path, $title, $f->original_name ?? '');
-                } else {
-                    $this->notice($pdf, 'ไฟล์หลักฐานเปิดไม่ได้: ' . ($f->original_name ?: basename($f->path)) . ' (' . $this->personName($e) . ')');
+                    $this->placeImage($pdf, $img, 10, 22, 190, 262);
                 }
+            } elseif ($kind === 'pdf') {
+                $this->pdfPages($pdf, $path, $title, $f->original_name ?? '');
+            } else {
+                $this->notice($pdf, 'ไฟล์หลักฐานเปิดไม่ได้: ' . ($f->original_name ?: basename($f->path)) . ' (' . $this->personName($e) . ')');
             }
         }
+    }
+
+    // ── look (2026-11-30) ────────────────────────────────────────────────
+
+    /** The brand's main colour (Super Admin → Branding), as RGB. */
+    protected function brandRgb(): array
+    {
+        $hex = ltrim((string) (BrandService::current()['primary_color'] ?? ''), '#');
+        if (! preg_match('/^[0-9a-f]{6}$/i', $hex)) {
+            return [234, 88, 12];
+        }
+
+        return [hexdec(substr($hex, 0, 2)), hexdec(substr($hex, 2, 2)), hexdec(substr($hex, 4, 2))];
+    }
+
+    /** a colour mixed with white: 0 = white, 1 = the colour */
+    protected function tint(array $rgb, float $k): array
+    {
+        return array_map(fn ($c) => (int) round($c * $k + 255 * (1 - $k)), $rgb);
+    }
+
+    /** darker (k < 0) */
+    protected function shade(array $rgb, float $k): array
+    {
+        return array_map(fn ($c) => (int) max(0, min(255, round($c * (1 + $k)))), $rgb);
+    }
+
+    protected function statusRgb(string $status): array
+    {
+        return ['pending' => [217, 119, 6], 'approved' => [13, 110, 253], 'paid' => [25, 135, 84], 'cancelled' => [108, 117, 125]][$status] ?? [80, 80, 80];
+    }
+
+    /** Heavier text (the Thai font has no bold): drawn twice, a hair apart. */
+    protected function bold(Fpdi $pdf, float $x, float $y, float $w, float $h, string $text, string $align = 'L', bool $fit = false): void
+    {
+        $t = $fit ? $this->fit($pdf, $text, $w) : $this->t($text);
+        foreach ([0, 0.18] as $dx) {
+            $pdf->SetXY($x + $dx, $y);
+            $pdf->Cell($w, $h, $t, 0, 0, $align);
+        }
+    }
+
+    protected function initials(EmployeeExpense $e): string
+    {
+        $name = trim((string) ($e->employee?->getRawOriginal('employeeNameEn') ?: $e->employee?->employeeNameTh));
+        $parts = preg_split('/\s+/u', $name) ?: [];
+
+        // a Thai leading vowel (เ แ โ ใ ไ) is not the initial: "เจ…" → "จ"
+        return mb_strtoupper(implode('', array_map(fn ($p) => mb_substr(preg_replace('/^[เแโใไ]/u', '', $p) ?: $p, 0, 1), array_slice(array_filter($parts), 0, 2)))) ?: '?';
+    }
+
+    /** The employee's photo, cut to 5:6 and made small (the same file again for a second row). */
+    protected function photoThumb($employee): ?string
+    {
+        if (! $employee) {
+            return null;
+        }
+        $raw = $employee->getRawOriginal('employeePhoto');
+        $path = $raw ? Storage::disk('public')->path($raw) : null;
+
+        return $path ? $this->thumb($path, 300, 360, true) : null;
+    }
+
+    /** The active brand logo (raster images only), small. */
+    protected function logoThumb(): ?string
+    {
+        $logo = BrandService::current()['active_logo'] ?? null;
+        if (! $logo || ! Storage::disk('public')->exists($logo)) {
+            return null;
+        }
+
+        return $this->thumb(Storage::disk('public')->path($logo), 400, 400, false);
+    }
+
+    /** A small JPEG of a picture (white behind transparency, upright), or null when it is not a picture. */
+    protected function thumb(string $path, int $maxW, int $maxH, bool $crop): ?string
+    {
+        $key = $path . '|' . $maxW . 'x' . $maxH . ($crop ? 'c' : '');
+        if (array_key_exists($key, $this->thumbCache)) {
+            return $this->thumbCache[$key];
+        }
+        $out = null;
+        try {
+            if (is_file($path) && filesize($path) <= 40 * 1048576 && function_exists('imagecreatefromstring')) {
+                $data = file_get_contents($path);
+                $src = $data ? @imagecreatefromstring($data) : false;
+                if ($src) {
+                    $src = $this->applyExifOrientation($src, $this->jpegOrientation($data));
+                    $w = imagesx($src);
+                    $h = imagesy($src);
+                    [$sx, $sy, $sw, $sh] = [0, 0, $w, $h];
+                    if ($crop) { // centre part with the box's shape (a face is usually in the upper middle)
+                        $ratio = $maxW / $maxH;
+                        if ($w / $h > $ratio) {
+                            $sw = (int) round($h * $ratio);
+                            $sx = (int) round(($w - $sw) / 2);
+                        } else {
+                            $sh = (int) round($w / $ratio);
+                            $sy = (int) round(($h - $sh) * 0.25);
+                        }
+                        [$tw, $th] = [$maxW, $maxH];
+                    } else {
+                        $k = min(1, $maxW / $w, $maxH / $h);
+                        [$tw, $th] = [max(1, (int) round($w * $k)), max(1, (int) round($h * $k))];
+                    }
+                    $dst = imagecreatetruecolor($tw, $th);
+                    imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+                    imagecopyresampled($dst, $src, 0, 0, $sx, $sy, $tw, $th, $sw, $sh);
+                    imagedestroy($src);
+                    $base = tempnam(sys_get_temp_dir(), 'ec_thumb_');
+                    $out = $base . '.jpg';
+                    @unlink($base);
+                    imagejpeg($dst, $out, 85);
+                    imagedestroy($dst);
+                    $this->thumbFiles[] = $out;
+                }
+                unset($data);
+            }
+        } catch (Throwable $e) {
+            Log::warning('ExpenseClaimPdf: picture skipped: ' . $e->getMessage());
+            $out = null;
+        }
+
+        return $this->thumbCache[$key] = $out;
+    }
+
+    /**
+     * People in the order of the summary list (channel by channel), each with
+     * all of their expenses on the claim.
+     */
+    protected function orderedPeople(array $groups, Collection $expenses): Collection
+    {
+        $order = [];
+        foreach ($groups as $g) {
+            foreach ($g['expenses'] as $e) {
+                $order[$e->employee_id] = true;
+            }
+        }
+        $by = $expenses->groupBy('employee_id');
+
+        return collect(array_keys($order))->map(fn ($id) => $by->get($id))->filter()->values();
+    }
+
+    protected function bahtText(float $amount): string
+    {
+        $units = ['', 'สิบ', 'ร้อย', 'พัน', 'หมื่น', 'แสน', 'ล้าน'];
+        $nums = ['ศูนย์', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า'];
+        $amount = round($amount, 2);
+        $baht = (int) floor($amount);
+        $satang = (int) round(($amount - $baht) * 100);
+        $words = $this->numberToThaiWords($baht, $nums, $units);
+
+        return ($words === '' ? 'ศูนย์' : $words) . 'บาท' . ($satang > 0 ? $this->numberToThaiWords($satang, $nums, $units) . 'สตางค์' : 'ถ้วน');
+    }
+
+    protected function numberToThaiWords(int $n, array $nums, array $units): string
+    {
+        if ($n === 0) {
+            return '';
+        }
+        if ($n >= 1000000) {
+            return $this->numberToThaiWords(intdiv($n, 1000000), $nums, $units) . 'ล้าน' . $this->numberToThaiWords($n % 1000000, $nums, $units);
+        }
+        $str = (string) $n;
+        $len = strlen($str);
+        $result = '';
+        for ($i = 0; $i < $len; $i++) {
+            $digit = (int) $str[$i];
+            $position = $len - $i - 1;
+            if ($digit === 0) {
+                continue;
+            }
+            if ($position === 0 && $digit === 1 && $len > 1) {
+                $result .= 'เอ็ด';
+            } elseif ($position === 1 && $digit === 2) {
+                $result .= 'ยี่' . $units[$position];
+            } elseif ($position === 1 && $digit === 1) {
+                $result .= $units[$position];
+            } else {
+                $result .= $nums[$digit] . $units[$position];
+            }
+        }
+
+        return $result;
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
@@ -401,6 +969,9 @@ class ExpenseClaimPdfService
                 $tpl = $pdf->importPage($i);
                 $size = $pdf->getTemplateSize($tpl);
                 $pdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
+                if (property_exists($pdf, 'foreignPages')) {
+                    $pdf->foreignPages[$pdf->PageNo()] = true;
+                }
                 $pdf->useTemplate($tpl);
                 $this->font($pdf, 9);
                 $pdf->SetXY(5, 3);
@@ -444,8 +1015,9 @@ class ExpenseClaimPdfService
      */
     protected function signatures(Fpdi $pdf, ExpenseClaim $claim): void
     {
-        if ($pdf->GetY() > 228) {
+        if ($pdf->GetY() > 236) {
             $pdf->AddPage('P', 'A4');
+            $pdf->SetY(14);
         }
         $pdf->Ln(8);
         $cols = [];
@@ -464,8 +1036,10 @@ class ExpenseClaimPdfService
         $cols[] = $claim->paid_at ? ['ผู้จ่ายเงิน', Signatory::forUser($claim->payer), $claim->paid_at, null] : ['ผู้จ่ายเงิน', null, null, null];
 
         $top = $pdf->GetY();
+        $pdf->SetDrawColor(225, 225, 230);
         foreach ($cols as $i => [$role, $who, $date, $extra]) {
-            $x = 10 + $i * 63.33;
+            $x = 12 + $i * 62;
+            $pdf->Rect($x + 1, $top - 3, 60, 44, 'D');
             if ($who && $who->signaturePath && ($img = $this->normalizeImage($who->signaturePath))) {
                 $this->tempImageFiles[] = $img;
                 $this->placeImage($pdf, $img, $x + 6.67, $top, 50, 14);   // fits a 50 × 14 mm box
@@ -483,7 +1057,8 @@ class ExpenseClaimPdfService
             }
             $pdf->SetTextColor(0, 0, 0);
         }
-        $pdf->SetXY(10, $top + 38);
+        $pdf->SetDrawColor(0, 0, 0);
+        $pdf->SetXY(12, $top + 42);
     }
 
     /** The scanned approval signed on paper, after the cover (2026-11-28). */
@@ -499,7 +1074,7 @@ class ExpenseClaimPdfService
             $this->tempImageFiles[] = $img;
             $pdf->AddPage('P', 'A4');
             $this->band($pdf, $title);
-            $this->placeImage($pdf, $img, 10, 22, 190, 268);
+            $this->placeImage($pdf, $img, 10, 22, 190, 262);
         } elseif ($fk === 'pdf') {
             $this->pdfPages($pdf, $path, $title, basename($path));
         } else {
@@ -512,8 +1087,8 @@ class ExpenseClaimPdfService
         $this->font($pdf, 13);
         $pdf->SetFillColor(...$this->accent);
         $pdf->SetTextColor(255, 255, 255);
-        $pdf->SetXY(10, 10);
-        $pdf->Cell(190, 8, $this->t('  ' . $title), 0, 1, 'L', true);
+        $pdf->SetXY(12, 10);
+        $pdf->Cell(186, 8, $this->fit($pdf, '  ' . $title, 186), 0, 1, 'L', true);
         $pdf->SetTextColor(0, 0, 0);
         $pdf->Ln(2);
     }
@@ -587,8 +1162,30 @@ class ExpenseClaimPdfService
 
     protected function newPdf(): Fpdi
     {
-        $pdf = new Fpdi();
-        $pdf->SetAutoPageBreak(true, 10);
+        // page number at the foot of our own pages (2026-11-30) — not on pages taken from a PDF file
+        $pdf = new class extends Fpdi {
+            public string $footerText = '';
+            public bool $thaiFont = false;
+            public array $foreignPages = [];
+
+            public function Footer()
+            {
+                if ($this->footerText === '' || isset($this->foreignPages[$this->PageNo()])) {
+                    return;
+                }
+                $this->thaiFont ? $this->SetFont('THSarabunNew', '', 10) : $this->SetFont('Arial', '', 7);
+                $this->SetDrawColor(225, 225, 230);
+                $this->Line(12, 288, 198, 288);
+                $this->SetTextColor(140, 140, 140);
+                $this->SetXY(12, 288.5);
+                $this->Cell(140, 5, $this->footerText, 0, 0, 'L');
+                $this->Cell(46, 5, $this->PageNo() . ' / {nb}', 0, 0, 'R');
+                $this->SetTextColor(0, 0, 0);
+                $this->SetDrawColor(0, 0, 0);
+            }
+        };
+        $pdf->AliasNbPages();
+        $pdf->SetAutoPageBreak(true, 12);
         $fontDir = public_path('fonts');
         $r = new ReflectionClass($pdf);
         if ($r->hasProperty('fontpath')) {
@@ -600,6 +1197,8 @@ class ExpenseClaimPdfService
         if ($this->thai) {
             $pdf->AddFont('THSarabunNew', '', 'THSarabunNew.php');
         }
+        $pdf->thaiFont = $this->thai;
+        $pdf->footerText = $this->t($this->footer);
         $this->font($pdf, 12);
 
         return $pdf;
@@ -613,7 +1212,7 @@ class ExpenseClaimPdfService
     protected function t(string $text): string
     {
         // not in the Thai PDF font's code page (cp874) — would just disappear
-        $text = strtr($text, ['›' => '>', '·' => '-', '×' => 'x', '฿' => '']);
+        $text = strtr($text, ['›' => '>', '·' => '|', '×' => 'x', '฿' => '']);
         $enc = @iconv('UTF-8', $this->thai ? 'cp874//IGNORE' : 'ISO-8859-1//TRANSLIT', $text);
 
         return $enc === false ? $text : $enc;

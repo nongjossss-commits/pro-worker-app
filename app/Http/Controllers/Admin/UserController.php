@@ -361,7 +361,22 @@ class UserController extends Controller
             // no effect for them; skip and clear any stale override data instead.
             // Revocations are enforced in User::hasPermissionTo().
             if (in_array($request->role_name, ['admin', 'super-admin'], true)) {
-                $user->update(['revoked_permissions' => null]);
+                if ($request->role_name === 'super-admin') {
+                    // Approving expense claims: on by default for a Super Admin, can be taken
+                    // away (and given back) per user — by a Super Admin only (2026-11-30).
+                    // Anyone else editing keeps it as it was.
+                    if (Auth::user()->hasRole('super-admin')) {
+                        $mayApprove = $request->boolean('sa_approve_expense_claims');
+                        $user->update(['revoked_permissions' => $mayApprove ? null : ['approve-expense-claims']]);
+                        if (! $mayApprove && $user->hasDirectPermission('approve-expense-claims')) {
+                            $user->revokePermissionTo('approve-expense-claims'); // a direct grant would let it through
+                        }
+                    } else {
+                        $user->update(['revoked_permissions' => $user->hasRevoked('approve-expense-claims') ? ['approve-expense-claims'] : null]);
+                    }
+                } else {
+                    $user->update(['revoked_permissions' => null]);
+                }
 
                 // Admin is the one exception: 'move-attachments' is
                 // explicitly carved out of the admin Gate::before bypass

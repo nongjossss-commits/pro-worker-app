@@ -84,6 +84,7 @@
                                 <div>
                                     <div class="fw-bold" x-text="p.name"></div>
                                     <div class="text-muted" x-show="p.passport || p.wp"><span x-show="p.passport"><i class="bi bi-passport me-1"></i><span x-text="p.passport"></span></span> <span x-show="p.wp" class="ms-1"><i class="bi bi-briefcase me-1"></i><span x-text="p.wp"></span></span></div>
+                                    <div x-show="p.wp_type"><span class="badge bg-body-secondary text-body-secondary border fw-normal" title="{{ __('Work Permit Type') }}"><i class="bi bi-card-list me-1"></i><span x-text="p.wp_type"></span></span></div>
                                     <div class="text-muted" x-text="p.employer + (p.card ? ' · ' + p.card : '')"></div>
                                 </div>
                             </div>

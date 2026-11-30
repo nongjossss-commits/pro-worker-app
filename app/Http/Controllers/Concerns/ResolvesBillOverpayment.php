@@ -99,24 +99,12 @@ trait ResolvesBillOverpayment
         }
     }
 
-    /** Price this person was put on the bill at (pivot snapshot) — else today's tier price. */
+    /** Price this person is on the bill at — the same rule everywhere (PerHeadPricing); no price yet = 0. */
     protected function billUnitPrice(FinancialTransaction $t, ProductionItem $item): float
     {
-        $snap = $item->pivot->unit_price ?? null;
-        if ($snap !== null && $snap !== '') {
-            return (float) $snap;
-        }
-        $tiers = $t->financialGroup()->first()?->financial_data['pricing_tiers'] ?? [];
-        $aliases = array_filter([(string) $item->id, 'emp_' . $item->id, $item->employee_id ? 'emp_' . $item->employee_id : null]);
-        foreach ($tiers as $tier) {
-            foreach ($tier['item_ids'] ?? [] as $id) {
-                if (in_array((string) $id, $aliases, true)) {
-                    return (float) ($tier['price'] ?? 0);
-                }
-            }
-        }
+        $tiers = \App\Support\PerHeadPricing::tiers($t->financialGroup()->first()?->financial_data ?? []);
 
-        return 0.0;
+        return (float) (\App\Support\PerHeadPricing::itemPrice($tiers, $item) ?? 0);
     }
 
     /** Unpaid bills of the same employer the surplus can be moved onto. */

@@ -78,7 +78,7 @@
         <li><span class="manual-role">Staff</span> —— 处理日常工作(雇员、雇主、财务)</li>
         <li><span class="manual-role">Caretaker</span> —— 负责管理雇员(不可删除)</li>
         <li><span class="manual-role">Employer</span> —— 登录查看自身数据的客户</li>
-        <li><strong>财务人员（费用报销单）</strong>和<strong>报销单授权批准人</strong> — 由 Super Admin 逐个用户勾选（Admin 不会自动拥有）· <strong>关联的员工资料（签名）</strong>：Super Admin 选择有已保存签名的"员工资料"— 该签名打印在报销单上此用户签字处（申请人/批准人/付款人）· 未关联则打印账户名称 · 一份员工资料只能关联一个账户</li>
+        <li><strong>财务人员（费用报销单）</strong>和<strong>报销单授权批准人</strong> — 由 Super Admin 逐个用户勾选（Admin 不会自动拥有）· <strong>关联的员工资料（签名）</strong>：Super Admin 选择有已保存签名的"员工资料"— 该签名打印在报销单上此用户签字处（申请人/批准人/付款人）· 未关联则打印账户名称 · 一份员工资料只能关联一个账户 · <strong>超级管理员默认可以批准报销单</strong>（2026-11-30）— 其他超级管理员可在用户编辑页取消勾选"报销单授权批准人"以收回该账号的权限，重新勾选即可恢复</li>
     </ul>
 </div>
 

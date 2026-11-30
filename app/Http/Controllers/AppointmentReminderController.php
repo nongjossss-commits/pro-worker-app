@@ -185,6 +185,14 @@ class AppointmentReminderController extends Controller
      * click through the calendar day by day. Reuses the same day_list
      * partial per date group — identical card markup to the normal
      * single-day view.
+     *
+     * Place of the appointment (2026-11-30): the typed words are also looked
+     * for in the appointment place (free text). When they name a province
+     * ("นนทบุรี", "จ.นนทบุรี", "Nonthaburi", "กทม" … — App\Support\ProvinceMatcher)
+     * the search is by place only: every appointment whose place names that
+     * province or one of its districts. mode=text searches the words as
+     * plain text instead (names, numbers and place). Within a date the
+     * results are grouped by employer, A→Z.
      */
     public function search(Request $request)
     {
@@ -195,6 +203,24 @@ class AppointmentReminderController extends Controller
             return response()->json(['html' => '', 'count' => 0]);
         }
         $cleaned = str_replace(' ', '', $search);
+        $province = $request->input('mode') === 'text' ? null : \App\Support\ProvinceMatcher::detect($search);
+        $placeTerms = $province
+            ? array_values(array_unique(array_filter(array_map(fn ($t) => str_replace(' ', '', $t), $province['terms']))))
+            : [];
+
+        // the place column contains one of the province's words (spaces ignored: "จ. นนทบุรี", "Chon Buri")
+        $placeIsProvince = function ($q, string $column) use ($placeTerms) {
+            $q->where(function ($w) use ($column, $placeTerms) {
+                foreach ($placeTerms as $t) {
+                    $w->orWhereRaw("REPLACE({$column}, ' ', '') LIKE ?", ['%' . $t . '%']);
+                }
+            });
+        };
+        // the place contains the typed words
+        $placeHasText = function ($q, string $column) use ($search, $cleaned) {
+            $q->orWhere($column, 'like', "%{$search}%")
+              ->orWhereRaw("REPLACE({$column}, ' ', '') LIKE ?", ["%{$cleaned}%"]);
+        };
 
         $items = collect();
 
@@ -207,23 +233,28 @@ class AppointmentReminderController extends Controller
                 $query->withoutGlobalScope('employerTenancy');
             }
 
-            $query->where(function ($q) use ($search, $cleaned) {
-                $q->where('employeeNameTh', 'like', "%{$search}%")
-                  ->orWhere('employeeNameEn', 'like', "%{$search}%")
-                  ->orWhere('employeePassport', 'like', "%{$search}%")
-                  ->orWhere('employee_id_number', 'like', "%{$search}%")
-                  ->orWhere('name_list_number', 'like', "%{$search}%")
-                  ->orWhereRaw("REPLACE(employeeNameTh, ' ', '') LIKE ?", ["%{$cleaned}%"])
-                  ->orWhereRaw("REPLACE(employeeNameEn, ' ', '') LIKE ?", ["%{$cleaned}%"])
-                  ->orWhereHas('employer', function ($q2) use ($search, $cleaned) {
-                      $q2->where('employerNameTh', 'like', "%{$search}%")
-                         ->orWhere('employerNameEn', 'like', "%{$search}%")
-                         ->orWhere('employerId', 'like', "%{$search}%")
-                         ->orWhere('employerTaxId', 'like', "%{$search}%")
-                         ->orWhereRaw("REPLACE(employerNameTh, ' ', '') LIKE ?", ["%{$cleaned}%"])
-                         ->orWhereRaw("REPLACE(employerNameEn, ' ', '') LIKE ?", ["%{$cleaned}%"]);
-                  });
-            });
+            if ($province) {
+                $placeIsProvince($query, 'employee_appointments.appointment_location');
+            } else {
+                $query->where(function ($q) use ($search, $cleaned, $placeHasText) {
+                    $q->where('employeeNameTh', 'like', "%{$search}%")
+                      ->orWhere('employeeNameEn', 'like', "%{$search}%")
+                      ->orWhere('employeePassport', 'like', "%{$search}%")
+                      ->orWhere('employee_id_number', 'like', "%{$search}%")
+                      ->orWhere('name_list_number', 'like', "%{$search}%")
+                      ->orWhereRaw("REPLACE(employeeNameTh, ' ', '') LIKE ?", ["%{$cleaned}%"])
+                      ->orWhereRaw("REPLACE(employeeNameEn, ' ', '') LIKE ?", ["%{$cleaned}%"])
+                      ->orWhereHas('employer', function ($q2) use ($search, $cleaned) {
+                          $q2->where('employerNameTh', 'like', "%{$search}%")
+                             ->orWhere('employerNameEn', 'like', "%{$search}%")
+                             ->orWhere('employerId', 'like', "%{$search}%")
+                             ->orWhere('employerTaxId', 'like', "%{$search}%")
+                             ->orWhereRaw("REPLACE(employerNameTh, ' ', '') LIKE ?", ["%{$cleaned}%"])
+                             ->orWhereRaw("REPLACE(employerNameEn, ' ', '') LIKE ?", ["%{$cleaned}%"]);
+                      });
+                    $placeHasText($q, 'employee_appointments.appointment_location');
+                });
+            }
 
             $query->select(
                     'employees.*',
@@ -233,6 +264,7 @@ class AppointmentReminderController extends Controller
                     'employee_appointments.appointment_completed_at as appointment_completed_at'
                 )
                 ->whereNull('employee_appointments.appointment_completed_at')
+                ->whereNotNull('employee_appointments.appointment_date')
                 ->with(['employer', 'resolutionTab'])
                 ->orderBy('employee_appointments.appointment_date')
                 ->get()
@@ -267,25 +299,30 @@ class AppointmentReminderController extends Controller
             $workflowItemsQuery->visibleToUser();
         }
 
-        $workflowItemsQuery->where(function ($q) use ($search, $cleaned) {
-            $q->where('request_number', 'like', "%{$search}%")
-              ->orWhereHas('employee', function ($emp) use ($search, $cleaned) {
-                  $emp->where('employeeNameTh', 'like', "%{$search}%")
-                      ->orWhere('employeeNameEn', 'like', "%{$search}%")
-                      ->orWhere('employeePassport', 'like', "%{$search}%")
-                      ->orWhere('employee_id_number', 'like', "%{$search}%")
-                      ->orWhereRaw("REPLACE(employeeNameTh, ' ', '') LIKE ?", ["%{$cleaned}%"])
-                      ->orWhereRaw("REPLACE(employeeNameEn, ' ', '') LIKE ?", ["%{$cleaned}%"]);
-              })
-              ->orWhereHas('order.employer', function ($emp) use ($search, $cleaned) {
-                  $emp->where('employerNameTh', 'like', "%{$search}%")
-                      ->orWhere('employerNameEn', 'like', "%{$search}%")
-                      ->orWhere('employerId', 'like', "%{$search}%")
-                      ->orWhere('employerTaxId', 'like', "%{$search}%")
-                      ->orWhereRaw("REPLACE(employerNameTh, ' ', '') LIKE ?", ["%{$cleaned}%"])
-                      ->orWhereRaw("REPLACE(employerNameEn, ' ', '') LIKE ?", ["%{$cleaned}%"]);
-              });
-        });
+        if ($province) {
+            $placeIsProvince($workflowItemsQuery, 'appointment_location');
+        } else {
+            $workflowItemsQuery->where(function ($q) use ($search, $cleaned, $placeHasText) {
+                $q->where('request_number', 'like', "%{$search}%")
+                  ->orWhereHas('employee', function ($emp) use ($search, $cleaned) {
+                      $emp->where('employeeNameTh', 'like', "%{$search}%")
+                          ->orWhere('employeeNameEn', 'like', "%{$search}%")
+                          ->orWhere('employeePassport', 'like', "%{$search}%")
+                          ->orWhere('employee_id_number', 'like', "%{$search}%")
+                          ->orWhereRaw("REPLACE(employeeNameTh, ' ', '') LIKE ?", ["%{$cleaned}%"])
+                          ->orWhereRaw("REPLACE(employeeNameEn, ' ', '') LIKE ?", ["%{$cleaned}%"]);
+                  })
+                  ->orWhereHas('order.employer', function ($emp) use ($search, $cleaned) {
+                      $emp->where('employerNameTh', 'like', "%{$search}%")
+                          ->orWhere('employerNameEn', 'like', "%{$search}%")
+                          ->orWhere('employerId', 'like', "%{$search}%")
+                          ->orWhere('employerTaxId', 'like', "%{$search}%")
+                          ->orWhereRaw("REPLACE(employerNameTh, ' ', '') LIKE ?", ["%{$cleaned}%"])
+                          ->orWhereRaw("REPLACE(employerNameEn, ' ', '') LIKE ?", ["%{$cleaned}%"]);
+                  });
+                $placeHasText($q, 'appointment_location');
+            });
+        }
 
         $workflowItemsQuery
             ->with(['employee', 'order.employer'])
@@ -312,18 +349,50 @@ class AppointmentReminderController extends Controller
                 ]);
             });
 
-        $groups = $items->sortBy('appointment_date')
+        // which word of the place matched (shown on the card, so it is clear why it is listed)
+        if ($province) {
+            $items->each(function ($item) use ($placeTerms) {
+                $place = mb_strtolower(str_replace(' ', '', (string) $item->appointment_location));
+                foreach ($placeTerms as $t) {
+                    if ($t !== '' && str_contains($place, mb_strtolower($t))) {
+                        $item->place_hit = $t;
+                        break;
+                    }
+                }
+            });
+        }
+
+        // by date; within a date by employer (A→Z, no employer last), then time, then name
+        $employerKey = fn ($item) => ($item->company && $item->company !== '-' ? '0' : '1') . mb_strtolower((string) $item->company) . '#' . ($item->employer_id ?? 0);
+        $groups = $items
+            ->sortBy([
+                fn ($a, $b) => strcmp(optional($a->appointment_date)->format('Y-m-d') ?? '', optional($b->appointment_date)->format('Y-m-d') ?? ''),
+                fn ($a, $b) => strcmp($employerKey($a), $employerKey($b)),
+                fn ($a, $b) => strcmp(optional($a->appointment_date)->format('H:i:s') ?? '', optional($b->appointment_date)->format('H:i:s') ?? ''),
+                fn ($a, $b) => strcmp(mb_strtolower((string) ($a->name_en ?: $a->name_th)), mb_strtolower((string) ($b->name_en ?: $b->name_th))),
+            ])
             ->groupBy(fn ($item) => optional($item->appointment_date)->format('Y-m-d'))
             ->map(fn ($dayItems, $date) => (object) [
                 'date' => $date,
                 'date_label' => Carbon::parse($date)->translatedFormat('j F Y'),
                 'items' => $dayItems->values(),
+                'employers' => $dayItems->groupBy($employerKey)->map(fn ($rows) => (object) [
+                    'name' => $rows->first()->company ?: '-',
+                    'employer_id' => $rows->first()->employer_id,
+                    'items' => $rows->values(),
+                ])->values(),
             ])
             ->values();
 
-        $html = view('partials.appointment_reminder.search_results', compact('groups'))->render();
+        $html = view('partials.appointment_reminder.search_results', [
+            'groups' => $groups,
+            'province' => $province,
+            'search' => $search,
+            'textMode' => $request->input('mode') === 'text',
+            'count' => $items->count(),
+        ])->render();
 
-        return response()->json(['html' => $html, 'count' => $items->count()]);
+        return response()->json(['html' => $html, 'count' => $items->count(), 'province' => $province['name'] ?? null]);
     }
 
     /**

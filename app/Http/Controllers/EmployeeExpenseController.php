@@ -243,6 +243,7 @@ class EmployeeExpenseController extends Controller
             'photo' => $emp->photo_url,
             'passport' => $emp->employeePassport,
             'wp' => $emp->employeeWorkPermit,
+            'wp_type' => $emp->workPermitTypeLabel(), // ประเภทใบอนุญาตทำงาน (2026-11-30)
             'card' => $card,
             'ok' => $ok && ! ($e && $e->isLocked()),
             'locked' => $e ? ($e->isLocked() ? ($e->claim?->claim_no ?? '-') : null) : null,

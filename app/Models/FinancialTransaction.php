@@ -33,6 +33,13 @@ class FinancialTransaction extends Model
         'wht_no_cert_reason',
         'financial_profile_id',
         'payment_collection_mode', // 'lump_sum' (default) | 'per_employee'
+        // tax of this installment (2026-11-30) — for its own documents; the tab's
+        // settings are only the starting values (and the Document Center's)
+        'tax_vat_enabled',
+        'tax_vat_included',
+        'tax_vat_rate',
+        'tax_wht_enabled',
+        'tax_wht_rate',
     ];
 
     protected $casts = [
@@ -46,6 +53,11 @@ class FinancialTransaction extends Model
         'paid_at' => 'datetime',
         'wht_received_at' => 'datetime',
         'fully_paid_at' => 'datetime',
+        'tax_vat_enabled' => 'boolean',
+        'tax_vat_included' => 'boolean',
+        'tax_vat_rate' => 'decimal:2',
+        'tax_wht_enabled' => 'boolean',
+        'tax_wht_rate' => 'decimal:2',
     ];
 
     /**
@@ -55,6 +67,17 @@ class FinancialTransaction extends Model
      */
     protected static function booted(): void
     {
+        // a new installment starts with its tab's tax settings, whatever made it (2026-11-30)
+        static::creating(function (self $transaction) {
+            if ($transaction->tax_vat_enabled === null) {
+                foreach (self::taxColumnsFrom($transaction->tabFinancialData()) as $k => $v) {
+                    if ($transaction->{$k} === null) {
+                        $transaction->{$k} = $v;
+                    }
+                }
+            }
+        });
+
         static::saving(function (self $transaction) {
             if ($transaction->status !== 'paid') {
                 $transaction->fully_paid_at = null;
@@ -62,6 +85,65 @@ class FinancialTransaction extends Model
                 $transaction->fully_paid_at = now();
             }
         });
+    }
+
+    /**
+     * VAT / WHT from a finance tab's settings, with the defaults the documents
+     * have always applied (VAT on, 7 %, not included; WHT off, 3 %) — as this
+     * installment's columns.
+     */
+    public static function taxColumnsFrom(?array $data): array
+    {
+        $data = $data ?? [];
+        $rate = fn ($k, $default) => isset($data[$k]) && $data[$k] !== '' && $data[$k] !== null ? round((float) $data[$k], 2) : $default;
+
+        return [
+            'tax_vat_enabled' => (bool) ($data['vat_enabled'] ?? true),
+            'tax_vat_included' => (bool) ($data['vat_included'] ?? false),
+            'tax_vat_rate' => $rate('vat_rate', 7.0),
+            'tax_wht_enabled' => (bool) ($data['wht_enabled'] ?? false),
+            'tax_wht_rate' => $rate('wht_rate', 3.0),
+        ];
+    }
+
+    /**
+     * This installment's tax, as the keys documents read (vat_enabled, vat_included,
+     * vat_rate, wht_enabled, wht_rate). Not set (shouldn't happen) → its tab's.
+     */
+    public function taxSettings(): array
+    {
+        $cols = $this->tax_vat_enabled === null
+            ? self::taxColumnsFrom($this->tabFinancialData())
+            : [
+                'tax_vat_enabled' => (bool) $this->tax_vat_enabled,
+                'tax_vat_included' => (bool) $this->tax_vat_included,
+                'tax_vat_rate' => (float) ($this->tax_vat_rate ?? 7),
+                'tax_wht_enabled' => (bool) $this->tax_wht_enabled,
+                'tax_wht_rate' => (float) ($this->tax_wht_rate ?? 3),
+            ];
+
+        return [
+            'vat_enabled' => $cols['tax_vat_enabled'],
+            'vat_included' => $cols['tax_vat_included'],
+            'vat_rate' => (float) $cols['tax_vat_rate'],
+            'wht_enabled' => $cols['tax_wht_enabled'],
+            'wht_rate' => (float) $cols['tax_wht_rate'],
+        ];
+    }
+
+    /** The settings of this installment's finance tab (as its documents read them). */
+    public function tabFinancialData(): array
+    {
+        $group = $this->production_financial_group_id ? ProductionFinancialGroup::find($this->production_financial_group_id) : null;
+        if (! $group && $this->production_order_id) {
+            $group = ProductionFinancialGroup::where('production_order_id', $this->production_order_id)->orderBy('id')->first();
+        }
+        if ($group) {
+            return is_array($group->financial_data) ? $group->financial_data : [];
+        }
+        $order = $this->production_order_id ? ProductionOrder::find($this->production_order_id) : null;
+
+        return is_array($order?->financial_data) ? $order->financial_data : [];
     }
 
     /** Total of this bill's "ค่าใช้จ่ายเพิ่มเติม" lines (already included in `amount`). */
@@ -84,7 +166,7 @@ class FinancialTransaction extends Model
     {
         // withTrashed: someone deleted (to the trash) after being billed stays on
         // the bill, shown as deleted — and saving the bill no longer drops them (2026-11-20).
-        return $this->belongsToMany(ProductionItem::class, 'financial_transaction_items')->withPivot('unit_price')->withTrashed();
+        return $this->belongsToMany(ProductionItem::class, 'financial_transaction_items')->withPivot('unit_price', 'price_tier_id')->withTrashed();
     }
 
     public function bankAccount()
@@ -162,12 +244,15 @@ class FinancialTransaction extends Model
         if (($data['pricing_mode'] ?? 'per_head') !== 'per_head') {
             return;
         }
-        $tiers = $data['pricing_tiers'] ?? [];
+        // (2026-11-30) only someone still in a tier from before gets a price here —
+        // everyone else gets theirs when a tier is picked for them on the bill
+        $tiers = \App\Support\PerHeadPricing::tiers($data);
 
-        foreach ($this->items()->wherePivotNull('unit_price')->get() as $item) {
-            $price = self::tierPriceFor($tiers, $item->id, $item->employee_id);
+        foreach ($this->items()->wherePivotNull('unit_price')->wherePivotNull('price_tier_id')->get() as $item) {
+            $tier = \App\Support\PerHeadPricing::legacyTier($tiers, $item->id, $item->employee_id);
+            $price = $tier ? (float) ($tier['price'] ?? 0) : null;
             if ($price !== null && $price > 0) {
-                $this->items()->updateExistingPivot($item->id, ['unit_price' => $price]);
+                $this->items()->updateExistingPivot($item->id, ['unit_price' => $price, 'price_tier_id' => (string) $tier['id']]);
             }
         }
     }

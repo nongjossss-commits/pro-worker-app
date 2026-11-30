@@ -1,4 +1,4 @@
-{{-- Who: small photo, name, passport / work permit no., employer — expense claim lists (2026-11-28).
+{{-- Who: small photo, name, passport / work permit no. (+ type), employer — expense claim lists (2026-11-28).
      @include('expense_claims._person', ['emp' => $employee, 'fallbackId' => $id, 'employer' => $employerName]) --}}
 @php
     $nm = $emp ? (trim(($emp->employeeTitleEn ?? '') . ' ' . ($emp->getRawOriginal('employeeNameEn') ?? '')) ?: trim(($emp->employeeTitleTh ?? '') . ' ' . ($emp->employeeNameTh ?? ''))) : '#' . ($fallbackId ?? '');
@@ -12,6 +12,10 @@
                 @if($emp->employeePassport)<span class="me-2"><i class="bi bi-passport me-1"></i>{{ $emp->employeePassport }}</span>@endif
                 @if($emp->employeeWorkPermit)<span><i class="bi bi-briefcase me-1"></i>{{ $emp->employeeWorkPermit }}</span>@endif
             </div>
+        @endif
+        {{-- ประเภทใบอนุญาตทำงาน (2026-11-30) --}}
+        @if($emp && ($wpType = $emp->workPermitTypeLabel()))
+            <div><span class="badge bg-body-secondary text-body-secondary border fw-normal" title="{{ __('Work Permit Type') }}"><i class="bi bi-card-list me-1"></i>{{ $wpType }}</span></div>
         @endif
         @if(!empty($employer))<div class="text-muted">{{ $employer }}</div>@endif
     </div>

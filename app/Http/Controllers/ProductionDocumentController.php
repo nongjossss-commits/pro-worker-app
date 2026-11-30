@@ -111,6 +111,25 @@ class ProductionDocumentController extends Controller
 
         $transactions = $transactionsQuery->orderBy('due_date')->get();
 
+        // Quotation built from the tab's price tiers (2026-11-30): the Document Center's
+        // "choose price tiers / employees" — rows = tier × number of people (or the
+        // people picked by name); a printed document only, nothing is saved. Uses the
+        // tab's tax settings like every Document Center document.
+        $quoteLines = null;
+        $quoteEmployees = [];
+        if ($type === 'quotation' && $request->filled('quote')) {
+            [$quoteLines, $quoteEmployees] = $this->quoteFromRequest($request, $production, $financialData ?? []);
+            $transactions = collect(); // the quote's rows, not the installments
+        }
+
+        // Tax (2026-11-30): a document made FROM an installment (Payment History / the
+        // installment's invoice button — tax_from=bill) uses that installment's VAT / WHT;
+        // the Document Center's documents use the tab's settings, as before.
+        if ($request->query('tax_from') === 'bill' && $request->has('transaction_ids') && $transactions->isNotEmpty()) {
+            $billForTax = $transactions->first(fn ($t) => in_array($t->type, ['installment', 'down_payment', 'full_payment'], true)) ?? $transactions->first();
+            $financialData = array_merge($financialData ?? [], $billForTax->taxSettings());
+        }
+
         // --- Mode Logic (Combined, Service Only, Advance Only) ---
         $mode = $request->query('mode', 'combined'); // Default to combined for legacy
 
@@ -133,6 +152,25 @@ class ProductionDocumentController extends Controller
             : 'Sales_Quotation';
         $pageTitle = "{$title}_{$employerName}_PROD-{$production->id}";
 
+        // Which document this is (2026-11-30): documents of different installments of the
+        // same job used to share one name and "No. DRAFT" — now the bill numbers
+        // (#job-bill, the same numbers the Finance hub shows and searches; unique, from the
+        // database) are its No. and part of the file name, with the finance tab's name.
+        $docNumber = null;
+        $nameSuffix = '';
+        if ($request->has('transaction_ids') && $transactions->isNotEmpty()) {
+            $docNumber = $transactions->map(fn ($t) => '#' . $t->production_order_id . '-' . $t->id)->implode(', ');
+            $nameSuffix .= '_' . $transactions->map(fn ($t) => $t->production_order_id . '-' . $t->id)->implode('+');
+        }
+        $tabName = trim((string) ($activeGroup->name ?? ''));
+        if ($tabName !== '' && $production->financialGroups()->count() > 1) {
+            $nameSuffix .= '_' . $tabName;
+        }
+        if (! empty($quoteLines)) {
+            $nameSuffix .= '_' . now()->format('Ymd-His'); // each quotation made from the tiers: its own name
+        }
+        $nameSuffix = preg_replace('~[\\\\/:*?"<>|]+~u', '-', $nameSuffix); // characters a file name can't have
+
         // --- Employee List Data Logic ---
         // list_only = ออกเฉพาะตารางรายชื่อ ไม่มี header invoice (force include list)
         $listOnly = $request->query('list_only') == 1;
@@ -144,6 +182,7 @@ class ProductionDocumentController extends Controller
             $title = 'ตารางรายชื่อพนักงาน / Employee List';
             $pageTitle = "EmployeeList_{$employerName}_PROD-{$production->id}";
         }
+        $pageTitle .= $nameSuffix;
 
         if ($includeEmployeeList) {
             $pricingMode = $financialData['pricing_mode'] ?? 'per_head';
@@ -186,14 +225,13 @@ class ProductionDocumentController extends Controller
             // Price each employee was billed at (snapshot on the bill) — wins
             // over today's tier price, so editing/deleting a tier later does
             // not change documents of bills already issued.
-            $billedPrice = [];
-            if ($request->has('transaction_ids')) {
-                foreach ($transactions as $t) {
-                    foreach ($t->items as $billedItem) {
-                        if ($billedItem->pivot && $billedItem->pivot->unit_price !== null) {
-                            $billedPrice[$billedItem->id] = (float) $billedItem->pivot->unit_price;
-                        }
-                    }
+            // (2026-11-30) the same rule as the bills (App\Support\PerHeadPricing): the
+            // price / tier picked on the bill, else the tier they were put in before.
+            $tierList = \App\Support\PerHeadPricing::tiers($financialData);
+            $billedItems = [];
+            foreach ($transactions as $t) {
+                foreach ($t->items as $billedItem) {
+                    $billedItems[$billedItem->id] = $billedItem;
                 }
             }
 
@@ -214,37 +252,15 @@ class ProductionDocumentController extends Controller
                     $tierNote = null;
 
                     if ($pricingMode === 'per_head') {
-                        // Find the tier this item belongs to
-                        $tier = $pricingTiers->first(function ($t) use ($item) {
-                            $itemIds = array_map('strval', $t['item_ids'] ?? []);
-                            return in_array(strval($item->id), $itemIds, true) ||
-                                   in_array('emp_' . $item->id, $itemIds, true) || // Added check for emp_ + item id
-                                   ($item->employee_id && in_array('emp_' . $item->employee_id, $itemIds, true)) ||
-                                   ($item->employee_id && in_array(strval($item->employee_id), $itemIds, true));
-                        });
-
-                        if ($tier) {
-                            $price = $tier['price'] ?? 0;
-                            $isAssignedToTier = true;
-                            $tierNote = $tier['note'] ?? null;
+                        if (isset($billedItems[$item->id])) {
+                            $tier = \App\Support\PerHeadPricing::itemTier($tierList, $billedItems[$item->id]);
+                            $price = \App\Support\PerHeadPricing::itemPrice($tierList, $billedItems[$item->id]) ?? 0;
                         } else {
-                            // Default tier fallback
-                            $defaultTier = $pricingTiers->first(function ($t) {
-                                return empty($t['item_ids']) || ($t['name'] ?? '') === 'Default Tier';
-                            });
-                            if ($defaultTier) {
-                                $price = $defaultTier['price'] ?? 0;
-                                $tierNote = $defaultTier['note'] ?? null;
-                                // We don't mark as explicitly assigned to a tier if they are just catching the default,
-                                // but we might want them to show up if the project relies on default tiers.
-                                // Typically, employees without explicit tier mapping in 'per_head' mode shouldn't show
-                                // up with 0 price unless it's genuinely free.
-                            }
+                            $tier = \App\Support\PerHeadPricing::legacyTier($tierList, $item->id, $item->employee_id);
+                            $price = $tier ? (float) ($tier['price'] ?? 0) : 0;
                         }
-                    }
-
-                    if (isset($billedPrice[$item->id])) {
-                        $price = $billedPrice[$item->id];
+                        $isAssignedToTier = (bool) $tier;
+                        $tierNote = $tier['note'] ?? null;
                     }
 
                     // For documents NOT filtered by transaction_ids, we only want to show employees
@@ -287,6 +303,10 @@ class ProductionDocumentController extends Controller
                     }
                 }
             }
+        }
+
+        if ($quoteLines !== null && $includeEmployeeList) {
+            $employeeList = $quoteEmployees;
         }
 
         // Prepare data for the view
@@ -334,6 +354,7 @@ class ProductionDocumentController extends Controller
             'type' => $type,
             'title' => $title, // Explicitly pass the title
             'page_title' => $pageTitle, // For <title> tag
+            'doc_number' => $docNumber,
             // Receipts and other paid-side documents can be dated back to when
             // the money actually arrived; quotations / invoices / reminders
             // always carry today's date.
@@ -344,6 +365,7 @@ class ProductionDocumentController extends Controller
             'activeGroup' => $activeGroup,
             'mode' => $mode,
             'paymentMethods' => $paymentMethods,
+            'quoteLines' => $quoteLines,
         ];
 
         // Determine View
@@ -381,6 +403,64 @@ class ProductionDocumentController extends Controller
         }
 
         return \Carbon\Carbon::parse($default);
+    }
+
+    /**
+     * The rows of a quotation made from the tab's price tiers (2026-11-30).
+     * quote = base64(JSON {lines: [{tier, qty, employees: [ids]}]}): a tier that
+     * is not the tab's is skipped; picking employees makes the number of people
+     * at least that many. Only employees of this job's employer / this job.
+     *
+     * @return array{0: array, 1: array} [rows, employee list rows]
+     */
+    private function quoteFromRequest(Request $request, ProductionOrder $production, array $financialData): array
+    {
+        $raw = json_decode((string) base64_decode((string) $request->query('quote'), true), true);
+        $lines = is_array($raw['lines'] ?? null) ? array_slice($raw['lines'], 0, 50) : [];
+        $tiers = \App\Support\PerHeadPricing::tiers($financialData);
+
+        $allowedIds = $production->items->pluck('employee_id')->filter()->all();
+        $rows = [];
+        $people = [];
+        foreach ($lines as $line) {
+            $tier = is_array($line) ? \App\Support\PerHeadPricing::tierById($tiers, $line['tier'] ?? null) : null;
+            if (! $tier) {
+                continue;
+            }
+            $ids = array_values(array_unique(array_map('intval', array_filter((array) ($line['employees'] ?? []), 'is_numeric'))));
+            $emps = $ids
+                ? \App\Models\Employee::whereIn('id', $ids)
+                    ->where(fn ($q) => $q->where('employer_id', $production->employer_id)->orWhereIn('id', $allowedIds ?: [0]))
+                    ->get()
+                : collect();
+            $qty = max((int) ($line['qty'] ?? 0), $emps->count());
+            if ($qty <= 0) {
+                continue;
+            }
+            $price = (float) ($tier['price'] ?? 0);
+            $rows[] = ['note' => $tier['note'] ?? null, 'qty' => min($qty, 100000), 'price' => $price];
+            foreach ($emps as $emp) {
+                $people[] = [
+                    'image' => $emp->employeePhoto,
+                    'prefix' => $emp->employeeTitleEn ?: $emp->titleTh,
+                    'name' => trim($emp->employeeNameEn ?: $emp->employeeNameTh),
+                    'nationality' => $emp->employeeNationality,
+                    'price' => $price,
+                    'paid_so_far' => null,
+                    'employee_id' => 'EMP' . str_pad($emp->id, 5, '0', STR_PAD_LEFT),
+                    'note' => $tier['note'] ?? null,
+                    'passport' => $emp->employeePassport,
+                    'id_number' => $emp->employee_id_number,
+                    'work_permit' => $emp->employeeWorkPermit,
+                ];
+            }
+        }
+        foreach ($people as $i => &$row) {
+            $row['index'] = $i + 1;
+        }
+        unset($row);
+
+        return [$rows, $people];
     }
 
     public function showPaymentDocument($id, $paymentId, $type, Request $request)
@@ -434,6 +514,9 @@ class ProductionDocumentController extends Controller
 
         // Advance Items specific to group
         $advanceItems = collect();
+
+        // a receipt of one payment is a document of that installment: its own VAT / WHT (2026-11-30)
+        $financialData = array_merge($financialData ?? [], $payment->transaction->taxSettings());
 
         // --- Header Logic ---
         $profileId = $financialData['profile_id'] ?? $request->query('profile_id');
@@ -505,6 +588,10 @@ class ProductionDocumentController extends Controller
             ? ($production->employer->employerNameTh ?: ($production->employer->employerNameEn ?: 'Unknown_Employer'))
             : 'Sales_Quotation';
         $pageTitle = "{$title}_{$employerName}_PAY-{$payment->id}";
+        // the bill it belongs to + this payment (2026-11-30) — never two documents with one name
+        $billNo = $payment->transaction->production_order_id . '-' . $payment->transaction->id;
+        $pageTitle = preg_replace('~[\\\\/:*?"<>|]+~u', '-', "{$title}_{$employerName}_{$billNo}_PAY-{$payment->id}");
+        $docNumber = '#' . $billNo . ' / P' . $payment->id;
 
         // Prepare data for the view
         $billerProfile = null;
@@ -530,6 +617,7 @@ class ProductionDocumentController extends Controller
             'billTo' => $billTo,
             'type' => $type,
             'title' => $title,
+            'doc_number' => $docNumber,
             'page_title' => $pageTitle,
             // Chosen date, else the day the payment was received
             'date' => $this->documentDate($request, $payment->paid_at ?? now()),

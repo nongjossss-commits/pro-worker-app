@@ -1267,7 +1267,7 @@
                                     </h6>
                                     <div class="input-group" style="max-width: 280px;">
                                         <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
-                                        <input type="text" class="form-control border-start-0 bg-light" placeholder="{{ __('Search employer, employee, passport, ID no....') }}" x-model="searchQuery">
+                                        <input type="text" class="form-control border-start-0 bg-light" placeholder="{{ __('Search employer, employee, passport, ID no., province / place...') }}" title="{{ __('Type a province (e.g. Nonthaburi, จ.นนทบุรี, กทม) to see everyone with an appointment there') }}" x-model="searchQuery">
                                     </div>
                                 </div>
                                 {{-- Selection toolbar — static markup (not part of the
@@ -1612,6 +1612,7 @@
                 isLoading: false,
                 appointmentsLoaded: false,
                 searchQuery: '',
+                searchMode: 'auto', // 'auto' = a province name searches the appointment place; 'text' = plain words
 
                 init() {
                     this.generateCalendar();
@@ -1622,7 +1623,7 @@
                     // Back from editing an employee: show the list again with the saved data.
                     window.addEventListener('appointment-list-refresh', () => {
                         if (this.isSearchActive()) {
-                            const q = this.searchQuery; this.searchQuery = ''; this.$nextTick(() => { this.searchQuery = q; });
+                            this.runSearch(); // same words, same mode (place / text)
                         } else if (this.selectedDate) {
                             this.openDay(this.selectedDate, true);
                         }
@@ -1644,10 +1645,21 @@
                     // shows at a glance. Clearing the box goes back to
                     // whichever single day was last selected (or the
                     // "select a date" placeholder if none yet).
+                    // Province / place (2026-11-30): words that name a province search the
+                    // appointment place only (the server decides); the link in the result
+                    // banner switches to a plain text search and back.
+                    document.getElementById('reminderDayAppointmentsContent').addEventListener('click', (e) => {
+                        const b = e.target.closest('[data-appt-search-mode]');
+                        if (!b) return;
+                        this.searchMode = b.dataset.apptSearchMode === 'text' ? 'text' : 'auto';
+                        this.runSearch();
+                    });
                     this.$watch('searchQuery', (value) => {
                         clearTimeout(this._searchDebounce);
+                        this.searchMode = 'auto'; // new words: let the server recognise a province again
                         const q = value.trim();
                         if (q.length < 2) {
+                            this._searchSeq = (this._searchSeq || 0) + 1; // an answer still on its way is dropped
                             if (this.selectedDate) {
                                 this.openDay(this.selectedDate, true);
                             } else {
@@ -1657,18 +1669,30 @@
                             }
                             return;
                         }
-                        this._searchDebounce = setTimeout(() => {
-                            this.isLoading = true;
-                            this.appointmentsLoaded = true;
-                            fetch(`{{ route('appointments.search') }}?q=${encodeURIComponent(q)}`)
-                                .then(res => res.json())
-                                .then(data => {
-                                    document.getElementById('reminderDayAppointmentsContent').innerHTML = data.html;
-                                    this.isLoading = false;
-                                })
-                                .catch(() => { this.isLoading = false; });
-                        }, 300);
+                        this._searchDebounce = setTimeout(() => this.runSearch(), 300);
                     });
+                },
+
+                runSearch() {
+                    const q = this.searchQuery.trim();
+                    if (q.length < 2) return;
+                    // only the newest answer is shown: typing fast, an older (slower)
+                    // answer must not replace the results of what is in the box now
+                    const seq = this._searchSeq = (this._searchSeq || 0) + 1;
+                    this.isLoading = true;
+                    this.appointmentsLoaded = true;
+                    fetch(`{{ route('appointments.search') }}?q=${encodeURIComponent(q)}&mode=${this.searchMode}`, { headers: { 'Accept': 'application/json' } })
+                        .then(res => { if (!res.ok) throw new Error(res.status); return res.json(); })
+                        .then(data => {
+                            if (seq !== this._searchSeq) return;
+                            document.getElementById('reminderDayAppointmentsContent').innerHTML = data.html;
+                            this.isLoading = false;
+                        })
+                        .catch(() => {
+                            if (seq !== this._searchSeq) return;
+                            this.isLoading = false;
+                            if (window.appToast) appToast('{{ __('Could not search. Please try again.') }}', 'error');
+                        });
                 },
 
                 isSearchActive() {

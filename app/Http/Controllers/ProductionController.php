@@ -994,8 +994,19 @@ class ProductionController extends Controller
         if (isset($jsonPayload['pricing_tiers']) || isset($jsonPayload['fixed_base_amount'])) {
              $createdItemIds = [];
 
-             // Handle Price Tier Item Creation
+             // Tiers are price options only (2026-11-30): each keeps a lasting id, and
+             // who was put in a tier BEFORE is taken from the saved data, never from
+             // the screen — the bills move people out of it, a stale screen must not
+             // put them back, and nobody is put in a tier any more.
              if (isset($jsonPayload['pricing_tiers']) && is_array($jsonPayload['pricing_tiers'])) {
+                 $savedTiers = \App\Support\PerHeadPricing::tiers($group->financial_data ?? []);
+                 $jsonPayload['pricing_tiers'] = array_values(array_filter($jsonPayload['pricing_tiers'], 'is_array'));
+                 foreach ($jsonPayload['pricing_tiers'] as $i => &$tier) {
+                     $tier['id'] = (string) (($tier['id'] ?? '') !== '' ? $tier['id'] : ('t' . bin2hex(random_bytes(5))));
+                     $saved = \App\Support\PerHeadPricing::tierById($savedTiers, $tier['id']);
+                     $tier['item_ids'] = $saved['item_ids'] ?? [];
+                 }
+                 unset($tier);
                  foreach ($jsonPayload['pricing_tiers'] as &$tier) {
                      if (isset($tier['item_ids']) && is_array($tier['item_ids'])) {
                          $newItemIds = [];

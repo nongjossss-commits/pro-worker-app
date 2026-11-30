@@ -92,14 +92,13 @@ class FinancialStatusService
      * โหมด per_head: ลูกจ้างถือว่า priced ถ้า item ใดๆ ของลูกจ้างคนนี้อยู่ใน tier['item_ids']
      * รองรับ 4 รูปแบบของ id ใน tier['item_ids']: integer ProductionItem.id, "emp_X", string ของ id หรือ employee_id
      * รองรับลูกจ้างที่มีหลาย ProductionItem (กรณี shared groups ข้าม Pre-Prod ↔ Workflow)
-     * นอกจากนี้ ถ้ามี "Default Tier" หรือ tier ที่ item_ids ว่าง ถือว่าทุกคน priced ด้วย
+     * (2026-11-30) งวดราคาเป็นแค่ตัวเลือกราคาแล้ว — ไม่มีการผูกลูกจ้างเข้างวดราคาก่อนออกงวดอีก
+     * เหลือเฉพาะคนที่เคยผูกไว้ก่อนหน้า (item_ids เดิม) ที่ยังนับเป็น priced · เลิกกฎเดิม "tier ที่
+     * item_ids ว่าง / Default Tier = ทุกคน priced" ซึ่งทำให้ลูกจ้างที่ยังไม่ได้ออกงวดดูเหมือนตั้งราคาแล้ว
+     * — ลูกจ้างเปลี่ยนสถานะเมื่ออยู่ในงวดแล้ว (Phase 3)
      */
     private static function markPerHeadPriced(array $ids, Collection $employeeItemsMap, Collection $pricingTiers, array &$statuses): void
     {
-        $hasDefaultTier = $pricingTiers->contains(
-            fn($t) => empty($t['item_ids']) || ($t['name'] ?? '') === 'Default Tier'
-        );
-
         foreach ($ids as $empId) {
             $itemsForEmp = $employeeItemsMap->get($empId);
             if (!$itemsForEmp || $itemsForEmp->isEmpty()) continue;
@@ -120,7 +119,7 @@ class FinancialStatusService
                     || in_array(strval($empId), $tierItemIds, true);
             });
 
-            if (($tier || $hasDefaultTier) && $statuses[$empId] === 'none') {
+            if ($tier && $statuses[$empId] === 'none') {
                 $statuses[$empId] = 'priced';
             }
         }
