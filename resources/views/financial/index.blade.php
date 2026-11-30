@@ -98,6 +98,16 @@
                 <i class="bi bi-receipt-cutoff me-1"></i> {{ __('Expense Claims') }}
             </a>
         </li>
+        {{-- "ไม่คิดค่าใช้จ่าย" requests — own page; the number waiting for approval (2026-11-30) --}}
+        @if(\Illuminate\Support\Facades\Schema::hasTable('finance_waivers'))
+        @php $waiversPending = \App\Models\FinanceWaiver::where('status', 'pending')->count(); @endphp
+        <li class="nav-item">
+            <a class="nav-link" href="{{ route('finance.waivers.index') }}">
+                <i class="bi bi-slash-circle me-1"></i> {{ __('No charge') }}
+                @if($waiversPending)<span class="badge rounded-pill bg-warning text-dark">{{ $waiversPending }}</span>@endif
+            </a>
+        </li>
+        @endif
     </ul>
 
     {{-- expense claims at a glance (2026-11-28) — details: Expense Claims page --}}

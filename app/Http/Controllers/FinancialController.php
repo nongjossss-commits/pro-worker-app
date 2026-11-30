@@ -156,6 +156,10 @@ class FinancialController extends Controller
         if ($why = $this->tierChangesMismatch(\App\Models\ProductionFinancialGroup::find($request->financial_group_id), $pickedTiers)) {
             return response()->json(['success' => false, 'message' => $why], 422);
         }
+        // employees on a "ไม่คิดค่าใช้จ่าย" request (waiting / approved) in this tab can't go on a bill (2026-11-30)
+        if ($why = $this->heldByWaiver((int) $productionId, (int) $request->financial_group_id, $this->parseIdList($request->input('item_ids')), $this->parseIdList($request->input('employee_ids')))) {
+            return response()->json(['success' => false, 'message' => $why], 422);
+        }
 
         $transaction = FinancialTransaction::create([
             'production_order_id' => $productionId,
@@ -1449,6 +1453,11 @@ class FinancialController extends Controller
             if ($perHead && empty($keep) && ! $adding && $transaction->items()->exists()) {
                 return __('A per-head bill needs at least one employee. To stop using this bill, delete it instead.');
             }
+            $already = $transaction->items()->pluck('production_items.id')->map(fn ($id) => (int) $id)->all();
+            if ($why = $this->heldByWaiver((int) $transaction->production_order_id, (int) $transaction->production_financial_group_id,
+                array_values(array_diff($keep, $already)), $this->parseIdList($request->input('employee_ids')))) {
+                return $why;
+            }
         }
 
         if ($extraCharges !== null) {
@@ -1608,6 +1617,32 @@ class FinancialController extends Controller
             }
             $transaction->wht_document_path = $request->file('wht_document')->store('financial_slips/wht', 'public');
         }
+    }
+
+    /**
+     * Employees held by a "ไม่คิดค่าใช้จ่าย" request (waiting or approved) in this finance
+     * tab can't be put on a bill there (2026-11-30). Returns why, or null.
+     */
+    private function heldByWaiver(int $orderId, int $groupId, array $itemIds, array $employeeIds): ?string
+    {
+        if ((! $itemIds && ! $employeeIds) || ! \Illuminate\Support\Facades\Schema::hasTable('finance_waivers')) {
+            return null;
+        }
+        $employeeIds = array_merge($employeeIds, ProductionItem::whereIn('id', $itemIds)->pluck('employee_id')->filter()->all());
+        $held = \App\Models\FinanceWaiverItem::whereHas('waiver', fn ($w) => $w->active()->where('production_order_id', $orderId)->where('production_financial_group_id', $groupId))
+            ->where(function ($q) use ($itemIds, $employeeIds) {
+                $q->whereIn('production_item_id', $itemIds ?: [0]);
+                if ($employeeIds) {
+                    $q->orWhereIn('employee_id', $employeeIds);
+                }
+            })->with('employee')->get();
+        if ($held->isEmpty()) {
+            return null;
+        }
+
+        return __('Marked "no charge" (waiting for approval or approved) in this finance tab: :names — cancel that first to bill them.', [
+            'names' => $held->map(fn ($h) => optional($h->employee)->employeeNameEn ?: ('#' . $h->production_item_id))->unique()->implode(', '),
+        ]);
     }
 
     /**

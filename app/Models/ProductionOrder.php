@@ -176,6 +176,12 @@ class ProductionOrder extends Model
         return $this->hasMany(ProductionFinancialGroup::class);
     }
 
+    /** "ไม่คิดค่าใช้จ่าย" requests of this job (2026-11-30) */
+    public function financeWaivers()
+    {
+        return $this->hasMany(FinanceWaiver::class);
+    }
+
     public function customFields()
     {
         return $this->morphMany(ProductionCustomField::class, 'model');

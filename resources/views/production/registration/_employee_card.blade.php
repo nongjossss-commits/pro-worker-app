@@ -250,6 +250,14 @@
                                 <span class="position-absolute bottom-0 start-100 translate-middle badge rounded-pill bg-warning text-dark border border-white" title="{{ __('Installment Created') }}">
                                     <i class="bi bi-currency-dollar"></i>
                                 </span>
+                            @elseif($employee->financialStatus === 'waived')
+                                <span class="position-absolute bottom-0 start-100 translate-middle badge rounded-pill bg-info text-dark border border-white" title="{{ __('No charge (approved)') }}">
+                                    <i class="bi bi-slash-circle"></i>
+                                </span>
+                            @elseif($employee->financialStatus === 'waiver_pending')
+                                <span class="position-absolute bottom-0 start-100 translate-middle badge rounded-pill bg-body-tertiary text-body border border-warning" title="{{ __('No charge — waiting for approval') }}">
+                                    <i class="bi bi-hourglass-split"></i>
+                                </span>
                             @elseif($employee->financialStatus === 'priced')
                                 <span class="position-absolute bottom-0 start-100 translate-middle badge rounded-pill bg-secondary border border-white" title="{{ __('Priced') }}">
                                     <i class="bi bi-currency-dollar"></i>

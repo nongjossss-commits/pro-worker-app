@@ -536,6 +536,7 @@ if (typeof window.financialManager === 'undefined') {
                 // 1. Production Items
                 this.productionItems.forEach(item => {
                     if (usedItemIds.has(item.id)) return; // Locked by installment
+                    if (this.isWaiverHeld && this.isWaiverHeld(item.id, item.employee_id)) return; // on a "no charge" request (2026-11-30)
                     // Hide if in another tier (by item ID OR by employee match)
                     // UNLESS also in active tier (then keep visible so user can untick)
                     const inOther = itemIdsInOtherTiers.has(item.id) || (item.employee_id != null && employeesInOtherTiers.has(item.employee_id));
@@ -556,6 +557,7 @@ if (typeof window.financialManager === 'undefined') {
                 this.employees.forEach(emp => {
                     if (itemsByEmpId[emp.id]) return; // Already exists as item
                     if (usedEmployeeIds.has(emp.id)) return; // Locked
+                    if (this.isWaiverHeld && this.isWaiverHeld(null, emp.id)) return; // on a "no charge" request (2026-11-30)
                     const candidateId = 'emp_' + emp.id;
                     const inOther = itemIdsInOtherTiers.has(candidateId) || employeesInOtherTiers.has(emp.id);
                     const inActive = itemIdsInActiveTier.has(candidateId) || employeesInActiveTier.has(emp.id);
@@ -627,6 +629,7 @@ if (typeof window.financialManager === 'undefined') {
                 // 2. Add Existing Production Items
                 this.productionItems.forEach(item => {
                     if (usedItemIds.has(item.id)) return;
+                    if (this.isWaiverHeld && this.isWaiverHeld(item.id, item.employee_id)) return; // on a "no charge" request (2026-11-30)
 
                     if (item.employee_id) {
                         itemsByEmpId[item.employee_id] = item.id;
@@ -667,6 +670,7 @@ if (typeof window.financialManager === 'undefined') {
                     this.employees.forEach(emp => {
                         if (itemsByEmpId[emp.id]) return;
                         if (usedEmployeeIds.has(emp.id)) return;
+                        if (this.isWaiverHeld && this.isWaiverHeld(null, emp.id)) return; // on a "no charge" request (2026-11-30)
 
                         const isCancelled = this.isCancelledStatus(emp.status);
                         if (this.newTransactionEmployeeFilter === 'active' && isCancelled) return;
@@ -3132,6 +3136,8 @@ if (typeof window.financialManager === 'undefined') {
                         t.items.forEach(i => ids.add(i.id));
                     }
                 });
+                // on a "no charge" request (waiting / approved) — not left to bill either (2026-11-30)
+                if (this.waiverHeldItemIds) this.waiverHeldItemIds.forEach(id => ids.add(id));
                 return ids;
             },
 
@@ -3216,4 +3222,163 @@ if (typeof window.financialManager === 'undefined') {
             }
         }
     }
+}
+
+/**
+ * "ไม่คิดค่าใช้จ่าย" (2026-11-30) — added onto a finance panel's data:
+ *   x-data="withFinanceWaivers(financialManager({...}), {...})"
+ * Pick employees of the active finance tab who are on no bill there, say why
+ * (the company bears it / charged on another bill), a reason, optionally the other
+ * bill's number and files → sent for approval. Another person with the right
+ * approves (or rejects); an approved one can be cancelled. Employees on a request
+ * that is waiting or approved can't be put on an installment (the lists skip them).
+ */
+if (typeof window.withFinanceWaivers === 'undefined') {
+    window.withFinanceWaivers = function (fm, w) {
+        w = w || {};
+        const csrf = () => (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+        const mixin = {
+            waivers: Array.isArray(w.waivers) ? w.waivers : [],
+            canWaive: !!w.canWaive,
+            waiverStoreUrl: w.storeUrl || '',
+            waiverActionUrl: w.actionUrl || '', // …/finance/waivers/__ID__/__ACTION__
+            waiverT: w.t || {},
+            waiverForm: { ids: [], kind: 'company', reason: '', reference: '', search: '' },
+            waiverSaving: false,
+
+            get groupWaivers() {
+                return this.waivers.filter(x => String(x.group_id) === String(this.activeGroupId));
+            },
+            get waiverPendingCount() {
+                return this.groupWaivers.filter(x => x.status === 'pending').length;
+            },
+            // item / employee ids on a waiting or approved request in the active tab
+            get waiverHeldItemIds() {
+                const s = new Set();
+                this.groupWaivers.forEach(x => { if (x.status === 'pending' || x.status === 'approved') (x.item_ids || []).forEach(id => s.add(Number(id))); });
+                return s;
+            },
+            get waiverHeldEmployeeIds() {
+                const s = new Set();
+                this.groupWaivers.forEach(x => { if (x.status === 'pending' || x.status === 'approved') (x.employee_ids || []).forEach(id => s.add(Number(id))); });
+                return s;
+            },
+            isWaiverHeld(itemId, employeeId) {
+                return this.waiverHeldItemIds.has(Number(itemId)) || (employeeId != null && this.waiverHeldEmployeeIds.has(Number(employeeId)));
+            },
+            // who can be put on a request: not on a bill of this tab (not cancelled), not held already
+            get waiverCandidates() {
+                if (!this.activeGroupId) return [];
+                const onBill = new Set(), onBillEmp = new Set();
+                const itemEmp = new Map();
+                (this.productionItems || []).forEach(it => { if (it.employee_id != null) itemEmp.set(Number(it.id), Number(it.employee_id)); });
+                this.filteredTransactions.forEach(t => {
+                    if (t.status === 'cancelled') return;
+                    (t.items || []).forEach(i => {
+                        onBill.add(Number(i.id));
+                        const e = i.employee_id != null ? Number(i.employee_id) : itemEmp.get(Number(i.id));
+                        if (e != null) onBillEmp.add(e);
+                    });
+                });
+                const list = [], seenEmp = new Set();
+                (this.productionItems || []).forEach(it => {
+                    if (this.isItemDeleted && this.isItemDeleted(it)) return;
+                    if (onBill.has(Number(it.id)) || (it.employee_id != null && onBillEmp.has(Number(it.employee_id)))) return;
+                    if (this.isWaiverHeld(it.id, it.employee_id)) return;
+                    if (it.employee_id != null) seenEmp.add(Number(it.employee_id));
+                    list.push(Object.assign({}, it, { key: 'i' + it.id, cancelled: this.isItemCancelled ? this.isItemCancelled(it) : false }));
+                });
+                (this.employees || []).forEach(e => {
+                    if (seenEmp.has(Number(e.id)) || onBillEmp.has(Number(e.id)) || this.waiverHeldEmployeeIds.has(Number(e.id))) return;
+                    list.push(Object.assign({}, e, { employee_id: e.id, key: 'e' + e.id, cancelled: this.isCancelledStatus ? this.isCancelledStatus(e.status) : false }));
+                });
+                const q = (this.waiverForm.search || '').trim();
+                return q && this.matchesEmployeeSearch ? list.filter(i => this.matchesEmployeeSearch(i, q)) : list;
+            },
+            waiverEmployeeNames(x) {
+                const names = [];
+                (x.item_ids || []).forEach(id => {
+                    const it = (this.productionItems || []).find(p => Number(p.id) === Number(id));
+                    if (it) names.push(it.name_en || it.name);
+                });
+                return names.length ? names.join(', ') : ((x.item_ids || []).length + ' ' + (this.waiverT.people || ''));
+            },
+            openWaiverForm() {
+                if (!this.activeGroupId) { appAlert(this.waiverT.pickTab || 'Pick a finance tab first.'); return; }
+                this.waiverForm = { ids: [], kind: 'company', reason: '', reference: '', search: '' };
+                if (this.$refs.waiverFiles) this.$refs.waiverFiles.value = '';
+                bootstrap.Modal.getOrCreateInstance(this.$refs.waiverModal).show();
+            },
+            toggleAllWaiverCandidates(on) {
+                this.waiverForm.ids = on ? this.waiverCandidates.map(c => c.key) : [];
+            },
+            async submitWaiver() {
+                if (!this.waiverForm.ids.length) { appAlert(this.waiverT.pickPeople || 'Pick at least one employee.'); return; }
+                if ((this.waiverForm.reason || '').trim().length < 5) { appAlert(this.waiverT.needReason || 'Give the reason.'); return; }
+                const ok = await appConfirm(this.waiverT.confirmSend || 'Send for approval?');
+                if (!ok) return;
+                const fd = new FormData();
+                fd.append('financial_group_id', this.activeGroupId);
+                this.waiverForm.ids.forEach(k => fd.append(k[0] === 'i' ? 'item_ids[]' : 'employee_ids[]', k.slice(1)));
+                fd.append('kind', this.waiverForm.kind);
+                fd.append('reason', this.waiverForm.reason.trim());
+                fd.append('reference', (this.waiverForm.reference || '').trim());
+                Array.from((this.$refs.waiverFiles && this.$refs.waiverFiles.files) || []).forEach(f => fd.append('files[]', f));
+                this.waiverSaving = true;
+                try {
+                    const r = await fetch(this.waiverStoreUrl, { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf() }, body: fd });
+                    const data = await r.json().catch(() => ({}));
+                    if (!r.ok || !data.success) {
+                        appAlert(data.message || (data.errors ? Object.values(data.errors).flat().join('\n') : (this.waiverT.failed || 'Could not save.')), { icon: 'error' });
+                        return;
+                    }
+                    this.waivers = data.waivers || this.waivers;
+                    bootstrap.Modal.getOrCreateInstance(this.$refs.waiverModal).hide();
+                    this.txnView = 'waivers';
+                    appToast(data.message, 'success');
+                } finally {
+                    this.waiverSaving = false;
+                }
+            },
+            // approve / reject / withdraw / cancel — reject & cancel ask for a reason
+            async waiverAction(x, action) {
+                let body = {};
+                if (action === 'reject' || action === 'cancel') {
+                    if (typeof Swal === 'undefined') return;
+                    const r = await Swal.fire({
+                        icon: 'warning',
+                        title: action === 'reject' ? this.waiverT.rejectTitle : this.waiverT.cancelTitle,
+                        input: 'textarea',
+                        inputPlaceholder: this.waiverT.reasonPlaceholder,
+                        inputValidator: v => (!v || v.trim().length < 3) ? this.waiverT.needReason : undefined,
+                        showCancelButton: true,
+                        confirmButtonText: this.waiverT.confirm,
+                        cancelButtonText: this.waiverT.close,
+                        reverseButtons: true,
+                    });
+                    if (!r.isConfirmed) return;
+                    body = action === 'reject' ? { note: r.value.trim() } : { reason: r.value.trim() };
+                } else {
+                    const ok = await appConfirm(action === 'approve' ? this.waiverT.confirmApprove : this.waiverT.confirmWithdraw);
+                    if (!ok) return;
+                }
+                const url = this.waiverActionUrl.replace('__ID__', x.id).replace('__ACTION__', action);
+                const r = await fetch(url, { method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf() }, body: JSON.stringify(body) });
+                const data = await r.json().catch(() => ({}));
+                if (!r.ok || !data.success) {
+                    appAlert(data.message || this.waiverT.failed, { icon: 'error' });
+                    return;
+                }
+                this.waivers = data.waivers || this.waivers;
+                appToast(data.message, 'success');
+            },
+            openWaiverFile(x, i) {
+                const files = (x.files || []).map(f => ({ url: f.url, name: f.name, image: f.image }));
+                if (window.openAttachViewer) window.openAttachViewer(files, i);
+                else window.open(files[i].url, '_blank');
+            },
+        };
+        Object.defineProperties(fm, Object.getOwnPropertyDescriptors(mixin));
+        return fm;
+    };
 }

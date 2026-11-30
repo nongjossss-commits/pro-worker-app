@@ -79,6 +79,7 @@
         <li><span class="manual-role">Caretaker</span> — manages employees (cannot delete)</li>
         <li><span class="manual-role">Employer</span> — a customer who logs in to view their own data</li>
         <li><strong>Finance officer (expense claims)</strong> and <strong>Authorised approver of expense claims</strong> — ticked per user by a Super Admin (Admin does not get them automatically) · <strong>Linked staff record (signature)</strong>: a Super Admin picks a "staff record" with a saved signature — it is printed on expense claims where this user signs (requester / approver / payer) · not linked = the account name is printed · one staff record links to one account only · <strong>Super Admins can approve expense claims by default</strong> (2026-11-30) — another Super Admin can untick "Authorised approver of expense claims" on the user's edit page to take it away from that ID, and tick it again to give it back</li>
+        <li><strong>No charge: request / approve / cancel</strong> (2026-11-30) — Super Admins have it · Admin / Staff only when a Super Admin ticks it for them · nobody approves their own request — it must be another person with the right (see the Finance manual)</li>
     </ul>
 </div>
 

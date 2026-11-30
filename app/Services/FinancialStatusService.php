@@ -14,6 +14,7 @@ class FinancialStatusService
      * @param Collection|array     $employeeIds  รายชื่อ employee IDs (รับได้ทั้ง Collection / array / object)
      * @return array  [employee_id => status]
      *                สถานะที่เป็นไปได้: 'none' | 'priced' | 'installment_created' | 'partial' | 'paid'
+     *                | 'waiver_pending' | 'waived' (ไม่คิดค่าใช้จ่าย — 2026-11-30)
      */
     public static function calculateStatusForEmployees(?ProductionOrder $order, $employeeIds): array
     {
@@ -36,7 +37,26 @@ class FinancialStatusService
         // Phase 3: ยกระดับ status เป็น installment_created/partial/paid ตามสถานะการจ่าย
         self::evaluatePaymentStatuses($employeeTransactions, $statuses);
 
+        // Phase 4 (2026-11-30): "ไม่คิดค่าใช้จ่าย" — approved = ปิดแล้ว ('waived'),
+        // รออนุมัติ = 'waiver_pending' (ยังนับว่ายังไม่วางบิล) · เฉพาะคนที่ยังไม่อยู่ในบิลใดเลย
+        self::applyWaivers($order, $statuses);
+
         return $statuses;
+    }
+
+    private static function applyWaivers(ProductionOrder $order, array &$statuses): void
+    {
+        static $ready = null;
+        $ready ??= \Illuminate\Support\Facades\Schema::hasTable('finance_waivers'); // before the migration: as before
+        if (! $ready || ! $statuses) {
+            return;
+        }
+        foreach (\App\Models\FinanceWaiver::employeeStates([$order->id])[$order->id] ?? [] as $empId => $state) {
+            if (! isset($statuses[$empId]) || ! in_array($statuses[$empId], ['none', 'priced'], true)) {
+                continue;
+            }
+            $statuses[$empId] = $state === 'approved' ? 'waived' : 'waiver_pending';
+        }
     }
 
     /**

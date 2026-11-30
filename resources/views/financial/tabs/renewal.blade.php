@@ -80,7 +80,12 @@
                     @php
                         $bAmt = (float) ($order->billed_amount ?? 0);
                         $tAmt = (float) ($order->total_amount ?? 0);
-                        if ($bAmt <= 0.005) {
+                        if ($bAmt <= 0.005 && (int) ($order->waived_employees_count ?? 0) > 0) {
+                            // only "ไม่คิดค่าใช้จ่าย" so far (2026-11-30)
+                            $bStatus = (int) ($order->unpriced_employees_count ?? 0) === 0
+                                ? ['label' => __('Closed — no charge'), 'class' => 'bg-info text-dark', 'icon' => 'bi-slash-circle']
+                                : ['label' => __('Partially Billed'), 'class' => 'bg-info', 'icon' => 'bi-hourglass-split'];
+                        } elseif ($bAmt <= 0.005) {
                             $bStatus = ['label' => __('Not Billed Yet'), 'class' => 'bg-warning text-dark', 'icon' => 'bi-exclamation-circle-fill'];
                         } elseif ($tAmt > 0.005 && $bAmt >= $tAmt - 0.005) {
                             $bStatus = ['label' => __('Fully Billed'), 'class' => 'bg-success', 'icon' => 'bi-check-circle-fill'];

@@ -76,7 +76,7 @@ class AppServiceProvider extends ServiceProvider
             // Super Admin is untouched — still always bypasses.
             // Approving expense claims and handling them (finance officer) are
             // granted per user by a Super Admin — Admin too (2026-11-28).
-            if (in_array($ability, ['move-attachments', 'view-attachment-archive', 'approve-expense-claims', 'manage-expense-claims'], true)) {
+            if (in_array($ability, ['move-attachments', 'view-attachment-archive', 'approve-expense-claims', 'manage-expense-claims', 'waive-charges'], true)) {
                 // Approving expense claims (2026-11-30): every Super Admin has it by default,
                 // and another Super Admin can take it away per user (users.revoked_permissions)
                 // — and give it back. false = denied outright (Super Admin holds no role

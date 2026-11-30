@@ -259,6 +259,11 @@ class FinancialHubController extends Controller
             $query = (clone $baseQuery)->with(['employer', 'workType' => fn ($q) => $q->withTrashed(), 'financialGroups.transactions', 'financialGroups.transactions.payments'])
                 ->latest('created_at')
                 ->withCount('items');
+            $waiversReady = \Illuminate\Support\Facades\Schema::hasTable('finance_waivers');
+            if ($waiversReady) {
+                // closed with "ไม่คิดค่าใช้จ่าย" (approved) — counts as dealt with (2026-11-30)
+                $query->withCount(['financeWaivers as approved_waivers_count' => fn ($w) => $w->where('status', 'approved')]);
+            }
 
             if (!$request->filled('employer_filter_id') && $request->filled('search')) {
                 $search = $request->search;
@@ -278,8 +283,16 @@ class FinancialHubController extends Controller
             $billingStatus = $request->input('billing_status');
             if ($billingStatus === 'not_billed') {
                 $query->whereDoesntHave('financialGroups.transactions');
+                if ($waiversReady) {
+                    $query->whereDoesntHave('financeWaivers', fn ($w) => $w->where('status', 'approved'));
+                }
             } elseif ($billingStatus === 'billed') {
-                $query->whereHas('financialGroups.transactions');
+                $query->where(function ($q) use ($waiversReady) {
+                    $q->whereHas('financialGroups.transactions');
+                    if ($waiversReady) {
+                        $q->orWhereHas('financeWaivers', fn ($w) => $w->where('status', 'approved'));
+                    }
+                });
             }
 
             $orders = $query->paginate(20)->withQueryString();
@@ -353,24 +366,9 @@ class FinancialHubController extends Controller
                 if ($request->input('unpriced') == 1) {
                     $filtered = $filtered->filter(fn($o) => $o->unpriced_employees_count > 0);
                 }
-                if ($billingStatus === 'not_billed') {
-                    $filtered = $filtered->filter(fn($o) => (float)($o->billed_amount ?? 0) <= 0.005);
-                } elseif ($billingStatus === 'partial_billed') {
-                    // per-head (2026-11-30): the total comes from the bills themselves, so
-                    // "partly" = billed, but someone is not on a bill / has no price yet
-                    $filtered = $filtered->filter(fn($o) =>
-                        (float)($o->billed_amount ?? 0) > 0.005
-                        && (! empty($o->has_per_head)
-                            ? $o->unpriced_employees_count > 0
-                            : (float)($o->billed_amount ?? 0) < (float)($o->total_amount ?? 0) - 0.005)
-                    );
-                } elseif ($billingStatus === 'fully_billed') {
-                    $filtered = $filtered->filter(fn($o) =>
-                        ! empty($o->has_per_head)
-                            ? (float)($o->billed_amount ?? 0) > 0.005 && $o->unpriced_employees_count === 0
-                            : (float)($o->total_amount ?? 0) > 0.005
-                                && (float)($o->billed_amount ?? 0) >= (float)($o->total_amount ?? 0) - 0.005
-                    );
+                // (2026-11-30) employees closed with "ไม่คิดค่าใช้จ่าย" count as dealt with: see billingState()
+                if (in_array($billingStatus, ['not_billed', 'partial_billed', 'fully_billed'], true)) {
+                    $filtered = $filtered->filter(fn($o) => self::billingState($o) === $billingStatus);
                 }
 
                 $page = $request->input('page', 1);
@@ -456,24 +454,9 @@ class FinancialHubController extends Controller
                 if ($request->input('unpriced') == 1) {
                     $filtered = $filtered->filter(fn($o) => $o->unpriced_employees_count > 0);
                 }
-                if ($billingStatus === 'not_billed') {
-                    $filtered = $filtered->filter(fn($o) => (float)($o->billed_amount ?? 0) <= 0.005);
-                } elseif ($billingStatus === 'partial_billed') {
-                    // per-head (2026-11-30): the total comes from the bills themselves, so
-                    // "partly" = billed, but someone is not on a bill / has no price yet
-                    $filtered = $filtered->filter(fn($o) =>
-                        (float)($o->billed_amount ?? 0) > 0.005
-                        && (! empty($o->has_per_head)
-                            ? $o->unpriced_employees_count > 0
-                            : (float)($o->billed_amount ?? 0) < (float)($o->total_amount ?? 0) - 0.005)
-                    );
-                } elseif ($billingStatus === 'fully_billed') {
-                    $filtered = $filtered->filter(fn($o) =>
-                        ! empty($o->has_per_head)
-                            ? (float)($o->billed_amount ?? 0) > 0.005 && $o->unpriced_employees_count === 0
-                            : (float)($o->total_amount ?? 0) > 0.005
-                                && (float)($o->billed_amount ?? 0) >= (float)($o->total_amount ?? 0) - 0.005
-                    );
+                // (2026-11-30) employees closed with "ไม่คิดค่าใช้จ่าย" count as dealt with: see billingState()
+                if (in_array($billingStatus, ['not_billed', 'partial_billed', 'fully_billed'], true)) {
+                    $filtered = $filtered->filter(fn($o) => self::billingState($o) === $billingStatus);
                 }
 
                 $page = $request->input('page', 1);
@@ -778,6 +761,30 @@ class FinancialHubController extends Controller
     }
 
     /**
+     * Not billed / partly / fully (registration + renewal tabs) — the filter and the badge
+     * use the same rule. Employees closed with "ไม่คิดค่าใช้จ่าย" count as dealt with
+     * (2026-11-30): a job where everyone is billed or waived is "fully", one with only
+     * waivers and nobody left is "fully" too.
+     */
+    public static function billingState($o): string
+    {
+        $billed = (float) ($o->billed_amount ?? 0);
+        $total = (float) ($o->total_amount ?? 0);
+        $waived = (int) ($o->waived_employees_count ?? 0);
+        if ($billed <= 0.005 && $waived === 0) {
+            return 'not_billed';
+        }
+        if (! empty($o->has_per_head) || $billed <= 0.005) { // per-head, or only waivers so far
+            return (int) ($o->unpriced_employees_count ?? 0) === 0 ? 'fully_billed' : 'partial_billed';
+        }
+        if ($total > 0.005 && $billed >= $total - 0.005) {
+            return 'fully_billed';
+        }
+
+        return $billed < $total - 0.005 ? 'partial_billed' : 'other'; // (billed with no total: neither, as before)
+    }
+
+    /**
      * Bill-number match (2026-11-30). A bill shows everywhere as "#job-bill" (#60-38 =
      * job 60, bill 38 — both database ids, so never two alike). The old LIKE on id never
      * matched "#60-38" / "60-38", and "38" also hit 138, 380…
@@ -939,6 +946,15 @@ class FinancialHubController extends Controller
 
         // Remove duplicates if any
         $pricedItemIds = array_unique($pricedItemIds);
+
+        // "ไม่คิดค่าใช้จ่าย" approved (2026-11-30): those employees are dealt with — no bill, no money
+        $order->waived_employees_count = 0;
+        if (\Illuminate\Support\Facades\Schema::hasTable('finance_waivers')) {
+            $waivedItemIds = \App\Models\FinanceWaiverItem::whereHas('waiver', fn ($w) => $w->where('status', 'approved')->where('production_order_id', $order->id))
+                ->pluck('production_item_id')->map(fn ($v) => (int) $v)->unique()->all();
+            $order->waived_employees_count = count(array_diff($waivedItemIds, $pricedItemIds));
+            $pricedItemIds = array_values(array_unique(array_merge($pricedItemIds, $waivedItemIds)));
+        }
 
         $order->priced_employees_count = count($pricedItemIds);
         $order->unpriced_employees_count = max(0, $order->total_employees - $order->priced_employees_count);

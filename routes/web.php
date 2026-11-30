@@ -792,6 +792,15 @@ Route::middleware(['auth'])->group(function () {
         Route::post('production/transactions/{id}/item-payments/round', [FinancialController::class, 'saveItemPaymentRound']);
         Route::match(['post', 'put'], 'production/item-payments/{id}', [FinancialController::class, 'updateItemPayment']);
         Route::delete('production/item-payments/{id}', [FinancialController::class, 'destroyItemPayment']);
+
+        // "ไม่คิดค่าใช้จ่าย" — waive the charge for some employees, approved by another person (2026-11-30)
+        Route::get('finance/waivers', [\App\Http\Controllers\FinanceWaiverController::class, 'index'])->name('finance.waivers.index');
+        Route::post('production/{order}/waivers', [\App\Http\Controllers\FinanceWaiverController::class, 'store'])->name('finance.waivers.store');
+        Route::post('finance/waivers/{waiver}/approve', [\App\Http\Controllers\FinanceWaiverController::class, 'approve'])->name('finance.waivers.approve');
+        Route::post('finance/waivers/{waiver}/reject', [\App\Http\Controllers\FinanceWaiverController::class, 'reject'])->name('finance.waivers.reject');
+        Route::post('finance/waivers/{waiver}/withdraw', [\App\Http\Controllers\FinanceWaiverController::class, 'withdraw'])->name('finance.waivers.withdraw');
+        Route::post('finance/waivers/{waiver}/cancel', [\App\Http\Controllers\FinanceWaiverController::class, 'cancel'])->name('finance.waivers.cancel');
+        Route::get('finance/waivers/{waiver}/files/{index}', [\App\Http\Controllers\FinanceWaiverController::class, 'file'])->whereNumber('index')->name('finance.waivers.file');
     });
     // Replaced by dedicated ProductionDocumentController
     // Route::get('production/{id}/documents/{type}', [FinancialController::class, 'generateDocument']);

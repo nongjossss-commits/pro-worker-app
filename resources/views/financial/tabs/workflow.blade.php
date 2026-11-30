@@ -88,6 +88,9 @@
                         <td class="text-center">
                             @if($hasBill)
                                 <span class="badge bg-success"><i class="bi bi-check-circle-fill me-1"></i>{{ __('Billed') }}</span>
+                            @elseif((int) ($order->approved_waivers_count ?? 0) > 0)
+                                {{-- only "ไม่คิดค่าใช้จ่าย" (approved) so far — 2026-11-30 --}}
+                                <span class="badge bg-info text-dark"><i class="bi bi-slash-circle me-1"></i>{{ __('No charge') }}</span>
                             @else
                                 <span class="badge bg-warning text-dark"><i class="bi bi-exclamation-circle-fill me-1"></i>{{ __('Not Billed Yet') }}</span>
                             @endif

@@ -69,8 +69,31 @@
             $expenseByItem[$it->id] = $hit ? ['total' => round((float) $hit->total, 2), 'n' => (int) $hit->n, 'grp' => (int) $hit->grp, 'claimed' => (int) $hit->claimed] : null;
         }
     }
+    // "ไม่คิดค่าใช้จ่าย" (2026-11-30) — requests of this job, the right to make / approve them
+    $waiverReady = \Illuminate\Support\Facades\Schema::hasTable('finance_waivers');
+    $waiverPanel = [
+        'waivers' => $waiverReady ? \App\Models\FinanceWaiver::forPanel($production) : [],
+        'canWaive' => $waiverReady && (bool) auth()->user()?->can('waive-charges'),
+        'storeUrl' => route('finance.waivers.store', $production->id),
+        'actionUrl' => url('finance/waivers/__ID__/__ACTION__'),
+        't' => [
+            'people' => __('people'),
+            'pickTab' => __('Pick a finance tab first.'),
+            'pickPeople' => __('Pick at least one employee.'),
+            'needReason' => __('Please give the reason.'),
+            'confirmSend' => __('Send this "no charge" request for approval? It takes effect only after another person with the right approves it.'),
+            'confirmApprove' => __('Approve: these employees are closed in this finance tab with no charge and no bill. Continue?'),
+            'confirmWithdraw' => __('Withdraw this request? The employees go back to "not billed".'),
+            'rejectTitle' => __('Reject this request — why?'),
+            'cancelTitle' => __('Cancel this "no charge" — why? The employees go back to "not billed".'),
+            'reasonPlaceholder' => __('Reason'),
+            'confirm' => __('Confirm'),
+            'close' => __('Close'),
+            'failed' => __('Could not save. Please try again.'),
+        ],
+    ];
 @endphp
-<div x-data="financialManager({
+<div x-data="withFinanceWaivers(financialManager({
     financialGroups: {{ json_encode($production->financialGroups) }},
     transactions: {{ json_encode($production->financialGroups->pluck('transactions')->flatten()) }},
     productionItems: {{ json_encode($financeItems->map(function($item) use ($tabStepIds, $financeCardCancelled, $resolutionCancelStatus, $expenseByItem, $expenseCtxType, $production, $canSeeExpenses) {
@@ -146,7 +169,7 @@
     productionId: {{ $production->id }},
     employeeCount: {{ $employeeCount ?? $production->items->count() }},
     csrfToken: '{{ csrf_token() }}'
-})"
+}), {{ json_encode($waiverPanel) }})"
 @insurance-updated.window="updateEmployeeInsurance($event.detail.employeeId, $event.detail.insuranceType)"
 class="row">
 
@@ -666,6 +689,14 @@ class="row">
                             <i class="bi bi-check2-circle me-1"></i>{{ __('Fully paid') }} <span class="badge rounded-pill bg-success" x-text="archivedPaidCount"></span>
                         </button>
                     </li>
+                    {{-- "ไม่คิดค่าใช้จ่าย" — employees closed without a bill, approved by another person (2026-11-30) --}}
+                    <li class="nav-item">
+                        <button type="button" class="nav-link py-1" :class="{ 'active fw-bold': txnView === 'waivers' }" @click="txnView = 'waivers'">
+                            <i class="bi bi-slash-circle me-1"></i>{{ __('No charge') }}
+                            <span class="badge rounded-pill bg-info text-dark" x-text="groupWaivers.filter(x => x.status === 'approved').length"></span>
+                            <span class="badge rounded-pill bg-warning text-dark" x-show="waiverPendingCount > 0" :title="@js(__('Waiting for approval'))"><i class="bi bi-hourglass-split"></i> <span x-text="waiverPendingCount"></span></span>
+                        </button>
+                    </li>
                 </ul>
                 {{-- Fully paid tab: by month (latest first) + totals; "All months" = monthly summary, click a month to open it --}}
                 <div class="px-3 py-2 border-bottom" x-show="txnView === 'paid'">
@@ -708,7 +739,59 @@ class="row">
                         <div class="small text-muted mt-1">{{ __('Click a month to see its installments.') }}</div>
                     </div>
                 </div>
-                <div class="table-responsive" x-show="!(txnView === 'paid' && effectivePaidMonth === 'all' && paidMonths.length)">
+                <div class="p-3" x-show="txnView === 'waivers'" x-cloak>
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                        <div class="small text-body-secondary" style="max-width: 560px;">
+                            <i class="bi bi-info-circle me-1"></i>{{ __('For employees whose work is not charged in this finance tab: the company bears it (a fix / damage), or it is charged on another bill. They are closed here without a bill or income. Takes effect only when another person with the right approves it.') }}
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-info" x-show="canWaive" @click="openWaiverForm()">
+                            <i class="bi bi-slash-circle me-1"></i>{{ __('Request no charge') }}
+                        </button>
+                    </div>
+                    {{-- why the request button is not there — the database not updated yet / no right (2026-11-30) --}}
+                    <div class="alert alert-warning small py-2 mb-2" x-show="!canWaive">
+                        <i class="bi bi-exclamation-triangle me-1"></i>
+                        @if(! $waiverReady)
+                            {{ __("This needs a database update first (php artisan migrate) — until then a \"no charge\" request can't be made.") }}
+                        @else
+                            {{ __("You don't have the right to request \"no charge\" — ask a Super Admin to tick \"No charge\" for you on your user page.") }}
+                        @endif
+                        {{ __('Note: the "Add Installment" button makes a bill to charge — not a "no charge".') }}
+                    </div>
+                    <div class="text-center text-muted small py-3" x-show="groupWaivers.length === 0">— {{ __('No "no charge" requests in this finance tab.') }} —</div>
+                    <template x-for="x in groupWaivers" :key="x.id">
+                        <div class="border rounded p-2 mb-2" :class="x.status === 'approved' ? 'border-info' : (x.status === 'pending' ? 'border-warning' : '')">
+                            <div class="d-flex flex-wrap justify-content-between gap-2">
+                                <div>
+                                    <span class="badge" :class="'bg-' + x.status_color + (x.status_color === 'warning' || x.status_color === 'info' ? ' text-dark' : '')" x-text="x.status_label"></span>
+                                    <span class="badge bg-body-tertiary text-body border ms-1" x-text="x.kind_label"></span>
+                                    <span class="small text-muted ms-1" x-text="'#' + x.id"></span>
+                                </div>
+                                <div class="d-flex flex-wrap gap-1">
+                                    <button type="button" class="btn btn-sm btn-success" x-show="x.can_decide" @click="waiverAction(x, 'approve')"><i class="bi bi-check2 me-1"></i>{{ __('Approve') }}</button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" x-show="x.can_decide" @click="waiverAction(x, 'reject')"><i class="bi bi-x-lg me-1"></i>{{ __('Reject') }}</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" x-show="x.can_withdraw" @click="waiverAction(x, 'withdraw')">{{ __('Withdraw') }}</button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" x-show="x.can_cancel" @click="waiverAction(x, 'cancel')">{{ __('Cancel no charge') }}</button>
+                                </div>
+                            </div>
+                            <div class="small mt-1"><span class="text-muted">{{ __('Employees') }}:</span> <span class="fw-semibold" x-text="waiverEmployeeNames(x)"></span> <span class="text-muted" x-text="'(' + (x.item_ids || []).length + ')'"></span></div>
+                            <div class="small"><span class="text-muted">{{ __('Reason') }}:</span> <span x-text="x.reason"></span></div>
+                            <div class="small" x-show="x.reference"><span class="text-muted">{{ __('Charged on / reference') }}:</span> <span x-text="x.reference"></span></div>
+                            <div class="small d-flex flex-wrap gap-1 mt-1" x-show="(x.files || []).length">
+                                <template x-for="(f, i) in x.files" :key="i">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary py-0" @click="openWaiverFile(x, i)"><i class="bi bi-paperclip me-1"></i><span x-text="f.name"></span></button>
+                                </template>
+                            </div>
+                            <div class="small text-muted mt-1">
+                                <span x-text="@js(__('Request made by')) + ' ' + (x.requested_by || '-') + ' · ' + x.requested_at"></span>
+                                <template x-if="x.decided_at"><span x-text="' · ' + (x.status === 'rejected' ? @js(__('Rejected by')) : @js(__('Approved by'))) + ' ' + (x.decided_by || '-') + ' · ' + x.decided_at + (x.decision_note ? ' — ' + x.decision_note : '')"></span></template>
+                                <template x-if="x.cancelled_at"><span x-text="' · ' + @js(__('Cancelled by')) + ' ' + (x.cancelled_by || '-') + ' · ' + x.cancelled_at + (x.cancel_reason ? ' — ' + x.cancel_reason : '')"></span></template>
+                            </div>
+                            <div class="small text-warning-emphasis mt-1" x-show="x.status === 'pending' && !x.can_decide && !x.can_withdraw">{{ __('Waiting for another person with the right to approve it.') }}</div>
+                        </div>
+                    </template>
+                </div>
+                <div class="table-responsive" x-show="txnView !== 'waivers' && !(txnView === 'paid' && effectivePaidMonth === 'all' && paidMonths.length)">
                     <!-- SECTION 1: Service Fees / Income -->
                     <div class="bg-light px-3 py-2 fw-bold text-muted border-bottom text-xs text-uppercase">
                         {{ __('Income / Service Fees') }}
@@ -1172,6 +1255,94 @@ class="row">
 
 
     <!-- Add Transaction Modal -->
+    {{-- "ไม่คิดค่าใช้จ่าย" request (2026-11-30) --}}
+    <div class="modal fade" tabindex="-1" x-ref="waiverModal">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title fw-bold"><i class="bi bi-slash-circle me-1"></i>{{ __('Request no charge') }}</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info small py-2">{{ __("The employees picked are closed in this finance tab without a bill or income once ANOTHER person with the right approves it. Until then they are held (they can't be put on an installment). Everything is recorded.") }}</div>
+                    <label class="form-label small fw-semibold mb-1">{{ __('Employees not on a bill in this finance tab') }}</label>
+                    <div class="d-flex gap-2 mb-1">
+                        <input type="text" class="form-control form-control-sm" x-model="waiverForm.search" placeholder="{{ __('Search name / passport / work permit') }}">
+                        <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" @click="toggleAllWaiverCandidates(true)">{{ __('Tick all') }}</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" @click="toggleAllWaiverCandidates(false)">{{ __('Untick all') }}</button>
+                    </div>
+                    {{-- each person as in "Add Installment": photo, name, insurance / passport / visa, step,
+                         nationality — plus the passport / work permit numbers, to pick the right one (2026-11-30) --}}
+                    <div class="border rounded mb-3 bg-body-tertiary" style="max-height: max(260px, calc(100vh - 560px)); overflow-y: auto;">
+                        <div class="list-group list-group-flush">
+                        <template x-for="c in waiverCandidates" :key="c.key">
+                            <label class="list-group-item py-2 px-2 d-flex gap-2 align-items-center bg-body mb-0" style="font-size: 0.8rem; cursor: pointer;"
+                                   :class="waiverForm.ids.includes(c.key) ? 'border-start border-3 border-info' : ''">
+                                <input type="checkbox" class="form-check-input mt-0 flex-shrink-0" :value="c.key" x-model="waiverForm.ids">
+                                <img :src="c.photo || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(c.name_en || c.name || 'User') + '&background=random'"
+                                     class="rounded-circle flex-shrink-0 border" style="width: 44px; height: 44px; object-fit: cover;" alt=""
+                                     @click.prevent.stop="c.photo && window.openAttachViewer && window.openAttachViewer([{ url: c.photo, name: c.name_en || c.name, image: true }], 0)">
+                                <div class="d-flex flex-column flex-grow-1" style="line-height: 1.25; min-width: 0;">
+                                    <div class="fw-bold text-wrap">
+                                        <span x-text="c.name_en ? ((c.title_en ? c.title_en + ' ' : '') + c.name_en) : c.name"></span>
+                                        <span class="text-muted fw-normal" x-show="c.name_en && c.name && c.name !== c.name_en" x-text="'(' + c.name + ')'"></span>
+                                        <span class="badge bg-secondary ms-1" style="font-size: 0.6rem;" x-show="c.cancelled">{{ __('Cancelled') }}</span>
+                                        <template x-if="c.insurance_type && c.insurance_type !== '-' && c.insurance_type !== 'No' && c.insurance_type !== 'ไม่มี'">
+                                            <span class="badge rounded-pill ms-1" style="font-size: 0.6rem;"
+                                                :class="{
+                                                    'bg-primary': c.insurance_type === 'ประกันสังคม',
+                                                    'bg-warning text-dark': c.insurance_type === 'ประกันเอกชน',
+                                                    'bg-success': c.insurance_type === 'ประกันโรงพยาบาล',
+                                                    'bg-secondary': c.insurance_type !== 'ประกันสังคม' && c.insurance_type !== 'ประกันเอกชน' && c.insurance_type !== 'ประกันโรงพยาบาล'
+                                                }"
+                                                x-text="c.insurance_type"></span>
+                                        </template>
+                                        <span class="badge rounded-pill ms-1" style="font-size: 0.6rem;" :class="c.has_visa ? 'bg-success' : 'bg-secondary'" x-text="c.has_visa ? @js(__('Visa')) : @js(__('Not Visa'))"></span>
+                                        <template x-if="c.last_step_name">
+                                            <span class="badge border border-primary text-primary rounded-pill ms-1" style="font-size: 0.6rem;" x-text="c.last_step_name"></span>
+                                        </template>
+                                    </div>
+                                    <div class="d-flex flex-wrap align-items-center gap-2 text-muted" style="font-size: 0.72rem;">
+                                        <span x-show="c.passport"><i class="bi bi-passport me-1"></i>{{ __('Passport') }}: <span class="text-body" x-text="c.passport"></span></span>
+                                        <span x-show="c.work_permit"><i class="bi bi-person-vcard me-1"></i>WP: <span class="text-body" x-text="c.work_permit"></span></span>
+                                        <span x-show="c.id_number"><i class="bi bi-hash"></i><span class="text-body" x-text="c.id_number"></span></span>
+                                        <span x-show="c.nationality">
+                                            <span x-text="c.nationality"></span>
+                                            <template x-if="c.nationality === 'Myanmar' || c.nationality === 'เมียนมา' || c.nationality === 'พม่า'"><span>🇲🇲</span></template>
+                                            <template x-if="c.nationality === 'Laos' || c.nationality === 'ลาว'"><span>🇱🇦</span></template>
+                                            <template x-if="c.nationality === 'Cambodia' || c.nationality === 'กัมพูชา'"><span>🇰🇭</span></template>
+                                        </span>
+                                    </div>
+                                </div>
+                            </label>
+                        </template>
+                        </div>
+                        <div class="text-center text-muted small py-3" x-show="waiverCandidates.length === 0">{{ __('Everyone in this finance tab is on a bill or already on a request.') }}</div>
+                    </div>
+                    <div class="small text-muted mb-3">{{ __('Picked') }}: <strong x-text="waiverForm.ids.length"></strong></div>
+
+                    <label class="form-label small fw-semibold mb-1">{{ __('Why no charge') }}</label>
+                    <div class="mb-3">
+                        <label class="form-check mb-1"><input class="form-check-input" type="radio" value="company" x-model="waiverForm.kind"> <span class="form-check-label small">{{ __('Company bears it (fix / damage)') }} — {{ __("no income; any expense paid out stays as the company's cost") }}</span></label>
+                        <label class="form-check mb-0"><input class="form-check-input" type="radio" value="elsewhere" x-model="waiverForm.kind"> <span class="form-check-label small">{{ __('Charged on another bill') }} — {{ __('billed together with another job / bill; nothing to bill here') }}</span></label>
+                    </div>
+                    <label class="form-label small fw-semibold mb-1">{{ __('Reason') }} <span class="text-danger">*</span></label>
+                    <textarea class="form-control form-control-sm mb-3" rows="3" x-model="waiverForm.reason" placeholder="{{ __('What happened / why there is no charge (at least 5 characters)') }}"></textarea>
+                    <label class="form-label small fw-semibold mb-1">{{ __('Charged on / reference') }} ({{ __('optional') }})</label>
+                    <input type="text" class="form-control form-control-sm mb-3" x-model="waiverForm.reference" maxlength="255" placeholder="{{ __('e.g. the other bill #60-38, a document number') }}">
+                    <label class="form-label small fw-semibold mb-1">{{ __('Related documents') }} ({{ __('optional') }})</label>
+                    <input type="file" class="form-control form-control-sm" x-ref="waiverFiles" multiple accept="image/*,application/pdf">
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">{{ __('Cancel') }}</button>
+                    <button type="button" class="btn btn-info btn-sm" @click="submitWaiver()" :disabled="waiverSaving">
+                        <span class="spinner-border spinner-border-sm me-1" x-show="waiverSaving"></span>{{ __('Send for approval') }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal fade" :id="'addTransactionModal-' + productionId" tabindex="-1" x-ref="addModal">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
             <div class="modal-content">
