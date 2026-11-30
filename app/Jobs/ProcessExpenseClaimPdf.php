@@ -28,7 +28,8 @@ class ProcessExpenseClaimPdf implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
-    public function __construct(public int $taskId, public int $claimId, public string $mode)
+    /** @param  array|null  $parts  what to put in besides the summary (null = everything) — ExpenseClaimPdfService::PARTS */
+    public function __construct(public int $taskId, public int $claimId, public string $mode, public ?array $parts = null)
     {
     }
 
@@ -62,7 +63,7 @@ class ProcessExpenseClaimPdf implements ShouldQueue
             $expenses = ExpenseClaimPdfService::claimExpenses($claim);
             $service = app(ExpenseClaimPdfService::class);
             [$path, $ext] = $service->toFile($claim, $expenses, ExpenseClaimPdfService::groupByChannel($expenses), $this->mode, $work,
-                fn ($done, $total) => Cache::put('download_progress:' . $task->id, ['done' => $done, 'total' => $total], now()->addHours(2)));
+                fn ($done, $total) => Cache::put('download_progress:' . $task->id, ['done' => $done, 'total' => $total], now()->addHours(2)), $this->parts);
 
             $name = $claim->claim_no . ($this->mode === 'per_person' ? ' (per person)' : '') . '.' . $ext;
             $relative = 'downloads/' . $task->id . '__' . $name;

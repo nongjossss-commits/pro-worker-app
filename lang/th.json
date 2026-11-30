@@ -3723,5 +3723,13 @@
     "View the PDF (no download)": "ดู PDF (ไม่ต้องดาวน์โหลด)",
     "This document is in several files (ZIP) — download it from the Download Center.": "เอกสารนี้แบ่งเป็นหลายไฟล์ (ZIP) — ดาวน์โหลดได้ที่ศูนย์ดาวน์โหลด",
     "Could not make the document.": "สร้างเอกสารไม่สำเร็จ",
-    "Preparing the PDF to view…": "กำลังเตรียม PDF เพื่อเปิดดู…"
+    "Preparing the PDF to view…": "กำลังเตรียม PDF เพื่อเปิดดู…",
+    "Documents to put in the file": "เลือกเอกสารที่จะรวมในไฟล์",
+    "The summary page is always included. Anything not ticked is left out of the file.": "หน้าสรุปรวมอยู่เสมอ — รายการที่ไม่ได้ติ๊กจะไม่ถูกใส่ในไฟล์",
+    "Proof-of-work documents": "เอกสารหลักฐานการดำเนินงาน",
+    "QR / payment channels": "QR / ช่องทางชำระเงิน",
+    "Transfer slips / proof of payment": "สลิป / หลักฐานการชำระเงิน",
+    "Receipts from the payee's system": "ใบเสร็จจากระบบผู้รับเงิน",
+    "Tick all": "เลือกทั้งหมด",
+    "Untick all": "ไม่เลือกเลย"
 }

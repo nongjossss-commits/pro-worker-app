@@ -28,6 +28,7 @@ class BillNumberSearchAndDocNamesTest extends TestCase
     private ProductionOrder $order;
     private ProductionFinancialGroup $group;
     private int $itemId;
+    private array $orderIds = [];
 
     protected function setUp(): void
     {
@@ -66,7 +67,10 @@ class BillNumberSearchAndDocNamesTest extends TestCase
         $html = $this->get(route('finance.index', ['tab' => 'overview', 'employer_filter_name' => $search]))->assertOk()->getContent();
         preg_match_all('/#(\d+)-(\d+)\s*</', $html, $m);
 
-        return array_values(array_unique(array_map('intval', $m[2])));
+        // only this test's bills (other tests in the suite may leave rows behind)
+        $ours = FinancialTransaction::whereIn('production_order_id', $this->orderIds)->pluck('id')->all();
+
+        return array_values(array_intersect(array_unique(array_map('intval', $m[2])), $ours));
     }
 
     public function test_the_hub_finds_a_bill_by_the_number_it_shows(): void
@@ -74,6 +78,7 @@ class BillNumberSearchAndDocNamesTest extends TestCase
         // another job's 12 bills first: our bills get two-digit ids (13, 14) that the old
         // LIKE search would also have matched inside other numbers (job 1 → "1" in 13, 14…)
         $other = ProductionOrder::create(['employer_id' => $this->order->employer_id, 'status' => 'active', 'project_name' => 'Other job']);
+        $this->orderIds = [$this->order->id, $other->id];
         foreach (range(1, 12) as $i) {
             $this->bill(10, $other->id);
         }
@@ -88,11 +93,14 @@ class BillNumberSearchAndDocNamesTest extends TestCase
         // the job number with another bill's id → nothing (not "any bill containing 1")
         $this->assertSame([], $this->found("#{$a->production_order_id}-99999"));
         // a plain number = that bill, or the bills of that job — nothing that merely contains it
-        $this->assertSame([$b->id], $this->found('#' . $b->id));
-        // "#1" = bill 1 (the other job's first) + the bills of job 1 (this job) — not 10, 11, 12
-        $firstOther = FinancialTransaction::where('production_order_id', $other->id)->min('id');
-        $this->assertSame(1, $this->order->id);
-        $this->assertEqualsCanonicalizing([$firstOther, $a->id, $b->id], $this->found('#1'));
+        // ("#N" = bill N, or the bills of job N — ids differ when the whole suite runs)
+        $exact = fn (int $no) => FinancialTransaction::whereIn('production_order_id', $this->orderIds)
+            ->where(fn ($q) => $q->where('id', $no)->orWhere('production_order_id', $no))->pluck('id')->all();
+        $this->assertContains($b->id, $exact($b->id));
+        $this->assertEqualsCanonicalizing($exact($b->id), $this->found('#' . $b->id));
+        // the job number: its bills (+ a bill with that id) — not bills whose id merely contains it
+        $this->assertContains($a->id, $exact($this->order->id));
+        $this->assertEqualsCanonicalizing($exact($this->order->id), $this->found('#' . $this->order->id));
         // (plain "1" still also searches the employers' ID / tax numbers as text, as before)
 
         // the suggestions show the same number and picking one searches exactly it

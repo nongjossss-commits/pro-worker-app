@@ -471,13 +471,19 @@ class ExpenseClaimController extends Controller
     {
         abort_unless($this->canSee(), 403);
         $mode = $request->input('mode') === 'per_person' ? 'per_person' : 'single';
+        // what to put in (2026-11-30): sent with the ticks of the "documents in the PDF"
+        // window (parts_set marks it was used — nothing ticked = the summary only);
+        // without it, everything as before
+        $parts = $request->boolean('parts_set')
+            ? array_values(array_intersect((array) $request->input('parts', []), array_keys(ExpenseClaimPdfService::PARTS)))
+            : null;
         $task = DownloadTask::create([
             'user_id' => auth()->id(),
             'type' => $mode === 'per_person' ? 'expense_claim_zip' : 'expense_claim_pdf',
             'status' => 'pending',
         ]);
-        ProcessExpenseClaimPdf::dispatchAfterResponse($task->id, $claim->id, $mode);
-        ActivityLogHelper::logAction('download', "สร้างเอกสารใบเบิก {$claim->claim_no} ({$mode})", ExpenseClaim::class, $claim->id, ['task' => $task->id]);
+        ProcessExpenseClaimPdf::dispatchAfterResponse($task->id, $claim->id, $mode, $parts);
+        ActivityLogHelper::logAction('download', "สร้างเอกสารใบเบิก {$claim->claim_no} ({$mode})", ExpenseClaim::class, $claim->id, ['task' => $task->id, 'parts' => $parts ?? 'all']);
 
         if ($request->expectsJson()) {
             return response()->json(['success' => true, 'task_id' => $task->id, 'message' => __('Preparing the document — it downloads by itself when ready (Download Center).')]);

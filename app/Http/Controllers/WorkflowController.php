@@ -2456,6 +2456,13 @@ class WorkflowController extends Controller
             // the latest admin-configured settings (see ApplyWorkflowSettings).
             'workflow_settings_applied' => false,
         ]);
+
+        // แจ้งเข้า / เปลี่ยนนายจ้าง finished for someone still on the Employment History
+        // list (notified out) at another employer → they belong to this employer now,
+        // no 24-hour wait (2026-11-30). Not notified out: the 24-hour move as before.
+        if ($slug === 'notify_in' && $item->employee && $item->employee->terminated_at) {
+            self::catchUpChangeEmployerMove($item->employee->fresh(), 'งานแจ้งเข้า/เปลี่ยนนายจ้างเสร็จสิ้น');
+        }
     }
 
     /**
@@ -3509,5 +3516,93 @@ class WorkflowController extends Controller
             ->with(['order' => fn ($o) => $o->withoutGlobalScope('employerTenancy')->with('employer')])
             ->latest('id')
             ->first();
+    }
+
+    /**
+     * The "แจ้งเข้า / เปลี่ยนนายจ้าง" job an employee who is notified out should
+     * already have been moved to, but wasn't (2026-11-30) — null when there is none,
+     * or when it isn't clear-cut. The rule: an employee on the Employment History
+     * list (notified out) who is on a change-employer card of another employer
+     * belongs to that employer. Cases that slipped through before: put on the new
+     * card while still working at the old employer, then the old employer's
+     * notify-out finished AFTER the new job was finished (only open jobs were
+     * checked), or the 24-hour mover never ran / only looks back 7 days.
+     *
+     * Clear-cut means all of:
+     *   - the employee is notified out (terminated_at set)
+     *   - their LATEST change-employer job (not cancelled, card not cancelled) is
+     *     on a card of another employer
+     *   - that job hasn't already moved them (finished jobs: not yet processed by
+     *     the 24-hour mover)
+     *   - their employer hasn't changed since they were put on that card (Activity
+     *     Log) — so nobody who has since moved on is ever sent back.
+     */
+    public static function pendingChangeEmployerMove(Employee $emp): ?ProductionItem
+    {
+        if (! $emp->terminated_at) {
+            return null;
+        }
+        $item = ProductionItem::query()
+            ->where('employee_id', $emp->id)
+            ->where('status', '!=', 'cancelled')
+            ->whereHas('order', fn ($o) => $o->withoutGlobalScope('employerTenancy')
+                ->where('status', '!=', 'cancelled')
+                ->whereHas('workType', fn ($w) => $w->where('slug', 'notify_in')))
+            ->with(['order' => fn ($o) => $o->withoutGlobalScope('employerTenancy')->with('employer')])
+            ->latest('id')
+            ->first();
+        if (! $item || ! $item->order || (int) $item->order->employer_id === (int) $emp->employer_id) {
+            return null;
+        }
+        if ($item->status === 'completed' && $item->is_transfer_processed) {
+            return null;
+        }
+        $employerChangedSince = \App\Models\ActivityLog::query()
+            ->where('subject_type', Employee::class)
+            ->where('subject_id', $emp->id)
+            ->where('created_at', '>=', $item->created_at)
+            ->whereIn('action', ['update', 'transfer'])
+            ->get(['action', 'properties'])
+            ->contains(fn ($log) => $log->action === 'transfer'
+                || array_key_exists('employer_id', (array) (($log->properties ?? [])['attributes'] ?? [])));
+
+        return $employerChangedSince ? null : $item;
+    }
+
+    /**
+     * Move the employee now if pendingChangeEmployerMove() finds the job. A finished
+     * job is then marked processed, so the 24-hour mover leaves it alone. Returns the
+     * job it moved them to.
+     */
+    public static function catchUpChangeEmployerMove(Employee $emp, string $why = 'แจ้งเข้า/เปลี่ยนนายจ้างใน Workflow'): ?ProductionItem
+    {
+        $item = self::pendingChangeEmployerMove($emp);
+        if (! $item) {
+            return null;
+        }
+        DB::transaction(function () use ($emp, $item, $why) {
+            $oldEmployerId = $emp->employer_id;
+            $oldEmployerName = optional($emp->employer)->getRawOriginal('employerNameTh') ?? 'N/A';
+            $newEmployerName = optional($item->order->employer)->getRawOriginal('employerNameTh') ?? 'N/A';
+            $emp->update([
+                'employer_id' => $item->order->employer_id,
+                'terminated_at' => null,
+                'termination_reason' => null,
+                // keep a Registration / Renewal Resolution status (see rejoinNotifiedOutEmployee)
+                'status' => in_array($emp->status, [null, '', 'resigned'], true) ? 'active' : $emp->status,
+            ]);
+            if ($item->status === 'completed') {
+                $item->update(['is_transfer_processed' => true]);
+            }
+            ActivityLogHelper::logAction('transfer', 'ย้ายลูกจ้าง ' . $emp->getRawOriginal('employeeNameEn') . ' จาก ' . $oldEmployerName . ' ไป ' . $newEmployerName . ' (' . $why . ')', Employee::class, $emp->id, [
+                'old_employer_id' => $oldEmployerId,
+                'old_employer_name' => $oldEmployerName,
+                'new_employer_id' => $item->order->employer_id,
+                'new_employer_name' => $newEmployerName,
+                'production_item_id' => $item->id,
+            ]);
+        });
+
+        return $item;
     }
 }

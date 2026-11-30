@@ -43,6 +43,9 @@ Schedule::command('app:prune-download-files')->hourly();
 // does not load — so it never ran. Only jobs completed in the last 7 days
 // (see the command).
 Schedule::command('app:process-employee-transfers')->hourly();
+// …and every night: anyone still notified out at the old employer although they are on a
+// change-employer card of a new employer is moved there (2026-11-30, see the command)
+Schedule::command('app:repair-missed-notify-in-transfers --apply')->dailyAt('02:30');
 Schedule::command('app:prune-orphan-files')->dailyAt('03:30');
 // Replaced / removed attachments are kept 30 days, then deleted (App\Support\AttachmentArchive)
 Schedule::command('app:prune-attachment-archive')->dailyAt('03:45');

@@ -60,6 +60,7 @@
 <h5>5. Notify In / Change Employer via Workflow</h5>
 <div class="manual-step">
     Besides the transfer button here, you can add an employee from this list to the <strong>Notify In / Change Employer</strong> tab in Workflow — they are moved to the new employer and the notified-out status is cleared immediately.
+    · if the job at the new employer was finished before the notify-out, they still move at once · every night the system checks back for anyone still on this list while on a change-employer card of a new employer and moves them (not anyone whose employer was changed elsewhere after they were put on that card)
 </div>
 
 <h5>6. Move attachment files (Super Admin)</h5>

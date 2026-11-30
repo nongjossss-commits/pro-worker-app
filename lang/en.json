@@ -3673,5 +3673,13 @@
     "View the PDF (no download)": "View the PDF (no download)",
     "This document is in several files (ZIP) — download it from the Download Center.": "This document is in several files (ZIP) — download it from the Download Center.",
     "Could not make the document.": "Could not make the document.",
-    "Preparing the PDF to view…": "Preparing the PDF to view…"
+    "Preparing the PDF to view…": "Preparing the PDF to view…",
+    "Documents to put in the file": "Documents to put in the file",
+    "The summary page is always included. Anything not ticked is left out of the file.": "The summary page is always included. Anything not ticked is left out of the file.",
+    "Proof-of-work documents": "Proof-of-work documents",
+    "QR / payment channels": "QR / payment channels",
+    "Transfer slips / proof of payment": "Transfer slips / proof of payment",
+    "Receipts from the payee's system": "Receipts from the payee's system",
+    "Tick all": "Tick all",
+    "Untick all": "Untick all"
 }

@@ -45,6 +45,37 @@ class ExpenseClaimPdfService
     public array $notes = [];
 
     /**
+     * What goes in besides the summary page (2026-11-30) — the user ticks them when
+     * downloading / viewing; anything not ticked is left out of the file.
+     */
+    public const PARTS = [
+        'approval' => 'เอกสารอนุมัติที่ลงนาม',
+        'qr' => 'QR / ช่องทางชำระเงิน',
+        'slips' => 'สลิป / หลักฐานการชำระเงิน',
+        'receipts' => 'ใบเสร็จจากระบบผู้รับเงิน',
+        'evidence' => 'หลักฐานการดำเนินงาน',
+    ];
+
+    /** @var array<string,bool> */
+    protected array $include = [];
+
+    /** [] (or nothing ticked-list given) = everything, as before; else only the listed parts */
+    public static function normalizeParts(?array $parts): array
+    {
+        $out = [];
+        foreach (array_keys(self::PARTS) as $k) {
+            $out[$k] = $parts === null || in_array($k, $parts, true);
+        }
+
+        return $out;
+    }
+
+    protected function wants(string $part): bool
+    {
+        return $this->include[$part] ?? true;
+    }
+
+    /**
      * Build the document on disk (2026-11-28) — run in the background by
      * ProcessExpenseClaimPdf, like the employee downloads.
      *
@@ -57,11 +88,17 @@ class ExpenseClaimPdfService
      * @param  callable|null  $tick  fn(int $done, int $total) — progress
      * @return array{0: string, 1: string} [file path, extension]
      */
-    public function toFile(ExpenseClaim $claim, Collection $expenses, array $groups, string $mode, string $dir, ?callable $tick = null): array
+    public function toFile(ExpenseClaim $claim, Collection $expenses, array $groups, string $mode, string $dir, ?callable $tick = null, ?array $parts = null): array
     {
         $this->notes = [];
+        $this->include = self::normalizeParts($parts);
         $this->accent = $this->brandRgb();
         $this->footer = (BrandService::current()['app_name'] ?? config('app.name')) . ' · ใบเบิกค่าใช้จ่าย ' . $claim->claim_no . ' · พิมพ์ ' . now()->format('d/m/Y H:i');
+        // say on every page what was left out on purpose, so nobody takes it for missing
+        $left = array_values(array_intersect_key(self::PARTS, array_filter($this->include, fn ($on) => ! $on)));
+        if ($left) {
+            $this->footer .= ' · ไม่รวม: ' . implode(', ', $left);
+        }
         $this->numberChannels($groups);
         // in the order of the list on the summary page (by channel, then person)
         $people = $this->orderedPeople($groups, $expenses);
@@ -103,8 +140,10 @@ class ExpenseClaimPdfService
             $this->approvalDocPages($pdf, $claim);
             $step();
             foreach ($groups as $g) {
-                if ($g['channel']) {
+                if ($g['channel'] && $this->wants('qr')) {
                     $this->channelPages($pdf, $claim, $g['channel'], $g['expenses'], $g['total']);
+                } elseif ($g['channel']) { // QR not ticked: only the slips / receipts (if ticked)
+                    $this->proofPages($pdf, $claim, $g['channel']->id, 'ช่องทาง #' . ($this->channelNo[$g['channel']->id] ?? '?'));
                 } else {
                     $this->proofPages($pdf, $claim, null, 'ไม่ระบุช่องทาง');
                 }
@@ -167,7 +206,11 @@ class ExpenseClaimPdfService
             $this->personPages($pdf, $claim, $personExpenses, true); // a file of its own: always the person's page
             foreach ($personExpenses->pluck('paymentChannel')->filter()->unique('id') as $channel) {
                 $members = $expenses->where('payment_channel_id', $channel->id);
-                $this->channelPages($pdf, $claim, $channel, $members, round((float) $members->sum('total'), 2));
+                if ($this->wants('qr')) {
+                    $this->channelPages($pdf, $claim, $channel, $members, round((float) $members->sum('total'), 2));
+                } else {
+                    $this->proofPages($pdf, $claim, $channel->id, 'ช่องทาง #' . ($this->channelNo[$channel->id] ?? '?'));
+                }
             }
             $emp = $personExpenses->first()->employee;
             $name = $emp ? ($emp->getRawOriginal('employeeNameEn') ?: $emp->employeeNameTh) : ('employee_' . $personExpenses->first()->employee_id);
@@ -513,7 +556,7 @@ class ExpenseClaimPdfService
             $this->font($pdf, 9);
             $pdf->SetTextColor(...$this->shade($this->accent, -0.15));
             $pdf->SetXY($ix, $yy + 0.3);
-            $pdf->Cell($iw, 4, $this->t('แนบหลักฐาน ' . $files . ' ไฟล์ (หน้าถัดไปของเอกสาร)'), 0, 0);
+            $pdf->Cell($iw, 4, $this->t('แนบหลักฐาน ' . $files . ' ไฟล์ ' . ($this->wants('evidence') ? '(หน้าถัดไปของเอกสาร)' : '(ไม่รวมในไฟล์นี้)')), 0, 0);
         }
         // what was spent
         $mx = 97;
@@ -690,6 +733,9 @@ class ExpenseClaimPdfService
     protected function proofPages(Fpdi $pdf, ExpenseClaim $claim, ?int $channelId, string $label): void
     {
         foreach (['slip' => 'สลิป / หลักฐานการชำระเงิน', 'receipt' => 'ใบเสร็จจากระบบผู้รับเงิน'] as $kind => $kindLabel) {
+            if (! $this->wants($kind === 'slip' ? 'slips' : 'receipts')) {
+                continue;
+            }
             foreach ($claim->proofs->where('payment_channel_id', $channelId)->where('kind', $kind) as $p) {
                 $path = Storage::disk('local')->path($p->path);
                 $fk = file_exists($path) ? $this->fileKind($path) : null;
@@ -716,7 +762,9 @@ class ExpenseClaimPdfService
      */
     protected function personPages(Fpdi $pdf, ExpenseClaim $claim, Collection $personExpenses, bool $always = false): void
     {
-        $files = $personExpenses->flatMap(fn ($e) => $e->files->map(fn ($f) => [$e, $f]))->values();
+        $files = $this->wants('evidence')
+            ? $personExpenses->flatMap(fn ($e) => $e->files->map(fn ($f) => [$e, $f]))->values()
+            : collect();
         if ($files->isEmpty() && ! $always) {
             return;
         }
@@ -1064,7 +1112,7 @@ class ExpenseClaimPdfService
     /** The scanned approval signed on paper, after the cover (2026-11-28). */
     protected function approvalDocPages(Fpdi $pdf, ExpenseClaim $claim): void
     {
-        if ($claim->approval_method !== 'paper' || ! $claim->approval_doc_path) {
+        if (! $this->wants('approval') || $claim->approval_method !== 'paper' || ! $claim->approval_doc_path) {
             return;
         }
         $path = Storage::disk('local')->path($claim->approval_doc_path);

@@ -84,9 +84,9 @@ class EmployeeExpensesTest extends TestCase
      * The claim document is made in the background (Download Center, 2026-11-28):
      * start it, let it run (after the response), and give back the finished file.
      */
-    private function claimDoc(ExpenseClaim $claim, string $mode = 'single'): string
+    private function claimDoc(ExpenseClaim $claim, string $mode = 'single', array $params = []): string
     {
-        $res = $this->postJson(route('expense-claims.pdf', $claim), $mode === 'per_person' ? ['mode' => 'per_person'] : [])->assertOk()->json();
+        $res = $this->postJson(route('expense-claims.pdf', $claim), ($mode === 'per_person' ? ['mode' => 'per_person'] : []) + $params)->assertOk()->json();
         $task = \App\Models\DownloadTask::findOrFail($res['task_id']);
         $this->assertSame('completed', $task->status, (string) $task->error_message);
         $this->assertSame($mode === 'per_person' ? 'expense_claim_zip' : 'expense_claim_pdf', $task->type);
@@ -353,7 +353,7 @@ class EmployeeExpensesTest extends TestCase
         $this->get(route('expense-claims.show', $claim))->assertOk()->assertSee($claim->claim_no)->assertSee('ค่าเปลี่ยนนายจ้าง');
         // View PDF (2026-11-30): the list and the claim page have a "view, don't download" button —
         // the same background PDF, opened in the viewer (data-bg-view)
-        $viewForm = 'action="' . route('expense-claims.pdf', $claim) . '" data-bg-view="' . $claim->claim_no . '"';
+        $viewForm = 'action="' . route('expense-claims.pdf', $claim) . '" data-pdf-parts data-bg-view="' . $claim->claim_no . '"';
         $this->assertStringContainsString($viewForm, $this->get(route('expense-claims.show', $claim))->getContent());
         $this->assertStringContainsString($viewForm, $this->get(route('expense-claims.index'))->getContent());
 
@@ -369,6 +369,54 @@ class EmployeeExpensesTest extends TestCase
         $z = new \ZipArchive();
         $this->assertTrue($z->open($path) === true);
         $this->assertSame(3, $z->numFiles, 'summary + one PDF per person');
+        $z->close();
+    }
+
+    /** 2026-11-30: the user ticks what goes in the file besides the summary page */
+    public function test_claim_pdf_only_the_ticked_documents(): void
+    {
+        $a = $this->workflowItem();
+        $b = $this->workflowItem();
+        $this->record($a)->assertOk(); // 2 pictures of proof of work
+        $this->record($b, ['evidence' => [UploadedFile::fake()->create('scan.pdf', 5, 'application/pdf')]])->assertOk();
+        $this->postJson(route('expense-claims.store'), ['expense_ids' => EmployeeExpense::pluck('id')->all()])->assertOk();
+        $claim = ExpenseClaim::first();
+        $this->approveByAnother($claim);
+        $this->attachSlips($claim); // a slip for each of the 2 channels
+
+        // the window to tick them is on the claim page and the list
+        foreach ([route('expense-claims.show', $claim), route('expense-claims.index')] as $url) {
+            $html = $this->get($url)->assertOk()->getContent();
+            $this->assertStringContainsString('id="claimPdfPartsModal"', $html);
+            foreach (['evidence', 'qr', 'slips', 'receipts', 'approval'] as $part) {
+                $this->assertStringContainsString('value="' . $part . '" id="claimPart_' . $part . '"', $html);
+            }
+        }
+
+        $pages = fn (string $path) => preg_match_all('/\/Type\s*\/Page[^s]/', file_get_contents($path));
+        // nothing chosen (as before): summary + 2 channel pages + 2 slips + a (2) + b (2) = 9
+        $this->assertSame(9, $pages($this->claimDoc($claim)));
+        // everything ticked = the same
+        $this->assertSame(9, $pages($this->claimDoc($claim, 'single', ['parts_set' => 1, 'parts' => ['evidence', 'qr', 'slips', 'receipts', 'approval']])));
+        // nothing ticked: the summary only
+        $this->assertSame(1, $pages($this->claimDoc($claim, 'single', ['parts_set' => 1])));
+        // only the QR pages
+        $this->assertSame(3, $pages($this->claimDoc($claim, 'single', ['parts_set' => 1, 'parts' => ['qr']])));
+        // only the slips (no QR pages)
+        $this->assertSame(3, $pages($this->claimDoc($claim, 'single', ['parts_set' => 1, 'parts' => ['slips']])));
+        // only the proof of work
+        $this->assertSame(5, $pages($this->claimDoc($claim, 'single', ['parts_set' => 1, 'parts' => ['evidence']])));
+        // QR + slips, no proof of work, an unknown part ignored
+        $this->assertSame(5, $pages($this->claimDoc($claim, 'single', ['parts_set' => 1, 'parts' => ['qr', 'slips', 'nonsense']])));
+
+        // per person: still the summary + one PDF each; with nothing ticked each is just the person's page
+        $path = $this->claimDoc($claim, 'per_person', ['parts_set' => 1]);
+        $z = new \ZipArchive();
+        $this->assertTrue($z->open($path) === true);
+        $this->assertSame(3, $z->numFiles);
+        for ($i = 1; $i < $z->numFiles; $i++) {
+            $this->assertSame(1, preg_match_all('/\/Type\s*\/Page[^s]/', $z->getFromIndex($i)), $z->getNameIndex($i));
+        }
         $z->close();
     }
 

@@ -86,6 +86,11 @@ class EmployeeObserver
                 $changeJob = \App\Http\Controllers\WorkflowController::openChangeEmployerJob($employee->id, 'notify_in', $employee->employer_id);
                 if ($changeJob && $changeJob->order) {
                     \App\Http\Controllers\WorkflowController::rejoinNotifiedOutEmployee($employee->id, $changeJob->order);
+                } else {
+                    // the change-employer job at the new employer is already FINISHED
+                    // (put on it while still working here, notified out afterwards) —
+                    // it belongs there too (2026-11-30)
+                    \App\Http\Controllers\WorkflowController::catchUpChangeEmployerMove($employee->fresh(), 'แจ้งออกหลังงานแจ้งเข้า/เปลี่ยนนายจ้างเสร็จแล้ว');
                 }
             } catch (\Throwable $e) {
                 Log::error("Change-employer move after notify-out failed for employee {$employee->id}: " . $e->getMessage());

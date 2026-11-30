@@ -2628,5 +2628,13 @@
     "View PDF": "PDF ကြည့်ရန်",
     "This document is in several files (ZIP) — download it from the Download Center.": "ဤစာရွက်စာတမ်းကို ဖိုင်များစွာ (ZIP) ဖြင့်ခွဲထားသည် — Download Center မှ ဒေါင်းလုဒ်လုပ်ပါ။",
     "Could not make the document.": "စာရွက်စာတမ်း ပြုလုပ်၍ မရပါ။",
-    "Preparing the PDF to view…": "ကြည့်ရန် PDF ကို ပြင်ဆင်နေသည်…"
+    "Preparing the PDF to view…": "ကြည့်ရန် PDF ကို ပြင်ဆင်နေသည်…",
+    "Documents to put in the file": "ဖိုင်ထဲ ထည့်မည့် စာရွက်စာတမ်းများ",
+    "The summary page is always included. Anything not ticked is left out of the file.": "အကျဉ်းချုပ်စာမျက်နှာ အမြဲပါသည် — အမှန်ခြစ်မထားသည်များကို ဖိုင်ထဲ မထည့်ပါ။",
+    "Proof-of-work documents": "လုပ်ငန်းဆောင်ရွက်မှု အထောက်အထားများ",
+    "QR / payment channels": "QR / ငွေပေးချေမှုလမ်းကြောင်းများ",
+    "Transfer slips / proof of payment": "ငွေလွှဲစလစ် / ငွေပေးချေမှု အထောက်အထား",
+    "Receipts from the payee's system": "ငွေလက်ခံသူစနစ်မှ ပြေစာများ",
+    "Tick all": "အားလုံးရွေးရန်",
+    "Untick all": "အားလုံးဖြုတ်ရန်"
 }

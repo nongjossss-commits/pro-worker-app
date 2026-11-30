@@ -28,11 +28,11 @@
             <a href="{{ $backUrl }}" class="btn btn-secondary btn-sm fw-semibold px-3" data-claim-back><i class="bi bi-arrow-left-circle-fill me-1"></i>{{ __('Back to expense claims') }}</a>
             {{-- made in the background; the Download Center downloads it when ready (2026-11-28) --}}
             {{-- view it right here, nothing downloaded — e.g. the approver checks it, then approves below (2026-11-30) --}}
-            <form method="POST" action="{{ route('expense-claims.pdf', $claim) }}" data-bg-view="{{ $claim->claim_no }}" class="d-inline">@csrf
+            <form method="POST" action="{{ route('expense-claims.pdf', $claim) }}" data-pdf-parts data-bg-view="{{ $claim->claim_no }}" class="d-inline">@csrf
                 <button class="btn btn-outline-secondary btn-sm"><i class="bi bi-file-earmark-richtext me-1"></i>{{ __('View PDF') }}</button></form>
-            <form method="POST" action="{{ route('expense-claims.pdf', $claim) }}" data-bg-download class="d-inline">@csrf
+            <form method="POST" action="{{ route('expense-claims.pdf', $claim) }}" data-pdf-parts data-bg-download class="d-inline">@csrf
                 <button class="btn btn-danger btn-sm"><i class="bi bi-file-earmark-pdf me-1"></i>{{ __('PDF — everything in one file') }}</button></form>
-            <form method="POST" action="{{ route('expense-claims.pdf', $claim) }}" data-bg-download class="d-inline">@csrf<input type="hidden" name="mode" value="per_person">
+            <form method="POST" action="{{ route('expense-claims.pdf', $claim) }}" data-pdf-parts data-bg-download class="d-inline">@csrf<input type="hidden" name="mode" value="per_person">
                 <button class="btn btn-outline-danger btn-sm"><i class="bi bi-file-zip me-1"></i>{{ __('ZIP — one PDF per person') }}</button></form>
         </div>
     </div>
@@ -364,4 +364,6 @@ document.addEventListener('attach-box:changed', function () {
 });
 </script>
 @endpush
+{{-- what goes in the PDF: ticked when pressing View PDF / PDF / ZIP (2026-11-30) --}}
+@include('expense_claims._pdf_parts')
 @endsection

@@ -134,7 +134,9 @@ class WorkflowSearchAndTeamsTest extends TestCase
 
         $stuck = Employee::factory()->create(['employer_id' => $old->id, 'terminated_at' => '2026-07-21', 'status' => 'resigned']);
         ProductionItem::create(['production_order_id' => $card->id, 'employee_id' => $stuck->id, 'status' => 'completed', 'completed_at' => '2026-07-23 10:00:00', 'is_transfer_processed' => false]);
-        // notified out AFTER the job finished → a separate, later event: left alone
+        // notified out AFTER the job finished (the old employer's notify-out done late) —
+        // since 2026-11-30 they belong to the new employer too (the owner's rule: on the
+        // change-employer card of a new employer + notified out = moved there)
         $later = Employee::factory()->create(['employer_id' => $old->id, 'terminated_at' => '2026-09-01']);
         ProductionItem::create(['production_order_id' => $card->id, 'employee_id' => $later->id, 'status' => 'completed', 'completed_at' => '2026-07-23 10:00:00', 'is_transfer_processed' => false]);
         // not notified out (already moved / working elsewhere) → left alone
@@ -149,7 +151,8 @@ class WorkflowSearchAndTeamsTest extends TestCase
         $this->assertSame($this->employer->id, $fresh->employer_id);
         $this->assertNull($fresh->terminated_at);
         $this->assertSame('active', $fresh->status);
-        $this->assertSame($old->id, $later->fresh()->employer_id);
+        $this->assertSame($this->employer->id, $later->fresh()->employer_id);
+        $this->assertNull($later->fresh()->terminated_at);
         $this->assertSame($old->id, $active->fresh()->employer_id);
     }
 }

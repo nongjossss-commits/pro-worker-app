@@ -2628,5 +2628,13 @@
     "View PDF": "查看 PDF",
     "This document is in several files (ZIP) — download it from the Download Center.": "此文件分为多个文件（ZIP）——请到下载中心下载。",
     "Could not make the document.": "无法生成文件。",
-    "Preparing the PDF to view…": "正在准备 PDF 以供查看…"
+    "Preparing the PDF to view…": "正在准备 PDF 以供查看…",
+    "Documents to put in the file": "要放入文件的单据",
+    "The summary page is always included. Anything not ticked is left out of the file.": "汇总页始终包含——未勾选的项目不会放入文件。",
+    "Proof-of-work documents": "办理工作凭证",
+    "QR / payment channels": "二维码 / 付款渠道",
+    "Transfer slips / proof of payment": "转账单 / 付款凭证",
+    "Receipts from the payee's system": "收款方系统的收据",
+    "Tick all": "全选",
+    "Untick all": "全不选"
 }

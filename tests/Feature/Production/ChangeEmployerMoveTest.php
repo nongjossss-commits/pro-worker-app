@@ -161,4 +161,77 @@ class ChangeEmployerMoveTest extends TestCase
         $this->assertMovedToNew($e);
         $this->assertSame('pending', $item->fresh()->status, 'the job itself is left as it is');
     }
+
+    /** 2026-11-30: the change-employer job at the new employer was FINISHED before the notify-out */
+    public function test_new_job_finished_first_then_notified_out_by_hand_or_by_the_notify_out_job_moves(): void
+    {
+        // by hand
+        $a = Employee::factory()->create(['employer_id' => $this->old->id, 'status' => 'active']);
+        $card = $this->addToChangeEmployer($a);
+        $aJob = ProductionItem::where('production_order_id', $card->id)->where('employee_id', $a->id)->firstOrFail();
+        $this->postJson(route('workflow.item.finalize', $aJob->id))->assertOk();
+        $this->assertSame($this->old->id, $a->fresh()->employer_id, 'still working at the old one: the 24-hour move as before');
+        $this->post(route('employees.terminate', $a), ['termination_date' => now()->subDays(10)->toDateString()]); // back-dated
+        $this->assertMovedToNew($a);
+        $this->assertTrue((bool) $aJob->fresh()->is_transfer_processed, 'the 24-hour mover leaves it alone');
+
+        // by finishing the old employer's notify-out job afterwards
+        $b = Employee::factory()->create(['employer_id' => $this->old->id, 'status' => 'active']);
+        $this->addToChangeEmployer($b);
+        $bJob = ProductionItem::where('production_order_id', $card->id)->where('employee_id', $b->id)->firstOrFail();
+        $this->postJson(route('workflow.item.finalize', $bJob->id))->assertOk();
+        $out = $this->notifyOutJob($b);
+        $this->postJson(route('workflow.item.finalize', $out->id))->assertOk();
+        $this->assertMovedToNew($b);
+        $this->assertSame('completed', $out->fresh()->status);
+    }
+
+    public function test_finishing_the_change_employer_job_of_someone_still_notified_out_moves_them_at_once(): void
+    {
+        $e = Employee::factory()->create(['employer_id' => $this->old->id, 'status' => 'active']);
+        $card = ProductionOrder::create(['employer_id' => $this->new->id, 'work_type_id' => $this->in->id, 'type' => 'employer', 'status' => 'active']);
+        $item = ProductionItem::create(['production_order_id' => $card->id, 'employee_id' => $e->id, 'status' => 'pending']);
+        Employee::withoutEvents(fn () => $e->update(['terminated_at' => now()->subWeek(), 'status' => 'resigned'])); // slipped through
+
+        $this->postJson(route('workflow.item.finalize', $item->id))->assertOk();
+        $this->assertMovedToNew($e);
+        $this->assertTrue((bool) $item->fresh()->is_transfer_processed);
+    }
+
+    public function test_repair_finds_finished_jobs_left_behind_and_never_sends_back_who_moved_on(): void
+    {
+        // finished change-employer job, never moved, notified out (back-dated / after the job) — stuck
+        $stuck = Employee::factory()->create(['employer_id' => $this->old->id, 'status' => 'active']);
+        $card = ProductionOrder::create(['employer_id' => $this->new->id, 'work_type_id' => $this->in->id, 'type' => 'employer', 'status' => 'active']);
+        $job = ProductionItem::withoutEvents(fn () => ProductionItem::create(['production_order_id' => $card->id, 'employee_id' => $stuck->id, 'status' => 'completed', 'completed_at' => now()->subMonths(2)]));
+        Employee::withoutEvents(fn () => $stuck->update(['terminated_at' => now()->subMonth(), 'status' => 'resigned']));
+
+        // moved on: put on the new employer's card long ago, then their employer was changed
+        // (to a third one) and they were notified out there — must NOT go back to the new one
+        $third = Employer::factory()->create();
+        $movedOn = Employee::factory()->create(['employer_id' => $this->old->id, 'status' => 'active']);
+        $oldJob = ProductionItem::create(['production_order_id' => $card->id, 'employee_id' => $movedOn->id, 'status' => 'completed', 'completed_at' => now()->subMonths(3)]);
+        $this->travel(1)->minutes();
+        $movedOn->update(['employer_id' => $third->id]); // logged in the Activity Log
+        Employee::withoutEvents(fn () => $movedOn->update(['terminated_at' => now()->subWeek(), 'status' => 'resigned']));
+
+        // a cancelled job doesn't count
+        $cancelled = Employee::factory()->create(['employer_id' => $this->old->id, 'status' => 'resigned', 'terminated_at' => now()->subWeek()]);
+        ProductionItem::create(['production_order_id' => $card->id, 'employee_id' => $cancelled->id, 'status' => 'cancelled']);
+
+        $this->artisan('app:repair-missed-notify-in-transfers')->assertSuccessful();
+        $this->assertSame($this->old->id, $stuck->fresh()->employer_id, 'dry run changes nothing');
+
+        $this->artisan('app:repair-missed-notify-in-transfers', ['--apply' => true])->assertSuccessful();
+        $this->assertMovedToNew($stuck);
+        $this->assertTrue((bool) $job->fresh()->is_transfer_processed);
+        $this->assertSame($third->id, $movedOn->fresh()->employer_id, 'moved on: left alone');
+        $this->assertNotNull($movedOn->fresh()->terminated_at);
+        $this->assertSame($this->old->id, $cancelled->fresh()->employer_id);
+        $this->assertNotNull($cancelled->fresh()->terminated_at);
+
+        // it runs by itself every night
+        $events = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())->map->command->implode("\n");
+        $this->assertStringContainsString('app:repair-missed-notify-in-transfers --apply', $events);
+    }
 }
