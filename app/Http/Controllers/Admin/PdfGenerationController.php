@@ -70,7 +70,9 @@ class PdfGenerationController extends Controller
             'employers' => $employers,
             'importers' => $importers,
             'delegates' => $delegates,
-            'redirect_url' => $redirectUrl
+            'redirect_url' => $redirectUrl,
+            // a page may send where each employee was ticked itself (2026-12-01)
+            'request_contexts' => $request->input('request_contexts'),
         ]);
     }
 
@@ -153,6 +155,14 @@ class PdfGenerationController extends Controller
         $targetImporterEmployerId = $request->input('target_importer_employer_id');
         $targetDelegateId = $request->input('target_delegate_id');
         $redirectUrl = $request->input('redirect_url', route('employees.index'));
+
+        // Where each employee was ticked (job card / resolution tab) — "เลขที่คำขอ" then
+        // comes from that card; nothing sent = the employee's own number (2026-12-01)
+        $contexts = $request->input('request_contexts');
+        if (is_string($contexts)) {
+            $contexts = json_decode($contexts, true);
+        }
+        $this->pdfService->setRequestContexts(is_array($contexts) ? $contexts : []);
 
         // Force Synchronous Processing for ALL counts
         return $this->processSynchronously($employeeIds, $templateId, $outputType, $slotName, $targetEmployerId, $targetImporterId, $targetDelegateId, $redirectUrl, $targetImporterSource, $targetImporterEmployerId);

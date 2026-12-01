@@ -59,6 +59,10 @@
     In the employee/employer menu — click "Generate Document" → select a template → the system fills in the data automatically
 </div>
 
+<div class="manual-tip">
+    <strong>The "Request No" field (2026-12-01):</strong> each menu keeps its own request number on its job card — one employee can have different numbers in different menus / tabs · printing uses the number of <strong>the menu the employee was ticked in</strong>: a Workflow / Pre-Production card = that job card's number · Registration / Renewal Resolution = that tab's number · the Employees menu = the employee record's number · a card with no number prints blank (never another menu's number) · ticking the person again in another menu makes that menu count
+</div>
+
 <h5>4. Print a document via Quick Print (for templates that don't need employee data)</h5>
 <div class="manual-step">
     <ol class="mb-0">

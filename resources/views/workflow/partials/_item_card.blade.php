@@ -133,6 +133,7 @@
                            type="checkbox"
                        value="{{ $item->employee_id ?? '' }}"
                        id="check_{{ $item->id }}"
+                       data-request-context="item:{{ $item->id }}"
                        data-employee-id="{{ $item->employee_id ?? '' }}"
                        data-employer-id="{{ $order->employer_id ?? '' }}"
                        data-name-th="{{ $item->employee->employeeNameTh ?? '' }}"

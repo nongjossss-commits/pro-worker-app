@@ -1592,6 +1592,7 @@ class RenewalController extends Controller
                 'insurance_type' => $emp->insurance_type,
                 'passport' => $emp->employeePassport,
                 'production_item_id' => '',
+                'request_ctx' => 'tab:' . $this->currentTab->id, // its "เลขที่คำขอ" is this tab's (2026-12-01)
                 'locked_completed' => $emp->status === 'renewal_completed',
                 // Drives the "which statuses do you want to select?" prompt
                 // in smartEmployerSelectAll() — see that function's docblock.
@@ -1673,6 +1674,7 @@ class RenewalController extends Controller
                     'insurance_type' => $emp->insurance_type,
                     'passport' => $emp->employeePassport,
                     'production_item_id' => '',
+                    'request_ctx' => 'tab:' . $this->currentTab->id, // its "เลขที่คำขอ" is this tab's (2026-12-01)
                     'locked_completed' => $link->status === 'renewal_completed',
                     // Drives the "which statuses do you want to select?" prompt
                     // in smartEmployerSelectAll() — see that function's docblock.

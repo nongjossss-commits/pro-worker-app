@@ -53,6 +53,25 @@ class PdfGeneratorService
         return $d->format('d') . ' ' . strtoupper($d->format('M')) . ' ' . ($d->year + $yearAdjust);
     }
 
+    /**
+     * Where each employee was picked: [employee id => "item:{id}" | "tab:{id}"] — so
+     * "เลขที่คำขอ" comes from that menu's job card (App\Support\RequestNumberContext).
+     * Empty = the employee record's own number, as before (2026-12-01).
+     */
+    protected array $requestContexts = [];
+
+    public function setRequestContexts(array $contexts): static
+    {
+        $this->requestContexts = [];
+        foreach ($contexts as $employeeId => $ctx) {
+            if (is_numeric($employeeId) && is_string($ctx) && \App\Support\RequestNumberContext::parse($ctx)[0]) {
+                $this->requestContexts[(int) $employeeId] = $ctx;
+            }
+        }
+
+        return $this;
+    }
+
     public function __construct(SignatureGeneratorService $signatureService)
     {
         // Path to Thai font (Assumes font files exist in public/fonts)
@@ -1557,6 +1576,12 @@ class PdfGeneratorService
 
     protected function resolveValue(Employee $employee, $key, PdfTemplate $template = null, ?Employer $effectiveEmployer = null, ?\App\Models\Importer $targetImporter = null, ?\App\Models\Delegate $targetDelegate = null)
     {
+        // เลขที่คำขอ: from the job card / resolution tab the employee was picked in;
+        // picked in the Employees menu → the employee's own number (2026-12-01)
+        if ($key === 'request_number') {
+            return (string) (\App\Support\RequestNumberContext::resolve($employee, $this->requestContexts[$employee->id] ?? null) ?? '');
+        }
+
         // 1. Handle Witness Fields
         if (str_starts_with($key, 'witness_')) {
             // key format: witness_1.name_th

@@ -103,6 +103,7 @@ class PdfRedirectionTest extends TestCase
 
         // Mock PdfGeneratorService to throw exception
         $this->mock(\App\Services\PdfGeneratorService::class, function ($mock) {
+            $mock->shouldReceive('setRequestContexts')->andReturnSelf(); // where each employee was ticked (2026-12-01)
             $mock->shouldReceive('generateSinglePdf')->andThrow(new \Exception('Mocked Failure'));
             $mock->shouldReceive('generateFilename')->andReturn('test.pdf');
         });

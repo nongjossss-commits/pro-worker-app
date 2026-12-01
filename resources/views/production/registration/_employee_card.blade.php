@@ -213,7 +213,8 @@
                            data-employer-name="{{ $employee->employer->employerNameTh ?? 'N/A' }}"
                            data-insurance-type="{{ $employee->insurance_type }}"
                            data-passport="{{ $employee->employeePassport }}"
-                           data-production-item-id="{{ isset($employee->production_item) ? $employee->production_item->id : '' }}">
+                           data-production-item-id="{{ isset($employee->production_item) ? $employee->production_item->id : '' }}"
+                           data-request-context="{{ isset($employee->production_item) ? 'item:' . $employee->production_item->id : ((request()->is('production/registration*') || request()->is('production/renewal*')) && $currentTab ? 'tab:' . $currentTab->id : '') }}">
                 </div>
                 @endcan
 

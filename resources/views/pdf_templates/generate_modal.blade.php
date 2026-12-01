@@ -23,6 +23,9 @@
                         @foreach($employees as $id)
                             <input type="hidden" name="employees[]" value="{{ $id }}" class="hidden-employee-id">
                         @endforeach
+                        {{-- where each employee was ticked (job card / resolution tab) — the "เลขที่คำขอ"
+                             of that card is printed; filled below from the remembered selection (2026-12-01) --}}
+                        <input type="hidden" name="request_contexts" id="requestContextsInput" value="{{ is_string($request_contexts ?? null) ? $request_contexts : json_encode($request_contexts ?? new \stdClass) }}">
 
                         @php
                             $filterEmployerOptions = collect([]);
@@ -630,7 +633,8 @@
                                 target_importer_id: this.targetImporterId,
                                 target_importer_source: this.targetImporterSource,
                                 target_importer_employer_id: this.targetImporterEmployerId,
-                                target_delegate_id: this.targetDelegateId
+                                target_delegate_id: this.targetDelegateId,
+                                request_contexts: document.getElementById('requestContextsInput')?.value || ''
                             })
                         });
 
@@ -774,6 +778,26 @@
             }
         }));
     });
+</script>
+@endpush
+@push('scripts')
+<script>
+// "เลขที่คำขอ" of the card each employee was ticked on (Workflow / Pre-Production job card,
+// Registration / Renewal tab) — taken from the remembered selection; an employee ticked in
+// the Employees menu has none → their own number is printed (2026-12-01)
+document.addEventListener('DOMContentLoaded', function () {
+    const input = document.getElementById('requestContextsInput');
+    if (!input) return;
+    let map = {};
+    try { map = JSON.parse(input.value || '{}') || {}; } catch (e) { map = {}; }
+    const ids = Array.from(document.querySelectorAll('.hidden-employee-id')).map(i => String(i.value));
+    const picked = (window.getGlobalSelectedData ? window.getGlobalSelectedData() : []);
+    picked.forEach(function (row) {
+        const id = String(row.id);
+        if (ids.includes(id) && row.request_ctx && !map[id]) map[id] = row.request_ctx;
+    });
+    input.value = JSON.stringify(map);
+});
 </script>
 @endpush
 @endsection

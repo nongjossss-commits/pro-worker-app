@@ -866,7 +866,10 @@ document.addEventListener('DOMContentLoaded', function () {
             gender: cb.dataset.gender || '',
             insurance_type: cb.dataset.insuranceType || '',
             passport: cb.dataset.passport || '',
-            production_item_id: cb.dataset.productionItemId || ''
+            production_item_id: cb.dataset.productionItemId || '',
+            // which job card / resolution tab it was ticked on — its "เลขที่คำขอ" is printed
+            // (App\Support\RequestNumberContext); none = the Employees menu (2026-12-01)
+            request_ctx: cb.dataset.requestContext || (cb.dataset.productionItemId ? 'item:' + cb.dataset.productionItemId : '')
         };
     }
 
@@ -1360,6 +1363,10 @@ window.smartEmployerSelectAll = function (masterCb, endpointUrl, opts = {}) {
 
         const applySelection = (chosenItems) => {
             if (isChecked) {
+                // the card each one was ticked on (2026-12-01) — see getEmployeeData()
+                chosenItems.forEach(i => {
+                    if (!i.request_ctx) i.request_ctx = i.production_item_id ? 'item:' + i.production_item_id : (opts.requestContext || '');
+                });
                 window.addItems(chosenItems);
             } else {
                 window.removeItemsByIds(items.map(i => String(i.id)));

@@ -125,6 +125,7 @@
                                type="checkbox"
                                style="width:18px; height:18px; cursor:pointer;"
                                value="{{ $item->employee_id }}"
+                               data-request-context="item:{{ $item->id }}"
                                data-employee-id="{{ $item->employee_id }}"
                                data-employer-id="{{ $employer->id ?? '' }}"
                                data-name-th="{{ $nameTh }}"

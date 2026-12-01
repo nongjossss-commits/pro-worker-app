@@ -28,6 +28,7 @@
                            type="checkbox"
                            style="width:18px; height:18px; cursor:pointer;"
                            value="{{ $item->employee_id }}"
+                           data-request-context="{{ !empty($item->item_id) ? 'item:' . $item->item_id : (!empty($item->resolution_tab_id) ? 'tab:' . $item->resolution_tab_id : '') }}"
                            data-employee-id="{{ $item->employee_id }}"
                            data-employer-id="{{ $item->employer_id }}"
                            data-name-th="{{ $item->name_th }}"
