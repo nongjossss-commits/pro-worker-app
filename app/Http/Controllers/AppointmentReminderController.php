@@ -202,6 +202,9 @@ class AppointmentReminderController extends Controller
         if ($search === '') {
             return response()->json(['html' => '', 'count' => 0]);
         }
+        // a date clicked on the calendar first (2026-12-02): search narrows to that one day
+        // instead of every upcoming appointment — cleared on the client to search everything again.
+        $date = $request->filled('date') ? $request->input('date') : null;
         $cleaned = str_replace(' ', '', $search);
         $province = $request->input('mode') === 'text' ? null : \App\Support\ProvinceMatcher::detect($search);
         $placeTerms = $province
@@ -265,6 +268,7 @@ class AppointmentReminderController extends Controller
                 )
                 ->whereNull('employee_appointments.appointment_completed_at')
                 ->whereNotNull('employee_appointments.appointment_date')
+                ->when($date, fn ($q) => $q->whereDate('employee_appointments.appointment_date', $date))
                 ->with(['employer', 'resolutionTab'])
                 ->orderBy('employee_appointments.appointment_date')
                 ->get()
@@ -293,7 +297,8 @@ class AppointmentReminderController extends Controller
         $workflowItemsQuery = ProductionItem::where('status', '!=', 'cancelled')
             ->where('status', '!=', 'completed')
             ->whereNull('appointment_completed_at')
-            ->whereNotNull('appointment_date');
+            ->whereNotNull('appointment_date')
+            ->when($date, fn ($q) => $q->whereDate('appointment_date', $date));
 
         if (!auth()->user()->can('manage-tickets')) {
             $workflowItemsQuery->visibleToUser();

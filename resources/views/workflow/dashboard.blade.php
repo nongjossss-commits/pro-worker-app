@@ -181,9 +181,14 @@
                         <template x-for="day in days" :key="day.dateStr">
                             <div
                                 class="border rounded p-2 d-flex flex-column align-items-center justify-content-between position-relative cursor-pointer transition-all"
-                                :class="{ 'bg-light text-muted': !day.isCurrentMonth, 'bg-white': day.isCurrentMonth, 'border-primary bg-primary bg-opacity-10': day.isToday }"
+                                :class="{
+                                    'bg-light text-muted': !day.isCurrentMonth,
+                                    'bg-white': day.isCurrentMonth,
+                                    'border-primary bg-primary bg-opacity-10 shadow-sm': day.dateStr === selectedDate,
+                                    'border-info bg-info bg-opacity-10': day.isToday && day.dateStr !== selectedDate
+                                }"
                                 style="min-height: 80px;"
-                                @click="openDayModal(day.dateStr)"
+                                @click="selectDay(day.dateStr)"
                             >
                                 <span class="small" x-text="day.dayNum"></span>
                                 <template x-if="counts[day.dateStr]">
@@ -205,7 +210,9 @@
                                         <span>{{ __('Appointments for') }} <span x-text="selectedDateFormatted"></span></span>
                                     </template>
                                     <template x-if="isSearchActive()">
-                                        <span>{{ __('Search results for') }}: <span x-text="tabSearchQuery"></span></span>
+                                        <span>{{ __('Search results for') }}: <span x-text="tabSearchQuery"></span>
+                                            <template x-if="selectedDate"><small class="opacity-75"> ({{ __('within') }} <span x-text="selectedDateFormatted"></span>)</small></template>
+                                        </span>
                                     </template>
                                 </h5>
                                 <div class="input-group input-group-sm" style="max-width: 280px;">
@@ -339,7 +346,9 @@
                 // Cross-date search — every upcoming appointment in Workflow
                 // matching the term, grouped by date (not just the
                 // currently open day). Clearing the box goes back to
-                // whichever day was last selected, if any.
+                // whichever day was last selected, if any. A date clicked
+                // on the calendar first (2026-12-02) narrows this search to
+                // that one day instead.
                 this.$watch('tabSearchQuery', (value) => {
                     clearTimeout(this._tabSearchDebounce);
                     const q = value.trim();
@@ -347,17 +356,22 @@
                         if (this.selectedDate) this.openDayModal(this.selectedDate, true);
                         return;
                     }
-                    this._tabSearchDebounce = setTimeout(() => {
-                        const container = document.getElementById('dayAppointmentsContent');
-                        container.innerHTML = '<div class="d-flex justify-content-center align-items-center py-5"><div class="spinner-border text-primary" role="status"></div></div>';
-                        fetch(`{{ route('workflow.api.appointments_search') }}?q=${encodeURIComponent(q)}`)
-                            .then(res => res.json())
-                            .then(data => { container.innerHTML = data.html; })
-                            .catch(() => {
-                                container.innerHTML = '<div class="text-center py-5 text-danger"><i class="bi bi-exclamation-triangle fs-1"></i><p class="mt-2">{{ __("Failed to load appointments.") }}</p></div>';
-                            });
-                    }, 300);
+                    this._tabSearchDebounce = setTimeout(() => this.runTabSearch(), 300);
                 });
+            },
+
+            runTabSearch() {
+                const q = this.tabSearchQuery.trim();
+                if (q.length < 2) return;
+                const container = document.getElementById('dayAppointmentsContent');
+                container.innerHTML = '<div class="d-flex justify-content-center align-items-center py-5"><div class="spinner-border text-primary" role="status"></div></div>';
+                const dateParam = this.selectedDate ? `&date=${this.selectedDate}` : '';
+                fetch(`{{ route('workflow.api.appointments_search') }}?q=${encodeURIComponent(q)}${dateParam}`)
+                    .then(res => res.json())
+                    .then(data => { container.innerHTML = data.html; })
+                    .catch(() => {
+                        container.innerHTML = '<div class="text-center py-5 text-danger"><i class="bi bi-exclamation-triangle fs-1"></i><p class="mt-2">{{ __("Failed to load appointments.") }}</p></div>';
+                    });
             },
 
             isSearchActive() {
@@ -366,6 +380,32 @@
 
             openSearchModal() {
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('dayDetailsModal')).show();
+            },
+
+            // Clicking the calendar grid (2026-12-02): first click filters to that date
+            // (layer 1) and opens the day modal; clicking the SAME date again clears it
+            // and closes the modal (or, if a search is active, re-runs it across every
+            // date instead of closing). Typing in the search box then filters WITHIN the
+            // selected date only; with no date selected, the search spans every date.
+            selectDay(dateStr) {
+                if (this.selectedDate === dateStr) {
+                    this.selectedDate = null;
+                    this.selectedDateFormatted = '';
+                    if (this.isSearchActive()) {
+                        this.runTabSearch();
+                    } else {
+                        bootstrap.Modal.getOrCreateInstance(document.getElementById('dayDetailsModal')).hide();
+                    }
+                    return;
+                }
+                this.selectedDate = dateStr;
+                this.selectedDateFormatted = moment(dateStr).format('D MMM YYYY');
+                if (this.isSearchActive()) {
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('dayDetailsModal')).show();
+                    this.runTabSearch();
+                } else {
+                    this.openDayModal(dateStr, true);
+                }
             },
 
             prevMonth() {

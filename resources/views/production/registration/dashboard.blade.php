@@ -190,7 +190,7 @@
                                         'border-primary bg-primary bg-opacity-10 shadow-sm': day.dateStr === selectedDate,
                                         'border-info bg-info bg-opacity-10': day.isToday && day.dateStr !== selectedDate
                                     }"
-                                    @click="openDay(day.dateStr)"
+                                    @click="selectDay(day.dateStr)"
                                 >
                                     <span class="fw-bold" style="font-size: 1.1rem;" x-text="day.dayNum"></span>
 
@@ -217,7 +217,9 @@
                         <span>{{ __('Appointments for') }}: <span class="text-dark" x-text="selectedDateFormatted || '{{ __('Select a date') }}'"></span></span>
                     </template>
                     <template x-if="isSearchActive()">
-                        <span>{{ __('Search results for') }}: <span class="text-dark" x-text="tabSearchQuery"></span></span>
+                        <span>{{ __('Search results for') }}: <span class="text-dark" x-text="tabSearchQuery"></span>
+                            <template x-if="selectedDate"><small class="text-muted"> ({{ __('within') }} <span x-text="selectedDateFormatted"></span>)</small></template>
+                        </span>
                     </template>
                 </h5>
                 <span class="badge bg-light text-muted border" x-show="!appointmentsLoaded && !isSearchActive()">
@@ -235,7 +237,9 @@
                         <div class="spinner-border text-primary" role="status"></div>
                     </div>
                 </div>
-                <div id="dayAppointmentsContent">
+                {{-- Fixed-height panel, like the Sales Kanban columns (resources/views/sales/index.blade.php) —
+                     the page stays put and only the card list inside scrolls once there are many appointments (2026-12-02). --}}
+                <div id="dayAppointmentsContent" style="max-height: 60vh; overflow-y: auto;">
                     <div x-show="!isLoading && !appointmentsLoaded" class="text-center py-5 text-muted">
                         <i class="bi bi-calendar-event fs-1 opacity-25"></i>
                         <p class="mt-2">{{ __('Select a date to view appointments.') }}</p>
@@ -296,7 +300,8 @@
                 // Cross-date search — every upcoming appointment in THIS tab
                 // matching the term, grouped by date (not just the currently
                 // open day). Clearing the box goes back to whichever day
-                // was last selected.
+                // was last selected. A date clicked on the calendar first
+                // (2026-12-02) narrows this search to that one day instead.
                 this.$watch('tabSearchQuery', (value) => {
                     clearTimeout(this._tabSearchDebounce);
                     const q = value.trim();
@@ -310,22 +315,54 @@
                         }
                         return;
                     }
-                    this._tabSearchDebounce = setTimeout(() => {
-                        this.isLoading = true;
-                        this.appointmentsLoaded = true;
-                        fetch(`{{ route('production.registration.api.appointments_search', ['resolutionTab' => $currentTab->id]) }}?q=${encodeURIComponent(q)}`)
-                            .then(res => res.json())
-                            .then(data => {
-                                document.getElementById('dayAppointmentsContent').innerHTML = data.html;
-                                this.isLoading = false;
-                            })
-                            .catch(() => { this.isLoading = false; });
-                    }, 300);
+                    this._tabSearchDebounce = setTimeout(() => this.runTabSearch(), 300);
                 });
+            },
+
+            runTabSearch() {
+                const q = this.tabSearchQuery.trim();
+                if (q.length < 2) return;
+                this.isLoading = true;
+                this.appointmentsLoaded = true;
+                const dateParam = this.selectedDate ? `&date=${this.selectedDate}` : '';
+                fetch(`{{ route('production.registration.api.appointments_search', ['resolutionTab' => $currentTab->id]) }}?q=${encodeURIComponent(q)}${dateParam}`)
+                    .then(res => res.json())
+                    .then(data => {
+                        document.getElementById('dayAppointmentsContent').innerHTML = data.html;
+                        this.isLoading = false;
+                    })
+                    .catch(() => { this.isLoading = false; });
             },
 
             isSearchActive() {
                 return this.tabSearchQuery.trim().length >= 2;
+            },
+
+            // Clicking the calendar grid (2026-12-02): first click filters to that date
+            // (layer 1); clicking the SAME date again clears it. Typing in the search box
+            // then filters WITHIN the selected date only; with no date selected, the search
+            // still spans every date in this tab as before.
+            selectDay(dateStr) {
+                if (this.selectedDate === dateStr) {
+                    this.selectedDate = null;
+                    this.selectedDateFormatted = '';
+                    if (this.isSearchActive()) {
+                        this.runTabSearch();
+                    } else {
+                        document.getElementById('dayAppointmentsContent').innerHTML =
+                            '<div class="text-center py-5 text-muted"><i class="bi bi-calendar-event fs-1 opacity-25"></i><p class="mt-2">{{ __('Select a date to view appointments.') }}</p></div>';
+                        this.appointmentsLoaded = false;
+                    }
+                    return;
+                }
+                this.selectedDate = dateStr;
+                const d = new Date(dateStr);
+                this.selectedDateFormatted = d.toLocaleDateString('{{ app()->getLocale() }}', { day: 'numeric', month: 'short', year: 'numeric' });
+                if (this.isSearchActive()) {
+                    this.runTabSearch();
+                } else {
+                    this.openDay(dateStr, true);
+                }
             },
 
             prevMonth() {

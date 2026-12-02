@@ -3150,6 +3150,10 @@ class RegistrationController extends Controller
             return response()->json(['html' => '', 'count' => 0]);
         }
 
+        // a date clicked on this tab's own calendar first (2026-12-02): search narrows to
+        // that one day instead of every date — cleared on the client to search the whole tab again.
+        $date = $request->filled('date') ? $request->input('date') : null;
+
         $tabId = $this->currentTab->id;
         $base = Employee::query()->where('employees.resolution_tab_id', $tabId);
         if (auth()->user()->can('manage-tickets')) {
@@ -3168,6 +3172,7 @@ class RegistrationController extends Controller
 
         $dates = $joinAppointments((clone $base))
             ->selectRaw('DATE(employee_appointments.appointment_date) as d')
+            ->when($date, fn ($q) => $q->whereDate('employee_appointments.appointment_date', $date))
             ->distinct()
             ->orderBy('d')
             ->pluck('d');

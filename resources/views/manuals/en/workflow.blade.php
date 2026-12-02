@@ -161,6 +161,7 @@
 <h5>16. Cross-date appointment search</h5>
 <div class="manual-step">
     The Workflow dashboard has a search box above the appointment calendar. Type an employer name/ID, employee name, passport, or ID no. (2+ characters) and it opens a popup with every Workflow appointment matching the term, on <strong>any date</strong>, grouped by date right away (scoped to Workflow only — use the top-bar Appointment Calendar instead to search across every menu). Clear the box to go back to the selected day.
+    <br><strong>Click a date to filter first (two layers):</strong> clicking a date on the calendar selects it as the first filter layer (opening that day's popup) — if you then type a search, it searches <strong>only within that date</strong>. Clicking that same date again clears the selection (closing the popup if no search is active, or switching straight back to searching every date if one is). With no date selected, search behaves exactly as before, across every date in Workflow.
 </div>
 
 <h5>17. Send employees to another tab</h5>

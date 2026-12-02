@@ -151,4 +151,96 @@ class AppointmentSearchTest extends TestCase
         $response->assertStatus(200);
         $this->assertStringContainsString($employee->employeeNameEn, $response->json('html'));
     }
+
+    /**
+     * 2026-12-02 — a date clicked on the calendar first narrows the search to that
+     * one day (layer 1); with no date clicked, the search still spans every date
+     * (unchanged, covered by the tests above). One test per surface.
+     */
+    public function test_combined_calendar_search_narrows_to_the_selected_date_only(): void
+    {
+        $user = $this->makeUser();
+        $employer = Employer::factory()->create(['employerNameTh' => 'บริษัท สองวันนัด จำกัด']);
+        $tab = ResolutionTab::create(['type' => 'registration', 'name' => 'Date Scope Tab', 'slug' => 'date-scope-tab']);
+        $empDay1 = Employee::factory()->create(['employer_id' => $employer->id, 'status' => 'registration_pending', 'resolution_tab_id' => $tab->id]);
+        $empDay2 = Employee::factory()->create(['employer_id' => $employer->id, 'status' => 'registration_pending', 'resolution_tab_id' => $tab->id]);
+        $date1 = now()->addDays(3)->startOfDay();
+        $date2 = now()->addDays(8)->startOfDay();
+        EmployeeAppointment::create(['employee_id' => $empDay1->id, 'resolution_tab_id' => $tab->id, 'appointment_date' => $date1]);
+        EmployeeAppointment::create(['employee_id' => $empDay2->id, 'resolution_tab_id' => $tab->id, 'appointment_date' => $date2]);
+
+        // No date selected: both show up.
+        $all = $this->actingAs($user)->getJson(route('appointments.search', ['q' => 'สองวันนัด']));
+        $all->assertStatus(200)->assertJson(['count' => 2]);
+
+        // A date selected: only that day's match shows up.
+        $scoped = $this->actingAs($user)->getJson(route('appointments.search', ['q' => 'สองวันนัด', 'date' => $date1->toDateString()]));
+        $scoped->assertStatus(200)->assertJson(['count' => 1]);
+        $this->assertStringContainsString($empDay1->employeeNameEn, $scoped->json('html'));
+        $this->assertStringNotContainsString($empDay2->employeeNameEn, $scoped->json('html'));
+    }
+
+    public function test_registration_tab_search_narrows_to_the_selected_date_only(): void
+    {
+        $user = $this->makeUser();
+        $tab = ResolutionTab::create(['type' => 'registration', 'name' => 'Reg Date Scope', 'slug' => 'reg-date-scope']);
+        $employer = Employer::factory()->create();
+        $empDay1 = Employee::factory()->create(['employer_id' => $employer->id, 'status' => 'registration_pending', 'resolution_tab_id' => $tab->id]);
+        $empDay2 = Employee::factory()->create(['employer_id' => $employer->id, 'status' => 'registration_pending', 'resolution_tab_id' => $tab->id]);
+        $date1 = now()->addDays(2)->startOfDay();
+        $date2 = now()->addDays(5)->startOfDay();
+        EmployeeAppointment::create(['employee_id' => $empDay1->id, 'resolution_tab_id' => $tab->id, 'appointment_date' => $date1]);
+        EmployeeAppointment::create(['employee_id' => $empDay2->id, 'resolution_tab_id' => $tab->id, 'appointment_date' => $date2]);
+
+        $scoped = $this->actingAs($user)->getJson(route('production.registration.api.appointments_search', [
+            'resolutionTab' => $tab->id, 'q' => $employer->getRawOriginal('employerNameTh'), 'date' => $date1->toDateString(),
+        ]));
+        $scoped->assertStatus(200)->assertJson(['count' => 1]);
+        $html = $scoped->json('html');
+        $this->assertStringContainsString($empDay1->employeeNameEn, $html);
+        $this->assertStringNotContainsString($empDay2->employeeNameEn, $html);
+    }
+
+    public function test_renewal_tab_search_narrows_to_the_selected_date_only(): void
+    {
+        $user = $this->makeUser();
+        $tab = ResolutionTab::create(['type' => 'renewal', 'name' => 'Ren Date Scope', 'slug' => 'ren-date-scope']);
+        $employer = Employer::factory()->create();
+        $empDay1 = Employee::factory()->create(['employer_id' => $employer->id, 'status' => 'renewal_pending', 'resolution_tab_id' => $tab->id]);
+        $empDay2 = Employee::factory()->create(['employer_id' => $employer->id, 'status' => 'renewal_pending', 'resolution_tab_id' => $tab->id]);
+        $date1 = now()->addDays(2)->startOfDay();
+        $date2 = now()->addDays(5)->startOfDay();
+        EmployeeAppointment::create(['employee_id' => $empDay1->id, 'resolution_tab_id' => $tab->id, 'appointment_date' => $date1]);
+        EmployeeAppointment::create(['employee_id' => $empDay2->id, 'resolution_tab_id' => $tab->id, 'appointment_date' => $date2]);
+
+        $scoped = $this->actingAs($user)->getJson(route('production.renewal.api.appointments_search', [
+            'resolutionTab' => $tab->id, 'q' => $employer->getRawOriginal('employerNameTh'), 'date' => $date1->toDateString(),
+        ]));
+        $scoped->assertStatus(200)->assertJson(['count' => 1]);
+        $html = $scoped->json('html');
+        $this->assertStringContainsString($empDay1->employeeNameEn, $html);
+        $this->assertStringNotContainsString($empDay2->employeeNameEn, $html);
+    }
+
+    public function test_workflow_search_narrows_to_the_selected_date_only(): void
+    {
+        $user = $this->makeUser();
+        $employer = Employer::factory()->create();
+        $workType = WorkType::create(['name' => 'Date Scope WT', 'slug' => 'date-scope-wt-' . uniqid()]);
+        $order = ProductionOrder::create(['employer_id' => $employer->id, 'work_type_id' => $workType->id, 'status' => 'active']);
+        $empDay1 = Employee::factory()->create(['employer_id' => $employer->id, 'employeePassport' => 'WFDATE0001']);
+        $empDay2 = Employee::factory()->create(['employer_id' => $employer->id, 'employeePassport' => 'WFDATE0002']);
+        $date1 = now()->addDays(2)->startOfDay();
+        $date2 = now()->addDays(5)->startOfDay();
+        ProductionItem::create(['production_order_id' => $order->id, 'employee_id' => $empDay1->id, 'status' => 'pending', 'appointment_date' => $date1]);
+        ProductionItem::create(['production_order_id' => $order->id, 'employee_id' => $empDay2->id, 'status' => 'pending', 'appointment_date' => $date2]);
+
+        $scoped = $this->actingAs($user)->getJson(route('workflow.api.appointments_search', [
+            'q' => $employer->getRawOriginal('employerNameTh'), 'date' => $date1->toDateString(),
+        ]));
+        $scoped->assertStatus(200)->assertJson(['count' => 1]);
+        $html = $scoped->json('html');
+        $this->assertStringContainsString($empDay1->employeeNameEn, $html);
+        $this->assertStringNotContainsString($empDay2->employeeNameEn, $html);
+    }
 }

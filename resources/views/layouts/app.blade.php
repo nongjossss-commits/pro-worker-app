@@ -1239,7 +1239,7 @@
                                                     'border-primary bg-primary bg-opacity-10 shadow-sm': day.dateStr === selectedDate,
                                                     'border-info bg-info bg-opacity-10': day.isToday && day.dateStr !== selectedDate
                                                 }"
-                                                @click="openDay(day.dateStr)"
+                                                @click="selectDay(day.dateStr)"
                                             >
                                                 <span class="fw-bold" style="font-size: 1.1rem;" x-text="day.dayNum"></span>
                                                 <template x-if="counts[day.dateStr]">
@@ -1262,7 +1262,9 @@
                                             <span>{{ __('Appointments for') }}: <span class="text-dark" x-text="selectedDateFormatted"></span></span>
                                         </template>
                                         <template x-if="isSearchActive()">
-                                            <span>{{ __('Search results for') }}: <span class="text-dark" x-text="searchQuery"></span></span>
+                                            <span>{{ __('Search results for') }}: <span class="text-dark" x-text="searchQuery"></span>
+                                                <template x-if="selectedDate"><small class="text-muted"> ({{ __('within') }} <span x-text="selectedDateFormatted"></span>)</small></template>
+                                            </span>
                                         </template>
                                     </h6>
                                     <div class="input-group" style="max-width: 280px;">
@@ -1681,7 +1683,10 @@
                     const seq = this._searchSeq = (this._searchSeq || 0) + 1;
                     this.isLoading = true;
                     this.appointmentsLoaded = true;
-                    fetch(`{{ route('appointments.search') }}?q=${encodeURIComponent(q)}&mode=${this.searchMode}`, { headers: { 'Accept': 'application/json' } })
+                    // a date selected on the calendar (2026-12-02) narrows the search to that
+                    // one day — no date selected searches every upcoming appointment as before.
+                    const dateParam = this.selectedDate ? `&date=${this.selectedDate}` : '';
+                    fetch(`{{ route('appointments.search') }}?q=${encodeURIComponent(q)}&mode=${this.searchMode}${dateParam}`, { headers: { 'Accept': 'application/json' } })
                         .then(res => { if (!res.ok) throw new Error(res.status); return res.json(); })
                         .then(data => {
                             if (seq !== this._searchSeq) return;
@@ -1751,8 +1756,7 @@
 
                 openDay(dateStr, keepSearch) {
                     this.selectedDate = dateStr;
-                    const d = new Date(dateStr);
-                    this.selectedDateFormatted = d.toLocaleDateString('{{ app()->getLocale() }}', { day: 'numeric', month: 'short', year: 'numeric' });
+                    this.selectedDateFormatted = this.formatSelectedDate(dateStr);
                     this.isLoading = true;
                     this.appointmentsLoaded = true;
 
@@ -1764,6 +1768,38 @@
                             if (!keepSearch) this.searchQuery = '';
                         })
                         .catch(() => { this.isLoading = false; });
+                },
+
+                formatSelectedDate(dateStr) {
+                    const d = new Date(dateStr);
+                    return d.toLocaleDateString('{{ app()->getLocale() }}', { day: 'numeric', month: 'short', year: 'numeric' });
+                },
+
+                // Clicking the calendar grid (2026-12-02): first click filters to that date
+                // (layer 1); clicking the SAME date again clears it (back to "no date
+                // selected"). Typing in the search box then filters WITHIN the selected date
+                // only; with no date selected, the search still spans every upcoming
+                // appointment as before.
+                selectDay(dateStr) {
+                    if (this.selectedDate === dateStr) {
+                        this.selectedDate = null;
+                        this.selectedDateFormatted = '';
+                        if (this.isSearchActive()) {
+                            this.runSearch();
+                        } else {
+                            document.getElementById('reminderDayAppointmentsContent').innerHTML =
+                                '<div class="text-center py-5 text-muted"><i class="bi bi-calendar-x fs-1 opacity-25"></i><p class="mt-2">{{ __('Select a date to view appointments.') }}</p></div>';
+                            this.appointmentsLoaded = false;
+                        }
+                        return;
+                    }
+                    this.selectedDate = dateStr;
+                    this.selectedDateFormatted = this.formatSelectedDate(dateStr);
+                    if (this.isSearchActive()) {
+                        this.runSearch();
+                    } else {
+                        this.openDay(dateStr, true);
+                    }
                 }
             };
         }

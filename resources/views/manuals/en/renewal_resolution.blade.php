@@ -110,6 +110,8 @@
 <div class="manual-step">
     Appointment date/place and request number are stored <strong>per resolution tab</strong> — setting them in one tab never shows up in another tab or menu.
     <br><strong>Cross-date appointment search:</strong> the "Dashboard & Appointments" page for this tab has a search box next to the calendar. Type an employer name/ID, employee name, passport, or RA no. (2+ characters) and it searches <strong>every date in this tab</strong> with a matching appointment, showing results grouped by date right away (scoped to this tab only — use the top-bar Appointment Calendar instead to search across every menu). Clear the box to go back to the selected day.
+    <br><strong>Click a date to filter first (two layers):</strong> clicking a date on the calendar selects it as the first filter layer — if you then type a search, it searches <strong>only within that date</strong>. Clicking that same date again clears the selection, back to "no date selected" (if a search is active, it switches straight back to searching every date in this tab). With no date selected, search behaves exactly as before, across every date.
+    <br><strong>The appointments list no longer pushes the page down:</strong> the results panel (below the calendar) has a fixed height — with many appointment cards it scrolls <strong>within that panel</strong> instead, the same way other list panels in this program work.
 </div>
 
 <h5>11. Tab badge switch (Super Admin)</h5>

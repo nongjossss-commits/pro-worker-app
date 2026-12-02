@@ -831,8 +831,13 @@ class WorkflowController extends Controller
               });
         });
 
+        // a date clicked on this tab's own calendar first (2026-12-02): search narrows to
+        // that one day instead of every date — cleared on the client to search the whole tab again.
+        $date = $request->filled('date') ? $request->input('date') : null;
+
         $dates = (clone $base)
             ->selectRaw('DATE(appointment_date) as d')
+            ->when($date, fn ($q) => $q->whereDate('appointment_date', $date))
             ->distinct()
             ->orderBy('d')
             ->pluck('d');
