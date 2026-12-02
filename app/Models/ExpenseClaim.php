@@ -15,7 +15,7 @@ class ExpenseClaim extends Model
     public const STATUSES = ['pending', 'approved', 'paid', 'cancelled'];
 
     protected $fillable = [
-        'claim_no', 'status', 'total', 'note', 'snapshot', 'created_by',
+        'claim_no', 'title', 'status', 'total', 'note', 'snapshot', 'created_by',
         'approved_by', 'approved_at', 'approval_method', 'approval_signer_name', 'approval_signed_at', 'approval_doc_path', 'approval_recorded_by', 'paid_at', 'paid_bank_account_id', 'paid_slip_path', 'paid_note', 'paid_by',
         'cancelled_by', 'cancelled_at', 'cancel_reason',
     ];

@@ -8,15 +8,20 @@ use App\Models\Employee;
 use App\Models\EmployeeExpense;
 use App\Models\ExpenseCategory;
 use App\Models\ExpenseClaim;
+use App\Services\Expenses\ExpenseClaimListPdfService;
 use App\Services\Expenses\ExpenseClaimPdfService;
 use App\Jobs\ProcessExpenseClaimPdf;
 use App\Models\DownloadTask;
 use App\Services\LedgerService;
 use App\Support\UploadLimit;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
  * Expense claims (ใบเบิก) — 2026-11-27. Accounting ticks employees in any job
@@ -42,9 +47,8 @@ class ExpenseClaimController extends Controller
     {
         abort_unless($this->canSee(), 403);
         $status = $request->input('status');
-        $claims = ExpenseClaim::with(['creator', 'approver'])->withCount(['expenses', 'proofs'])
-            ->when(in_array($status, ExpenseClaim::STATUSES, true), fn ($q) => $q->where('status', $status))
-            ->when($request->filled('q'), fn ($q) => $q->where('claim_no', 'like', '%' . $request->input('q') . '%'))
+        [$from, $to] = $this->claimDateRange($request);
+        $claims = $this->filteredClaims($request)->with(['creator', 'approver'])->withCount(['expenses', 'proofs'])
             ->orderByDesc('id')->paginate(25)->withQueryString();
         $totals = ExpenseClaim::selectRaw('status, count(*) as n, sum(total) as total')->groupBy('status')->get()->keyBy('status');
         $openTotal = (float) EmployeeExpense::open()->sum('total');
@@ -70,7 +74,7 @@ class ExpenseClaimController extends Controller
             })
             ->orderBy('employer_id')->orderBy('employee_id')->orderBy('id')->limit(500)->get();
 
-        return view('expense_claims.index', compact('claims', 'totals', 'status', 'openTotal', 'openCount', 'report', 'unpaid', 'bank', 'waiting', 'wq', 'wmenu'));
+        return view('expense_claims.index', compact('claims', 'totals', 'status', 'from', 'to', 'openTotal', 'openCount', 'report', 'unpaid', 'bank', 'waiting', 'wq', 'wmenu'));
     }
 
     public function show(ExpenseClaim $claim)
@@ -106,11 +110,15 @@ class ExpenseClaimController extends Controller
     public function store(Request $request)
     {
         abort_unless($this->can('manage-expense-claims'), 403);
+        // title is required by the "waiting" tab's own create form (so every claim
+        // made there is browsable at a glance) but left optional here — other
+        // callers of this endpoint aren't forced to supply one (2026-12-02).
         $data = $request->validate([
+            'title' => 'nullable|string|max:255',
             'expense_ids' => 'required|array|min:1|max:2000',
             'expense_ids.*' => 'integer',
             'note' => 'nullable|string|max:2000',
-        ]);
+        ], [], ['title' => __('Title')]);
 
         $claim = DB::transaction(function () use ($data) {
             $expenses = EmployeeExpense::whereIn('id', $data['expense_ids'])->lockForUpdate()->get();
@@ -122,6 +130,7 @@ class ExpenseClaimController extends Controller
             }
             $claim = ExpenseClaim::create([
                 'claim_no' => ExpenseClaim::nextNumber(),
+                'title' => isset($data['title']) ? trim($data['title']) : null,
                 'status' => 'pending',
                 'total' => round((float) $expenses->sum('total'), 2),
                 'note' => $data['note'] ?? null,
@@ -506,5 +515,161 @@ class ExpenseClaimController extends Controller
         if (! in_array($claim->status, $allowed, true)) {
             abort(back()->with('error', __('This claim is :status — that is not possible now.', ['status' => $claim->statusLabel()])));
         }
+    }
+
+    // ── export (2026-12-02): PDF / Excel of the claims list, same filters as the "claims" tab ──
+
+    /** [from, to] as Carbon — defaults to the current month so the export always has a bound. */
+    private function claimDateRange(Request $request): array
+    {
+        try {
+            $from = $request->filled('from') ? Carbon::parse($request->input('from'))->startOfDay() : now()->startOfMonth();
+        } catch (\Throwable $e) {
+            $from = now()->startOfMonth();
+        }
+        try {
+            $to = $request->filled('to') ? Carbon::parse($request->input('to'))->endOfDay() : now()->endOfDay();
+        } catch (\Throwable $e) {
+            $to = now()->endOfDay();
+        }
+        if ($to->lt($from)) {
+            [$from, $to] = [$to->copy()->startOfDay(), $from->copy()->endOfDay()];
+        }
+
+        return [$from, $to];
+    }
+
+    /** Same status / search / date-range filters the "claims" tab and its exports share. */
+    private function filteredClaims(Request $request)
+    {
+        $status = $request->input('status');
+        $q = trim((string) $request->input('q'));
+        [$from, $to] = $this->claimDateRange($request);
+
+        return ExpenseClaim::query()
+            ->when(in_array($status, ExpenseClaim::STATUSES, true), fn ($qr) => $qr->where('status', $status))
+            ->when($q !== '', fn ($qr) => $qr->where(fn ($qr) => $qr->where('claim_no', 'like', "%{$q}%")->orWhere('title', 'like', "%{$q}%")))
+            ->when($request->filled('from') || $request->filled('to'), fn ($qr) => $qr->whereBetween('created_at', [$from, $to]));
+    }
+
+    /** label => ['n' => ..., 'total' => ...], oldest first — day / week / month subtotals of a claim list. */
+    private function groupClaimTotals($claims, string $by): array
+    {
+        $keyFor = match ($by) {
+            'week' => fn (Carbon $d) => $d->copy()->startOfWeek(Carbon::MONDAY)->toDateString(),
+            'month' => fn (Carbon $d) => $d->format('Y-m'),
+            default => fn (Carbon $d) => $d->toDateString(),
+        };
+        $labelFor = match ($by) {
+            'week' => fn (string $k) => Carbon::parse($k)->format('d/m/Y') . ' – ' . Carbon::parse($k)->endOfWeek(Carbon::SUNDAY)->format('d/m/Y'),
+            'month' => fn (string $k) => Carbon::parse($k . '-01')->translatedFormat('F Y'),
+            default => fn (string $k) => Carbon::parse($k)->format('d/m/Y'),
+        };
+
+        return $claims->groupBy(fn (ExpenseClaim $c) => $keyFor($c->created_at))
+            ->sortKeys()->map(fn ($g, $k) => ['label' => $labelFor($k), 'n' => $g->count(), 'total' => round((float) $g->sum('total'), 2)])
+            ->values()->all();
+    }
+
+    public function exportPdf(Request $request, ExpenseClaimListPdfService $pdfService)
+    {
+        abort_unless($this->canSee(), 403);
+        [$from, $to] = $this->claimDateRange($request);
+        $claims = $this->filteredClaims($request)->orderBy('created_at')->get();
+        $binary = $pdfService->generate($from, $to, $request->input('status'), $claims, [
+            'day' => $this->groupClaimTotals($claims, 'day'),
+            'week' => $this->groupClaimTotals($claims, 'week'),
+            'month' => $this->groupClaimTotals($claims, 'month'),
+        ]);
+        ActivityLogHelper::logAction('download', 'ส่งออกรายการใบเบิกเป็น PDF', ExpenseClaim::class, null, ['from' => $from->toDateString(), 'to' => $to->toDateString()]);
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="expense-claims_' . $from->format('Ymd') . '_' . $to->format('Ymd') . '.pdf"',
+        ]);
+    }
+
+    public function exportExcel(Request $request)
+    {
+        abort_unless($this->canSee(), 403);
+        [$from, $to] = $this->claimDateRange($request);
+        $claims = $this->filteredClaims($request)->orderBy('created_at')->get();
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('รายการใบเบิก');
+        $amber = 'D97706';
+
+        $sheet->setCellValue('A1', 'รายการใบเบิกค่าใช้จ่าย');
+        $sheet->mergeCells('A1:G1')->getStyle('A1')->getFont()->setBold(true)->setSize(14);
+        $sheet->setCellValue('A2', 'ช่วงวันที่: ' . $from->format('d/m/Y') . ' – ' . $to->format('d/m/Y')
+            . ($request->filled('status') && in_array($request->input('status'), ExpenseClaim::STATUSES, true) ? ' · สถานะ: ' . (new ExpenseClaim(['status' => $request->input('status')]))->statusLabel() : ''));
+        $sheet->mergeCells('A2:G2');
+        $row = 4;
+
+        $headers = ['เลขที่', 'ชื่อเรื่อง', 'วันที่สร้าง', 'สถานะ', 'วันที่อนุมัติ', 'วันที่จ่าย', 'ยอดเงิน'];
+        $cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+        foreach ($headers as $i => $h) {
+            $sheet->setCellValue($cols[$i] . $row, $h);
+        }
+        $sheet->getStyle('A' . $row . ':G' . $row)->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+        $sheet->getStyle('A' . $row . ':G' . $row)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($amber);
+        $row++;
+        $firstDataRow = $row;
+        foreach ($claims as $c) {
+            $sheet->setCellValue('A' . $row, $c->claim_no);
+            $sheet->setCellValue('B' . $row, $c->title ?: '-');
+            $sheet->setCellValue('C' . $row, $c->created_at->format('d/m/Y'));
+            $sheet->setCellValue('D' . $row, $c->statusLabel());
+            $sheet->setCellValue('E' . $row, $c->approved_at?->format('d/m/Y') ?: '-');
+            $sheet->setCellValue('F' . $row, $c->paid_at?->format('d/m/Y') ?: '-');
+            $sheet->setCellValue('G' . $row, (float) $c->total);
+            $row++;
+        }
+        if ($row > $firstDataRow) {
+            $sheet->getStyle('G' . $firstDataRow . ':G' . ($row - 1))->getNumberFormat()->setFormatCode('#,##0.00');
+        }
+        $sheet->setCellValue('A' . $row, 'รวม ' . $claims->count() . ' รายการ');
+        $sheet->mergeCells('A' . $row . ':F' . $row);
+        $sheet->setCellValue('G' . $row, (float) $claims->sum('total'));
+        $sheet->getStyle('A' . $row . ':G' . $row)->getFont()->setBold(true);
+        $sheet->getStyle('G' . $row)->getNumberFormat()->setFormatCode('#,##0.00');
+        $row += 2;
+
+        foreach (['day' => 'สรุปรายวัน', 'week' => 'สรุปรายสัปดาห์', 'month' => 'สรุปรายเดือน'] as $by => $title) {
+            $groups = $this->groupClaimTotals($claims, $by);
+            $sheet->setCellValue('A' . $row, $title);
+            $sheet->getStyle('A' . $row)->getFont()->setBold(true)->setSize(12);
+            $row++;
+            $sheet->setCellValue('A' . $row, 'ช่วง');
+            $sheet->setCellValue('B' . $row, 'จำนวนใบเบิก');
+            $sheet->setCellValue('C' . $row, 'ยอดรวม');
+            $sheet->getStyle('A' . $row . ':C' . $row)->getFont()->setBold(true);
+            $row++;
+            foreach ($groups as $g) {
+                $sheet->setCellValue('A' . $row, $g['label']);
+                $sheet->setCellValue('B' . $row, $g['n']);
+                $sheet->setCellValue('C' . $row, $g['total']);
+                $sheet->getStyle('C' . $row)->getNumberFormat()->setFormatCode('#,##0.00');
+                $row++;
+            }
+            if (! $groups) {
+                $sheet->setCellValue('A' . $row, '— ไม่มีข้อมูลในช่วงนี้ —');
+                $row++;
+            }
+            $row++;
+        }
+
+        foreach ($cols as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        ActivityLogHelper::logAction('download', 'ส่งออกรายการใบเบิกเป็น Excel', ExpenseClaim::class, null, ['from' => $from->toDateString(), 'to' => $to->toDateString()]);
+        $filename = 'expense-claims_' . $from->format('Ymd') . '_' . $to->format('Ymd') . '.xlsx';
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            $writer = new Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, $filename, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 }

@@ -17,6 +17,7 @@
         <div>
             <h1 class="h3 mb-1"><i class="bi bi-receipt-cutoff me-2 text-warning"></i>{{ __('Expense claim') }} {{ $claim->claim_no }}
                 <span class="badge bg-{{ $claim->statusColor() }} fs-6 align-middle">{{ $claim->statusLabel() }}</span></h1>
+            @if($claim->title)<div class="fw-bold">{{ $claim->title }}</div>@endif
             <div class="small text-muted">
                 {{ __('Created') }} {{ $claim->created_at->format('d/m/Y H:i') }} · {{ $claim->creator->name ?? '-' }}
                 @if($claim->approved_at) · {{ __('Approved') }} {{ $claim->approved_at->format('d/m/Y H:i') }} · {{ $claim->approval_method === 'paper' ? ($claim->approval_signer_name . ' (' . __('signed on paper') . ')') : ($claim->approver->name ?? '-') }}@endif

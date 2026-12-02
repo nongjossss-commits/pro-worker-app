@@ -335,8 +335,16 @@ class ExpenseClaimPdfService
         $pdf->Cell($pw, 6.5, $label, 0, 0, 'C');
         $pdf->SetTextColor(0, 0, 0);
 
-        // cards: requester · approval / payment · total
+        // what the claim is for, if given (2026-12-02) — a short line right under the band
         $y = 41;
+        if ($claim->title) {
+            $this->font($pdf, 12);
+            $pdf->SetXY(12, 36.5);
+            $pdf->Cell(186, 5.5, $this->fit($pdf, $this->t($claim->title), 186), 0, 0, 'L');
+            $y = 47;
+        }
+
+        // cards: requester · approval / payment · total
         $creator = Signatory::forUser($claim->creator)?->name ?? '-';
         $this->infoCard($pdf, 12, $y, 60, 24, 'ผู้ขอเบิก', [$creator, 'วันที่ ' . $claim->created_at->format('d/m/Y H:i')]);
         $lines = [];

@@ -529,7 +529,9 @@ class EmployeeExpensesTest extends TestCase
         $a = $this->workflowItem();
         $this->record($a)->assertOk(); // 990, waiting
         $page = $this->get(route('expense-claims.index', ['view' => 'waiting']))->assertOk()->getContent();
-        $this->assertStringContainsString('x-model.number="picked"', $page);
+        // checkbox selection now also feeds the program-wide employee selection
+        // (Advanced Edit / Export / Automated PDF), not just the local "picked" array (2026-12-02)
+        $this->assertStringContainsString('toggle([' . $a->id . ']', $page);
         $this->assertStringContainsString($a->employee->employeePassport, $page);
 
         // today: made 990 → approved → carried forward 990 until paid

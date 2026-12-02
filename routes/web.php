@@ -644,6 +644,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('expense-claims', [\App\Http\Controllers\ExpenseClaimController::class, 'store'])->name('expense-claims.store');
     Route::middleware('menu:finance')->group(function () {
         Route::get('finance/expense-claims', [\App\Http\Controllers\ExpenseClaimController::class, 'index'])->name('expense-claims.index');
+        Route::get('finance/expense-claims/export/pdf', [\App\Http\Controllers\ExpenseClaimController::class, 'exportPdf'])->name('expense-claims.export.pdf');
+        Route::get('finance/expense-claims/export/excel', [\App\Http\Controllers\ExpenseClaimController::class, 'exportExcel'])->name('expense-claims.export.excel');
         Route::get('finance/expense-claims/{claim}', [\App\Http\Controllers\ExpenseClaimController::class, 'show'])->name('expense-claims.show');
         Route::post('finance/expense-claims/{claim}/pdf', [\App\Http\Controllers\ExpenseClaimController::class, 'pdf'])->name('expense-claims.pdf');
         Route::get('finance/expense-claims/{claim}/slip', [\App\Http\Controllers\ExpenseClaimController::class, 'slip'])->name('expense-claims.slip');

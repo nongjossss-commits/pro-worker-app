@@ -132,18 +132,56 @@
 
     @if($view === 'waiting')
         {{-- recorded on job cards, not on a claim: pick and claim here --}}
+        @php
+            // employee data each checkbox feeds into the program-wide selection
+            // (window.addItems/removeItemsByIds) when ticked, so Advanced Edit / Export /
+            // Automated PDF below work on these employees exactly like every other menu
+            // (2026-12-02) — keyed by expense id since that's what building the claim needs.
+            $expenseMeta = $waiting->mapWithKeys(fn ($e) => [$e->id => [
+                'id' => $e->employee_id,
+                'employer_id' => $e->employer_id,
+                'name_th' => $e->employee->employeeNameTh ?? '',
+                'name_en' => $e->employee->employeeNameEn ?? '',
+                'photo' => $e->employee->photo_url ?? '',
+                'employer_name' => $e->employer->employerNameTh ?? '-',
+                'passport' => $e->employee->employeePassport ?? '',
+            ]]);
+        @endphp
         <div class="card shadow-sm border-top-0 rounded-top-0" x-data="{
-                picked: [], note: '', saving: false,
+                picked: [], note: '', title: '', saving: false,
                 amounts: {{ json_encode($waiting->mapWithKeys(fn ($e) => [$e->id => (float) $e->total])) }},
+                expenseMeta: {{ json_encode($expenseMeta) }},
                 get total() { return this.picked.reduce((s, id) => s + (this.amounts[id] || 0), 0); },
-                toggle(ids, on) { ids.forEach(id => { const i = this.picked.indexOf(id); if (on && i === -1) this.picked.push(id); if (!on && i !== -1) this.picked.splice(i, 1); }); },
+                toggle(ids, on) {
+                    ids.forEach(id => { const i = this.picked.indexOf(id); if (on && i === -1) this.picked.push(id); if (!on && i !== -1) this.picked.splice(i, 1); });
+                    this.syncGlobalSelection(ids, on);
+                },
+                // Keeps the program-wide employee selection (used by the Advanced Edit /
+                // Export / Automated PDF toolbar) in step with the checkboxes here — never
+                // drops an employee who still has another ticked expense row (2026-12-02).
+                syncGlobalSelection(ids, on) {
+                    if (on) {
+                        const items = ids.map(id => this.expenseMeta[id]).filter(Boolean);
+                        if (items.length && window.addItems) window.addItems(items.map(m => ({ ...m })));
+                    } else {
+                        const stillPicked = new Set(this.picked.map(id => String((this.expenseMeta[id] || {}).id)));
+                        const removable = ids.map(id => this.expenseMeta[id]).filter(Boolean).filter(m => !stillPicked.has(String(m.id)));
+                        if (removable.length && window.removeItemsByIds) window.removeItemsByIds(removable.map(m => String(m.id)));
+                    }
+                },
                 all(ids) { return ids.every(id => this.picked.includes(id)); },
+                openCreateModal() {
+                    if (!this.picked.length) return;
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('createClaimModal')).show();
+                },
                 async create() {
                     if (!this.picked.length) return;
+                    if (!this.title.trim()) { (window.appAlert || alert)(@js(__('Please give this claim a title — what it is for.')), { icon: 'warning' }); return; }
                     this.saving = true;
                     const fd = new FormData();
                     fd.append('_token', document.querySelector('meta[name=csrf-token]').content);
                     this.picked.forEach(id => fd.append('expense_ids[]', id));
+                    fd.append('title', this.title);
                     fd.append('note', this.note);
                     try {
                         const r = await fetch('{{ route('expense-claims.store') }}', { method: 'POST', body: fd, headers: { Accept: 'application/json' } });
@@ -151,6 +189,14 @@
                         if (!r.ok) throw new Error(d.message || (d.errors ? Object.values(d.errors).flat().join(' ') : 'HTTP ' + r.status));
                         window.location = d.url;
                     } catch (e) { (window.appAlert || alert)(e.message, { icon: 'error' }); this.saving = false; }
+                },
+                init() {
+                    // 'Clear Selection' (or removing someone from 'View Selected') in the
+                    // floating toolbar below should untick the matching rows here too.
+                    document.addEventListener('global-selection-updated', () => {
+                        const globalIds = new Set((window.getGlobalSelectedIds ? window.getGlobalSelectedIds() : []).map(String));
+                        this.picked = this.picked.filter(id => globalIds.has(String((this.expenseMeta[id] || {}).id)));
+                    });
                 },
             }">
             <div class="card-body">
@@ -176,13 +222,13 @@
                     </div>
                     <div class="table-responsive">
                         <table class="table table-sm align-middle">
-                            <thead class="table-light"><tr><th style="width: 30px"></th><th>{{ __('Employee') }}</th><th>{{ __('Job card') }}</th><th>{{ __('Expense items') }}</th><th>{{ __('Payment channel') }}</th><th class="text-center">{{ __('Proof of work') }}</th><th>{{ __('Recorded') }}</th><th class="text-end">{{ __('Amount') }}</th></tr></thead>
+                            <thead class="table-light"><tr><th style="width: 30px"></th><th>{{ __('Employee') }}</th><th>{{ __('Job card') }}</th><th>{{ __('Expense items') }}</th><th>{{ __('Payment channel') }}</th><th class="text-center">{{ __('Proof of work') }}</th><th>{{ __('Recorded') }}</th><th class="text-end">{{ __('Amount') }}</th><th></th></tr></thead>
                             <tbody>
                                 @foreach($byEmp as $list)
                                     @php $ids = $list->pluck('id')->values(); @endphp
                                     @foreach($list as $i => $e)
                                         <tr>
-                                            <td><input type="checkbox" class="form-check-input" value="{{ $e->id }}" x-model.number="picked"></td>
+                                            <td><input type="checkbox" class="form-check-input" :checked="picked.includes({{ $e->id }})" @change="toggle([{{ $e->id }}], $event.target.checked)"></td>
                                             <td>@if($loop->first)
                                                     @include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer->employerNameTh ?? '-'])
                                                     @if($list->count() > 1)<button type="button" class="btn btn-link btn-sm p-0 small" @click="toggle(@js($ids), !all(@js($ids)))">{{ __('Tick all of this person') }} ({{ $list->count() }})</button>@endif
@@ -193,6 +239,9 @@
                                             <td class="text-center small">{{ $e->files->count() }}</td>
                                             <td class="small text-muted">{{ $e->created_at->format('d/m/Y') }}<div>{{ $e->creator->name ?? '' }}</div></td>
                                             <td class="text-end fw-bold">{{ number_format((float) $e->total, 2) }}</td>
+                                            {{-- edit/delete happens via the job card's own popup — reused here so accounting
+                                                 doesn't have to leave this list to fix an item before claiming it (2026-12-02) --}}
+                                            <td><x-expense-button :employee-id="$e->employee_id" type="{{ $e->context_type }}" :context-id="$e->context_id" /></td>
                                         </tr>
                                     @endforeach
                                 @endforeach
@@ -200,34 +249,90 @@
                         </table>
                     </div>
                     @can('manage-expense-claims')
-                        <div class="d-flex flex-wrap align-items-center gap-2 position-sticky bottom-0 bg-body border-top pt-2 pb-2">
+                        <div class="d-flex flex-wrap align-items-center gap-2 border-top pt-2 pb-1 mt-2">
                             <span>{{ __('Selected') }}: <strong x-text="picked.length"></strong> · {{ __('Claim total') }} <strong class="text-warning fs-5">฿<span x-text="total.toLocaleString('th-TH', {minimumFractionDigits: 2, maximumFractionDigits: 2})"></span></strong></span>
-                            <input class="form-control form-control-sm ms-auto" style="max-width: 320px" x-model="note" placeholder="{{ __('Note on the claim (optional)') }}">
-                            <button type="button" class="btn btn-primary btn-sm" :disabled="saving || !picked.length" @click="create()"><span x-show="saving" class="spinner-border spinner-border-sm me-1"></span><i class="bi bi-file-earmark-plus me-1"></i>{{ __('Create expense claim') }}</button>
+                            {{-- title is set in the popup right when creating the claim — it IS the
+                                 claim's title, never guessed from a line item's own description (2026-12-02) --}}
+                            <button type="button" class="btn btn-primary btn-sm ms-auto" :disabled="!picked.length" @click="openCreateModal()"><i class="bi bi-file-earmark-plus me-1"></i>{{ __('Create expense claim') }}</button>
+                        </div>
+
+                        {{-- Title prompt — pops up right when creating, after bundling however many
+                             employees were ticked. This title becomes the claim's title (2026-12-02). --}}
+                        <div class="modal fade" id="createClaimModal" tabindex="-1">
+                            <div class="modal-dialog modal-dialog-centered">
+                                <div class="modal-content">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title"><i class="bi bi-file-earmark-plus me-2"></i>{{ __('Create expense claim') }}</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <div class="modal-body">
+                                        <p class="small text-muted mb-3">{{ __('Bundling') }} <strong x-text="picked.length"></strong> {{ __('expense(s)') }} · {{ __('Total') }} <strong class="text-warning">฿<span x-text="total.toLocaleString('th-TH', {minimumFractionDigits: 2, maximumFractionDigits: 2})"></span></strong></p>
+                                        <div class="mb-3">
+                                            <label class="form-label small fw-bold">{{ __('Title — what this claim is for (required)') }}</label>
+                                            <input type="text" class="form-control" x-model="title" placeholder="{{ __('e.g. November travel costs') }}">
+                                        </div>
+                                        <div class="mb-0">
+                                            <label class="form-label small">{{ __('Note on the claim (optional)') }}</label>
+                                            <textarea class="form-control" rows="2" x-model="note"></textarea>
+                                        </div>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ __('Cancel') }}</button>
+                                        <button type="button" class="btn btn-primary" :disabled="saving || !title.trim()" @click="create()"><span x-show="saving" class="spinner-border spinner-border-sm me-1"></span>{{ __('Create') }}</button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     @endcan
                 @endif
             </div>
         </div>
+
+        {{-- Same checkbox-driven toolbar as every other menu — Advanced Edit / Export /
+             Automated PDF on the employees ticked above. No "move between tabs" here,
+             unlike Workflow — this menu has no concept of tabs to move between (2026-12-02). --}}
+        <x-bulk-action-bar id="expense-claims-bulk-bar">
+            <li><a class="dropdown-item" href="#" id="ec-bulk-advanced-edit-btn"><i class="bi bi-pencil-square me-2"></i>{{ __('Advanced Edit') }}</a></li>
+            <li><a class="dropdown-item" href="#" id="ec-bulk-advanced-export-btn"><i class="bi bi-file-earmark-spreadsheet me-2"></i>{{ __('Advanced Export') }}</a></li>
+            <li><a class="dropdown-item" href="#" id="ec-bulk-generate-pdf-btn"><i class="bi bi-file-earmark-pdf me-2"></i>{{ __('Automated PDF') }}</a></li>
+        </x-bulk-action-bar>
+        @unless(auth()->user()->can('edit-employees'))
+            {{-- already on every page for users who can edit employees (layouts/app.blade.php) — included
+                 here too so Advanced Export also works for manage-expense-claims users without that permission. --}}
+            @include('employees.modals.advanced_export')
+        @endunless
     @else
         <div class="card shadow-sm border-top-0 rounded-top-0">
             <div class="card-body">
-                <form method="GET" class="d-flex flex-wrap gap-2 mb-3">
+                <form method="GET" class="d-flex flex-wrap align-items-center gap-2 mb-3">
                     <input type="hidden" name="view" value="claims">
-                    <input type="text" name="q" class="form-control form-control-sm" style="max-width: 220px" value="{{ request('q') }}" placeholder="{{ __('Claim no.') }}">
+                    <input type="text" name="q" class="form-control form-control-sm" style="max-width: 220px" value="{{ request('q') }}" placeholder="{{ __('Claim no. or title') }}">
                     <select name="status" class="form-select form-select-sm" style="max-width: 220px" onchange="this.form.submit()">
                         <option value="">{{ __('All statuses') }}</option>
                         @foreach(\App\Models\ExpenseClaim::STATUSES as $st)
                             <option value="{{ $st }}" @selected($status === $st)>{{ (new \App\Models\ExpenseClaim(['status' => $st]))->statusLabel() }}</option>
                         @endforeach
                     </select>
+                    {{-- date range: bounds the Export PDF/Excel below as well as this list (2026-12-02) --}}
+                    <div class="input-group input-group-sm" style="max-width: 320px">
+                        <span class="input-group-text">{{ __('From') }}</span>
+                        <input type="date" name="from" class="form-control" value="{{ request('from') }}">
+                        <span class="input-group-text">{{ __('To') }}</span>
+                        <input type="date" name="to" class="form-control" value="{{ request('to') }}">
+                    </div>
                     <button class="btn btn-sm btn-primary"><i class="bi bi-search"></i></button>
+                    <div class="btn-group btn-group-sm ms-auto">
+                        <a href="{{ route('expense-claims.export.pdf', request()->query()) }}" class="btn btn-outline-danger" target="_blank" title="{{ __('Export PDF') }}"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
+                        <a href="{{ route('expense-claims.export.excel', request()->query()) }}" class="btn btn-outline-success" title="{{ __('Export Excel') }}"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+                    </div>
                 </form>
+                <div class="small text-muted mb-2"><i class="bi bi-info-circle me-1"></i>{{ __('Export uses the filters above (status, search, date range) — pick a status to export, e.g. only what is awaiting approval, approved and waiting to be paid, or already paid.') }}</div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle">
                         <thead class="table-light">
                             <tr>
                                 <th>{{ __('Claim no.') }}</th>
+                                <th>{{ __('Title') }}</th>
                                 <th>{{ __('Date') }}</th>
                                 <th class="text-center">{{ __('Expense items') }}</th>
                                 <th class="text-end">{{ __('Total') }}</th>
@@ -240,6 +345,7 @@
                             @forelse($claims as $c)
                                 <tr>
                                     <td><a href="{{ route('expense-claims.show', $c) }}" class="fw-bold text-decoration-none">{{ $c->claim_no }}</a></td>
+                                    <td>{{ $c->title ?: '-' }}</td>
                                     <td>{{ $c->created_at->format('d/m/Y') }}</td>
                                     <td class="text-center">{{ $c->status === 'cancelled' ? count($c->snapshot['expense_ids'] ?? []) : $c->expenses_count }}</td>
                                     <td class="text-end fw-bold">{{ number_format((float) $c->total, 2) }}</td>
@@ -255,7 +361,7 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="7" class="text-center text-muted py-4">{{ __('No expense claims yet.') }}</td></tr>
+                                <tr><td colspan="8" class="text-center text-muted py-4">{{ __('No expense claims yet.') }}</td></tr>
                             @endforelse
                         </tbody>
                     </table>
@@ -268,3 +374,73 @@
 {{-- what goes in the PDF: ticked when pressing View PDF / PDF / ZIP (2026-11-30) --}}
 @include('expense_claims._pdf_parts')
 @endsection
+
+@push('scripts')
+<script>
+    // Advanced Edit / Advanced Export / Automated PDF on the employees ticked in the
+    // "waiting to be claimed" table above — same program-wide selection and the exact
+    // same destinations every other menu's bulk toolbar uses (2026-12-02).
+    document.addEventListener('DOMContentLoaded', function () {
+        const bulkEditBtn = document.getElementById('ec-bulk-advanced-edit-btn');
+        if (bulkEditBtn) {
+            bulkEditBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                const selected = (window.getGlobalSelectedIds ? window.getGlobalSelectedIds() : []).map(String);
+                if (!selected.length) { if (window.appToast) appToast('{{ __('Please select employees first.') }}', 'danger'); return; }
+
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = '{{ route('employees.bulk_edit.select_fields') }}';
+                const csrf = document.createElement('input');
+                csrf.type = 'hidden'; csrf.name = '_token'; csrf.value = document.querySelector('meta[name="csrf-token"]').content;
+                form.appendChild(csrf);
+                const redirect = document.createElement('input');
+                redirect.type = 'hidden'; redirect.name = 'redirect_to'; redirect.value = window.location.href;
+                form.appendChild(redirect);
+                selected.forEach(id => {
+                    const input = document.createElement('input');
+                    input.type = 'hidden'; input.name = 'employee_ids[]'; input.value = id;
+                    form.appendChild(input);
+                });
+                document.body.appendChild(form);
+                form.submit();
+            });
+        }
+
+        const bulkExportBtn = document.getElementById('ec-bulk-advanced-export-btn');
+        if (bulkExportBtn) {
+            bulkExportBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                const selected = (window.getGlobalSelectedIds ? window.getGlobalSelectedIds() : []).map(String);
+                if (!selected.length) { if (window.appToast) appToast('{{ __('Please select employees first.') }}', 'danger'); return; }
+
+                document.getElementById('export_employee_ids').value = JSON.stringify(selected);
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('advancedExportModal')).show();
+            });
+        }
+
+        const bulkPdfBtn = document.getElementById('ec-bulk-generate-pdf-btn');
+        if (bulkPdfBtn) {
+            bulkPdfBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                const selected = (window.getGlobalSelectedIds ? window.getGlobalSelectedIds() : []).map(String);
+                if (!selected.length) { if (window.appToast) appToast('{{ __('Please select employees first.') }}', 'danger'); return; }
+
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = '{{ route('admin.pdf-templates.generate.modal', [], false) }}';
+                const csrf = document.createElement('input');
+                csrf.type = 'hidden'; csrf.name = '_token'; csrf.value = document.querySelector('meta[name="csrf-token"]').content;
+                form.appendChild(csrf);
+                selected.forEach(id => {
+                    const input = document.createElement('input');
+                    input.type = 'hidden'; input.name = 'employees[]'; input.value = id;
+                    form.appendChild(input);
+                });
+                document.body.appendChild(form);
+                form.submit();
+            });
+        }
+    });
+</script>
+@endpush
