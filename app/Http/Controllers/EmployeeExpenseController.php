@@ -80,6 +80,8 @@ class EmployeeExpenseController extends Controller
             // guards them (2026-11-28)
             'canSeeClaims' => $this->canSeeClaims(),
             'financeOpen' => $this->canSeeClaims() && app(\App\Services\SuperAdminService::class)->isUnlocked('finance'),
+            'canDelete' => $this->canDelete(),
+            'cardUrl' => ExpenseCardContext::cardUrl($ctx->type, $ctx->id, $ctx->employee->id, $ctx->employerId),
         ]);
     }
 
@@ -162,6 +164,81 @@ class EmployeeExpenseController extends Controller
         ActivityLogHelper::logAction('delete', "ลบรายจ่ายลูกจ้าง #{$expense->employee_id} ({$expense->total} บาท)", EmployeeExpense::class, $expense->id, []);
 
         return response()->json(['success' => true, 'message' => __('Expense deleted')]);
+    }
+
+    /** Who may take expenses off: whoever records them, and accounting (Expense Claims page) — 2026-12-04. */
+    private function canDelete(): bool
+    {
+        $u = auth()->user();
+
+        return $u && ($u->can('create-employee-expenses') || $u->can('manage-expense-claims'));
+    }
+
+    /**
+     * Delete the ticked expenses — single or group members alike (2026-12-04):
+     * an expense not on a claim yet is deleted (soft) — a group member simply
+     * leaves the group; the group / an own payment channel nobody uses any more
+     * goes too. Expenses already on a claim are never touched (reported back).
+     */
+    public function destroyMany(Request $request)
+    {
+        abort_unless($this->canDelete(), 403);
+        $data = $request->validate([
+            'expense_ids' => 'required|array|min:1|max:2000',
+            'expense_ids.*' => 'integer',
+        ]);
+        $expenses = EmployeeExpense::with(['files', 'paymentChannel', 'claim'])->whereIn('id', array_unique(array_map('intval', $data['expense_ids'])))->get();
+
+        return response()->json($this->deleteOpen($expenses, 'ลบรายจ่ายลูกจ้าง (เลือกหลายรายการ)'));
+    }
+
+    /** Delete a whole group: every member not on a claim yet (2026-12-04). */
+    public function destroyGroup(PaymentChannel $channel)
+    {
+        abort_unless($this->canDelete(), 403);
+        abort_unless($channel->is_shared, 404);
+        $expenses = $channel->expenses()->where('in_group', true)->with(['files', 'paymentChannel', 'claim'])->get();
+
+        return response()->json($this->deleteOpen($expenses, "ลบกลุ่มรายจ่าย #{$channel->id}"));
+    }
+
+    /** @return array{success: bool, message: string, deleted: int, locked: array} */
+    private function deleteOpen($expenses, string $what): array
+    {
+        $locked = $expenses->filter(fn ($e) => $e->isLocked());
+        $open = $expenses->reject(fn ($e) => $e->isLocked());
+        DB::transaction(function () use ($open) {
+            $channels = [];
+            foreach ($open as $e) {
+                if ($e->paymentChannel) {
+                    $channels[$e->paymentChannel->id] = $e->paymentChannel;
+                }
+                $this->deleteExpense($e);
+            }
+            // a group / own channel left with no expense at all goes too
+            foreach ($channels as $ch) {
+                if (! $ch->expenses()->exists()) {
+                    $this->deleteChannelFiles($ch);
+                    $ch->delete();
+                }
+            }
+        });
+        if ($open->isNotEmpty()) {
+            ActivityLogHelper::logAction('delete', $what . ': ' . $open->count() . ' รายการ (' . number_format((float) $open->sum('total'), 2) . ' บาท)', EmployeeExpense::class, $open->count() === 1 ? $open->first()->id : null, [
+                'expense_ids' => $open->pluck('id')->values()->all(),
+                'employee_ids' => $open->pluck('employee_id')->unique()->values()->all(),
+                'total' => (float) $open->sum('total'),
+            ]);
+        }
+        $msg = __(':n expense(s) deleted.', ['n' => $open->count()]);
+        if ($locked->isNotEmpty()) {
+            $msg .= ' ' . __(':n are on an expense claim and were not deleted — remove them from the claim first (:list).', [
+                'n' => $locked->count(),
+                'list' => $locked->map(fn ($e) => $e->claim?->claim_no)->filter()->unique()->implode(', '),
+            ]);
+        }
+
+        return ['success' => true, 'message' => $msg, 'deleted' => $open->count(), 'locked' => $locked->pluck('id')->values()->all()];
     }
 
     /**

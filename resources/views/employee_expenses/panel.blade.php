@@ -30,7 +30,10 @@
         <div class="flex-grow-1">
             <div class="fw-bold">{{ $nameEn ?: $nameTh }}</div>
             @if($nameEn && $nameTh)<div class="small text-muted">{{ $nameTh }}</div>@endif
-            <div class="small"><i class="bi bi-building me-1"></i>{{ $emp->employer->employerNameTh ?? '-' }} · <i class="bi bi-kanban me-1"></i>{{ $ctx->label }}</div>
+            <div class="small"><i class="bi bi-building me-1"></i>{{ $emp->employer->employerNameTh ?? '-' }} · <i class="bi bi-kanban me-1"></i>{{ $ctx->label }}
+                {{-- back to the job card itself — e.g. opened from the Expense Claims page (2026-12-04) --}}
+                @if($cardUrl)<a href="{{ $cardUrl }}" class="ms-1 text-decoration-none" title="{{ __('Open this job card in its menu') }}"><i class="bi bi-box-arrow-up-right me-1"></i>{{ __('Go to the job card') }}</a>@endif
+            </div>
         </div>
         <div class="d-flex flex-wrap gap-3 text-end">
             <div>
@@ -91,17 +94,27 @@
                 @if($e->in_group)
                     <span class="badge bg-info-subtle text-info-emphasis border"><i class="bi bi-collection-fill me-1"></i>{{ __('Group') }} #{{ $e->payment_channel_id }}</span>
                 @endif
-                @if($canRecord && $e->in_group)
-                    {{-- a group's expense is changed in the group (2026-11-28) --}}
-                    <span class="ms-auto">
+                <span class="ms-auto d-flex flex-wrap gap-1">
+                    {{-- shortcut to the Expense Claims page, this expense (or its whole group) ticked (2026-12-04) --}}
+                    @if($canSeeClaims && ! $e->isLocked())
+                        <a href="{{ route('expense-claims.index', $e->in_group ? ['view' => 'waiting', 'wgroup' => $e->payment_channel_id] : ['view' => 'waiting', 'wexp' => [$e->id]]) }}" class="btn btn-sm btn-outline-secondary py-0" title="{{ __('Open on the Expense Claims page, ticked and ready to claim') }}">
+                            <i class="bi bi-receipt me-1"></i>{{ $e->in_group ? __('Group on Expense Claims') : __('Go to Expense Claims') }}
+                        </a>
+                    @endif
+                    @if($canRecord && $e->in_group)
+                        {{-- a group's expense is changed in the group (2026-11-28) --}}
                         <button type="button" class="btn btn-sm btn-outline-info py-0" @click="window.expenseOpenGroup({{ $e->payment_channel_id }}, @js($ctx->menu), @js($ctx->tab), [])"><i class="bi bi-folder2-open me-1"></i>{{ __('Open group') }}</button>
-                    </span>
-                @elseif($canRecord && ! $e->isLocked())
-                    <span class="ms-auto d-flex gap-1">
+                    @elseif($canRecord && ! $e->isLocked())
                         <button type="button" class="btn btn-sm btn-outline-primary py-0" @click="startEdit(@js($json))"><i class="bi bi-pencil"></i> {{ __('Edit') }}</button>
                         <button type="button" class="btn btn-sm btn-outline-danger py-0" @click="remove(@js(['id' => $e->id]))"><i class="bi bi-trash"></i></button>
-                    </span>
-                @endif
+                    @endif
+                    @if($canDelete && $e->in_group && ! $e->isLocked())
+                        {{-- take just this person out of the group: their expense is deleted, nothing left waiting (2026-12-04) --}}
+                        <button type="button" class="btn btn-sm btn-outline-danger py-0" @click="window.expenseDeleteMany([{{ $e->id }}], @js(__('Take this person out of group #:id? Their expense in the group is deleted — nothing stays waiting to be claimed.', ['id' => $e->payment_channel_id])))"><i class="bi bi-person-dash me-1"></i>{{ __('Remove from group') }}</button>
+                    @elseif($canDelete && ! $canRecord && ! $e->isLocked())
+                        <button type="button" class="btn btn-sm btn-outline-danger py-0" @click="window.expenseDeleteMany([{{ $e->id }}])"><i class="bi bi-trash"></i></button>
+                    @endif
+                </span>
             </div>
             <table class="table table-sm mb-2 small">
                 @foreach($e->lines as $l)

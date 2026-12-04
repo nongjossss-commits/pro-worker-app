@@ -82,9 +82,46 @@
             show(T('title'), '<div class="alert alert-danger">' + (e.message || T('loadError')) + '</div>');
         }
     }
+    // something was saved / deleted: pages that list expenses (Expense Claims) refresh (2026-12-04)
+    function changed() {
+        window.__expensesChanged = true;
+        document.dispatchEvent(new CustomEvent('expenses-changed'));
+    }
     window.expenseReloadCard = function () {
-        if (lastCard) openCard(lastCard);
+        changed();
+        if (lastCard && document.body.contains(lastCard)) openCard(lastCard);
+        else if (modalEl()) bootstrap.Modal.getOrCreateInstance(modalEl()).hide();
         recount(true);
+    };
+
+    async function confirmDelete(text, title) {
+        if (typeof window.appConfirm === 'function') {
+            return window.appConfirm(text || T('deleteManyText'), { title: title || T('deleteManyTitle'), confirmText: T('delete'), cancelText: T('cancel'), danger: true });
+        }
+        return false;
+    }
+    /** Delete expenses (single or group members) — not on a claim yet (2026-12-04). */
+    window.expenseDeleteMany = async function (ids, text) {
+        ids = (ids || []).map(Number).filter(Boolean);
+        if (!ids.length || !(await confirmDelete(text))) return null;
+        const fd = new FormData();
+        ids.forEach(id => fd.append('expense_ids[]', id));
+        try {
+            const data = await send(CFG.urls.destroyMany, fd);
+            toast(data.message, data.locked && data.locked.length ? 'warning' : 'success');
+            window.expenseReloadCard();
+            return data;
+        } catch (err) { alertError(err.message); return null; }
+    };
+    /** Delete a whole group (2026-12-04). */
+    window.expenseDeleteGroup = async function (groupId, text) {
+        if (!groupId || !(await confirmDelete(text))) return null;
+        try {
+            const data = await send(CFG.urls.destroyGroup.replace(':id', groupId), new FormData());
+            toast(data.message, data.locked && data.locked.length ? 'warning' : 'success');
+            window.expenseReloadCard();
+            return data;
+        } catch (err) { alertError(err.message); return null; }
     };
 
     // ── selection bar: bulk (shared channel) / claim ─────────────────────
@@ -94,6 +131,7 @@
     async function openBulk(link) {
         const ids = selectedIds();
         if (!ids.length) { alertError(T('selectFirst')); return; }
+        lastCard = null; // opened from the selection bar, not from a card
         loading(T('bulkTitle'));
         try {
             show(T('bulkTitle'), await postHtml(CFG.urls.bulkForm, { menu: link.dataset.menu, tab: link.dataset.tab, employee_ids: ids }));
@@ -104,6 +142,7 @@
     async function openClaim() {
         const ids = selectedIds();
         if (!ids.length) { alertError(T('selectFirst')); return; }
+        lastCard = null;
         loading(T('claimTitle'));
         try {
             show(T('claimTitle'), await postHtml(CFG.urls.prepare, { employee_ids: ids }));
@@ -118,7 +157,17 @@
         const bulk = e.target.closest('.js-expense-bulk');
         if (bulk) { e.preventDefault(); openBulk(bulk); return; }
         const claim = e.target.closest('.js-expense-claim');
-        if (claim) { e.preventDefault(); openClaim(); }
+        if (claim) { e.preventDefault(); openClaim(); return; }
+        // the ticked employees' expenses on the Expense Claims page, ticked (2026-12-04)
+        const go = e.target.closest('.js-expense-goto-claims');
+        if (go) {
+            e.preventDefault();
+            const ids = selectedIds();
+            if (!ids.length) { alertError(T('selectFirst')); return; }
+            const url = new URL(go.dataset.url, window.location.origin);
+            ids.slice(0, 300).forEach(id => url.searchParams.append('wemp[]', id));
+            window.location.href = url.toString();
+        }
     });
 
     // ── numbers on the card buttons (batched) ────────────────────────────
@@ -447,6 +496,7 @@
                 this.saving = true;
                 try {
                     const data = await send(CFG.urls.bulk, fd);
+                    changed();
                     bootstrap.Modal.getOrCreateInstance(modalEl()).hide();
                     toast(data.message);
                     if (data.skipped && data.skipped.length && typeof window.appAlert === 'function') {
@@ -481,6 +531,7 @@
                 this.saving = true;
                 try {
                     const data = await send(CFG.urls.claimStore, fd);
+                    changed();
                     this.done = data;
                     recount(true);
                 } catch (err) {

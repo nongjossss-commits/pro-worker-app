@@ -585,8 +585,11 @@ class EmployeeExpensesTest extends TestCase
         // a clear way back at the top and a "Done" at the end — back to the list as it was left
         $this->assertStringContainsString(__('Back to expense claims'), $page);
         $this->assertStringContainsString('data-claim-done', $page);
+        // the list remembers where it was left (2026-12-04: no longer the previous URL — after
+        // recording a payment that was the claim itself, so "Back" went nowhere)
         $from = route('expense-claims.index', ['status' => 'approved']);
-        $back = $this->from($from)->get(route('expense-claims.show', $claim))->getContent();
+        $this->get($from)->assertOk();
+        $back = $this->get(route('expense-claims.show', $claim))->getContent();
         $this->assertStringContainsString('href="' . e($from) . '" class="btn btn-success', $back);
         // the remove button of a slip sits in the bar under the picture (not on it)
         $this->assertMatchesRegularExpression('/class="atb-foot"><span class="atb-name">[^<]*<\/span>\s*<button type="button" class="atb-del"/', $page);

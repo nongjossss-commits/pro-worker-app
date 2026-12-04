@@ -78,6 +78,43 @@ class ExpenseCardContext
     }
 
     /**
+     * Link back to the job card an expense was recorded on (2026-12-04) — the
+     * same deep links the status badges of the Employees menu use (the page
+     * holding the card opens, the employer / employee highlighted). Null when
+     * the card is gone. Read-only.
+     */
+    public static function cardUrl(string $type, int $id, int $employeeId, ?int $employerId): ?string
+    {
+        try {
+            if ($type === 'production_item') {
+                $item = ProductionItem::withTrashed()->with(['order' => fn ($q) => $q->withTrashed()->with('workType')])->find($id);
+                if (! $item || ! $item->order) {
+                    return null;
+                }
+
+                return route($item->order->status === 'pre_production' ? 'production.index' : 'workflow.index', [
+                    'tab' => $item->order->workType->slug ?? '',
+                    'order' => $item->production_order_id,
+                    'item' => $item->id,
+                    'highlight_employer_id' => $item->order->employer_id ?: $employerId,
+                    'highlight_employee_id' => $employeeId,
+                ]);
+            }
+            if (in_array($type, ['registration', 'renewal'], true)) {
+                return route('production.' . $type . '.operations', [
+                    'resolutionTab' => $id,
+                    'highlight_employer_id' => $employerId,
+                    'highlight_employee_id' => $employeeId,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        return null;
+    }
+
+    /**
      * The employee's open card in the menu / tab a selection was made on
      * (selection-bar tools): Pre-Production / Workflow by work type slug,
      * Registration / Renewal by tab id. Null when they have none open there.

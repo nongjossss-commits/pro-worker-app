@@ -25,6 +25,8 @@
             'bulkForm' => route('employee-expenses.bulk-form'),
             'bulk' => route('employee-expenses.bulk'),
             'counts' => route('employee-expenses.counts'),
+            'destroyMany' => route('employee-expenses.destroy-many'),
+            'destroyGroup' => url('employee-expenses/groups') . '/:id/delete',
             'prepare' => route('expense-claims.prepare'),
             'claimStore' => route('expense-claims.store'),
         ],
@@ -43,6 +45,8 @@
             'openClaim' => __('Open the expense claim'),
             'skipped' => __('Skipped (no open job card here):'),
             'needLine' => __('Add at least one item with an amount.'),
+            'deleteManyTitle' => __('Delete the selected expenses?'),
+            'deleteManyText' => __('They are deleted with their proof files — nothing stays waiting to be claimed. Expenses already on a claim are not touched.'),
         ],
         'statusText' => [
             'title' => __('Work expenses'),

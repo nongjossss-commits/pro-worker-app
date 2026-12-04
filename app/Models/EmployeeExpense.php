@@ -109,6 +109,12 @@ class EmployeeExpense extends Model
         ][$this->menu] ?? $this->menu;
     }
 
+    /** The job card this expense was recorded on (Workflow / Pre-Production / Registration / Renewal) — 2026-12-04. */
+    public function cardUrl(): ?string
+    {
+        return \App\Services\Expenses\ExpenseCardContext::cardUrl((string) $this->context_type, (int) $this->context_id, (int) $this->employee_id, $this->employer_id ? (int) $this->employer_id : null);
+    }
+
     /** total = sum of the lines (never typed). */
     public function recalcTotal(): void
     {

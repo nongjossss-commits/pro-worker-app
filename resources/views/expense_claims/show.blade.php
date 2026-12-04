@@ -8,9 +8,13 @@
     $u = auth()->user();
     // edit the people of this claim right here — their data and attachments (receipts, documents…) (2026-11-28)
     $canEditEmp = $u->can('edit-employees') && \App\Facades\SuperAdmin::isVisible('employees');
-    // back to the list as it was (its filters / page), else the plain list
-    $prev = url()->previous();
-    $backUrl = str_starts_with($prev, route('expense-claims.index')) ? $prev : route('expense-claims.index');
+    // back to the list as it was (its filters / page), else the plain list — the list
+    // remembers its own URL (ExpenseClaimController::index). The previous URL was used
+    // before, but after recording a payment that is this claim itself (its URL also
+    // starts with the list's), so "Back" stayed on this page (bug fixed 2026-12-04)
+    $listUrl = (string) session('expense_claims.list_url', '');
+    $indexUrl = route('expense-claims.index');
+    $backUrl = ($listUrl === $indexUrl || str_starts_with($listUrl, $indexUrl . '?')) ? $listUrl : $indexUrl;
 @endphp
 <div class="container-fluid">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
@@ -312,7 +316,11 @@
                                             <div class="small text-danger mt-1"><i class="bi bi-trash3 me-1"></i>{{ __('Employee deleted') }}</div>
                                         @endif
                                     </td>
-                                    <td class="small">{{ $e->context_label }}<div class="text-muted">{{ $e->created_at->format('d/m/Y') }}</div></td>
+                                    {{-- back to the job card in its menu (2026-12-04) --}}
+                                    <td class="small">@php $cardUrl = $e->cardUrl(); @endphp
+                                        @if($cardUrl)<a href="{{ $cardUrl }}" class="text-decoration-none" title="{{ __('Open this job card in its menu') }}">{{ $e->context_label }} <i class="bi bi-box-arrow-up-right"></i></a>@else{{ $e->context_label }}@endif
+                                        @if($e->in_group)<div><span class="badge bg-info-subtle text-info-emphasis border">{{ __('Group') }} #{{ $e->payment_channel_id }}</span></div>@endif
+                                        <div class="text-muted">{{ $e->created_at->format('d/m/Y') }}</div></td>
                                     <td class="small">@foreach($e->lines as $l)<div>{{ $l->description }} <span class="text-muted">{{ number_format((float) $l->amount, 2) }}</span></div>@endforeach</td>
                                     <td><div class="xp-thumbs" data-att-gallery>
                                         @forelse($e->files as $f)

@@ -636,6 +636,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('employee-expenses/bulk-form', [\App\Http\Controllers\EmployeeExpenseController::class, 'bulkForm'])->name('employee-expenses.bulk-form');
     Route::post('employee-expenses/bulk', [\App\Http\Controllers\EmployeeExpenseController::class, 'bulk'])->name('employee-expenses.bulk');
     Route::post('employee-expenses/counts', [\App\Http\Controllers\EmployeeExpenseController::class, 'counts'])->name('employee-expenses.counts');
+    // delete ticked expenses / a whole group — not on a claim yet (2026-12-04)
+    Route::post('employee-expenses/delete-many', [\App\Http\Controllers\EmployeeExpenseController::class, 'destroyMany'])->name('employee-expenses.destroy-many');
+    Route::post('employee-expenses/groups/{channel}/delete', [\App\Http\Controllers\EmployeeExpenseController::class, 'destroyGroup'])->name('employee-expenses.destroy-group');
     Route::post('employee-expenses/{expense}', [\App\Http\Controllers\EmployeeExpenseController::class, 'update'])->name('employee-expenses.update');
     Route::delete('employee-expenses/{expense}', [\App\Http\Controllers\EmployeeExpenseController::class, 'destroy'])->name('employee-expenses.destroy');
     Route::get('employee-expense-files/{file}', [\App\Http\Controllers\EmployeeExpenseController::class, 'file'])->name('employee-expenses.file');

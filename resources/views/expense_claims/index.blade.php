@@ -146,9 +146,12 @@
                 'employer_name' => $e->employer->employerNameTh ?? '-',
                 'passport' => $e->employee->employeePassport ?? '',
             ]]);
+            // delete / take out of a group right here (2026-12-04)
+            $canDeleteXp = auth()->user()->can('create-employee-expenses') || auth()->user()->can('manage-expense-claims');
+            $groupIds = $waiting->where('in_group', true)->groupBy('payment_channel_id')->map(fn ($g) => $g->pluck('id')->values());
         @endphp
         <div class="card shadow-sm border-top-0 rounded-top-0" x-data="{
-                picked: [], note: '', title: '', saving: false,
+                picked: {{ json_encode($shortcut ? $waiting->pluck('id')->values() : []) }}, note: '', title: '', saving: false,
                 amounts: {{ json_encode($waiting->mapWithKeys(fn ($e) => [$e->id => (float) $e->total])) }},
                 expenseMeta: {{ json_encode($expenseMeta) }},
                 get total() { return this.picked.reduce((s, id) => s + (this.amounts[id] || 0), 0); },
@@ -190,10 +193,29 @@
                         window.location = d.url;
                     } catch (e) { (window.appAlert || alert)(e.message, { icon: 'error' }); this.saving = false; }
                 },
+                async removePicked() {
+                    if (!this.picked.length || !window.expenseDeleteMany) return;
+                    await window.expenseDeleteMany(this.picked.slice());
+                },
                 init() {
+                    // a shortcut from a job card opens with its expenses ticked — the
+                    // toolbar's selection follows (2026-12-04)
+                    // (the program-wide selection script may load after this — tick once it is there,
+                    // or its first update would untick them)
+                    const seed = this.picked.slice();
+                    let seeded = !seed.length;
+                    const doSeed = () => {
+                        if (seeded || !window.addItems) return;
+                        seeded = true;
+                        this.picked = seed.slice();
+                        this.syncGlobalSelection(seed, true);
+                    };
+                    doSeed();
+                    if (!seeded) { document.addEventListener('DOMContentLoaded', doSeed); window.addEventListener('load', doSeed); }
                     // 'Clear Selection' (or removing someone from 'View Selected') in the
                     // floating toolbar below should untick the matching rows here too.
                     document.addEventListener('global-selection-updated', () => {
+                        if (!seeded) { doSeed(); return; }
                         const globalIds = new Set((window.getGlobalSelectedIds ? window.getGlobalSelectedIds() : []).map(String));
                         this.picked = this.picked.filter(id => globalIds.has(String((this.expenseMeta[id] || {}).id)));
                     });
@@ -212,6 +234,17 @@
                     </select>
                     <button class="btn btn-sm btn-primary"><i class="bi bi-search"></i></button>
                 </form>
+                @if($shortcut)
+                    {{-- opened from a job card / a menu's selection (2026-12-04) --}}
+                    <div class="alert alert-info py-2 small d-flex flex-wrap align-items-center gap-2">
+                        <i class="bi bi-funnel-fill"></i>
+                        <span>{{ $shortcutInfo['group'] ? __('Showing group #:id only — ticked, ready to claim.', ['id' => $shortcutInfo['group']]) : __('Showing only the expenses you came here with — ticked, ready to claim.') }}</span>
+                        @if($shortcutInfo['without']->isNotEmpty())
+                            <span class="text-muted">· {{ __('Nothing waiting to be claimed for:') }} {{ $shortcutInfo['without']->map(fn ($x) => $x->getRawOriginal('employeeNameEn') ?: $x->employeeNameTh)->implode(', ') }}</span>
+                        @endif
+                        <a href="{{ route('expense-claims.index', ['view' => 'waiting']) }}" class="ms-auto btn btn-sm btn-outline-secondary py-0"><i class="bi bi-x-lg me-1"></i>{{ __('Show everything waiting') }}</a>
+                    </div>
+                @endif
                 @if($waiting->isEmpty())
                     <div class="text-center text-muted py-4">{{ __('No expenses waiting to be claimed.') }}</div>
                 @else
@@ -233,7 +266,13 @@
                                                     @include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer->employerNameTh ?? '-'])
                                                     @if($list->count() > 1)<button type="button" class="btn btn-link btn-sm p-0 small" @click="toggle(@js($ids), !all(@js($ids)))">{{ __('Tick all of this person') }} ({{ $list->count() }})</button>@endif
                                                 @endif</td>
-                                            <td class="small">{{ $e->context_label }}@if($e->in_group)<div><span class="badge bg-info-subtle text-info-emphasis border">{{ __('Group') }} #{{ $e->payment_channel_id }}</span></div>@endif</td>
+                                            {{-- back to the job card in its menu; a group: tick / delete the whole group (2026-12-04) --}}
+                                            <td class="small">@php $cardUrl = $e->cardUrl(); @endphp
+                                                @if($cardUrl)<a href="{{ $cardUrl }}" class="text-decoration-none" title="{{ __('Open this job card in its menu') }}">{{ $e->context_label }} <i class="bi bi-box-arrow-up-right"></i></a>@else{{ $e->context_label }}@endif
+                                                @if($e->in_group)<div class="d-flex flex-wrap align-items-center gap-1 mt-1"><span class="badge bg-info-subtle text-info-emphasis border">{{ __('Group') }} #{{ $e->payment_channel_id }}</span>
+                                                    <button type="button" class="btn btn-link btn-sm p-0 small" @click="toggle(@js($groupIds[$e->payment_channel_id] ?? []), !all(@js($groupIds[$e->payment_channel_id] ?? [])))">{{ __('Tick the whole group') }}</button>
+                                                    @if($canDeleteXp)· <button type="button" class="btn btn-link btn-sm p-0 small text-danger" @click="window.expenseDeleteGroup && window.expenseDeleteGroup({{ $e->payment_channel_id }}, @js(__('Delete group #:id? The expenses of everyone in it are deleted (people already on an expense claim stay as they are).', ['id' => $e->payment_channel_id])))">{{ __('Delete the whole group') }}</button>@endif
+                                                </div>@endif</td>
                                             <td class="small">@foreach($e->lines as $l)<div>{{ $l->description }} <span class="text-muted">{{ number_format((float) $l->amount, 2) }}</span></div>@endforeach</td>
                                             <td class="small {{ $e->paymentChannel && $e->paymentChannel->isSpecified() ? '' : 'text-danger' }}">{{ $e->paymentChannel ? $e->paymentChannel->summary() : __('Payment channel not specified yet') }}</td>
                                             <td class="text-center small">{{ $e->files->count() }}</td>
@@ -241,7 +280,11 @@
                                             <td class="text-end fw-bold">{{ number_format((float) $e->total, 2) }}</td>
                                             {{-- edit/delete happens via the job card's own popup — reused here so accounting
                                                  doesn't have to leave this list to fix an item before claiming it (2026-12-02) --}}
-                                            <td><x-expense-button :employee-id="$e->employee_id" type="{{ $e->context_type }}" :context-id="$e->context_id" /></td>
+                                            <td class="text-nowrap"><x-expense-button :employee-id="$e->employee_id" type="{{ $e->context_type }}" :context-id="$e->context_id" />
+                                                {{-- delete / take out of the group — nothing stays waiting (2026-12-04) --}}
+                                                @if($canDeleteXp)<button type="button" class="btn btn-sm btn-outline-danger rounded-pill ms-1" title="{{ $e->in_group ? __('Remove from group') : __('Delete') }}"
+                                                    @click="window.expenseDeleteMany && window.expenseDeleteMany([{{ $e->id }}], @js($e->in_group ? __('Take this person out of group #:id? Their expense in the group is deleted — nothing stays waiting to be claimed.', ['id' => $e->payment_channel_id]) : null))"><i class="bi {{ $e->in_group ? 'bi-person-dash' : 'bi-trash' }}"></i></button>@endif
+                                            </td>
                                         </tr>
                                     @endforeach
                                 @endforeach
@@ -253,7 +296,8 @@
                             <span>{{ __('Selected') }}: <strong x-text="picked.length"></strong> · {{ __('Claim total') }} <strong class="text-warning fs-5">฿<span x-text="total.toLocaleString('th-TH', {minimumFractionDigits: 2, maximumFractionDigits: 2})"></span></strong></span>
                             {{-- title is set in the popup right when creating the claim — it IS the
                                  claim's title, never guessed from a line item's own description (2026-12-02) --}}
-                            <button type="button" class="btn btn-primary btn-sm ms-auto" :disabled="!picked.length" @click="openCreateModal()"><i class="bi bi-file-earmark-plus me-1"></i>{{ __('Create expense claim') }}</button>
+                            @if($canDeleteXp)<button type="button" class="btn btn-outline-danger btn-sm ms-auto" :disabled="!picked.length" @click="removePicked()"><i class="bi bi-trash me-1"></i>{{ __('Delete selected') }}</button>@endif
+                            <button type="button" class="btn btn-primary btn-sm {{ $canDeleteXp ? '' : 'ms-auto' }}" :disabled="!picked.length" @click="openCreateModal()"><i class="bi bi-file-earmark-plus me-1"></i>{{ __('Create expense claim') }}</button>
                         </div>
 
                         {{-- Title prompt — pops up right when creating, after bundling however many
@@ -422,6 +466,19 @@
     // Advanced Edit / Advanced Export / Automated PDF on the employees ticked in the
     // "waiting to be claimed" table above — same program-wide selection and the exact
     // same destinations every other menu's bulk toolbar uses (2026-12-02).
+    // an expense saved / deleted / taken out of a group in the popups: the list and the
+    // figures above follow — reloaded once the popup is closed, so nothing stale stays
+    // "waiting to be claimed" (2026-12-04)
+    (function () {
+        let pending = false;
+        document.addEventListener('expenses-changed', function () {
+            if (pending) return;
+            pending = true;
+            const m = document.getElementById('expenseModal');
+            if (m && m.classList.contains('show')) m.addEventListener('hidden.bs.modal', () => window.location.reload(), { once: true });
+            else window.location.reload();
+        });
+    })();
     document.addEventListener('DOMContentLoaded', function () {
         const bulkEditBtn = document.getElementById('ec-bulk-advanced-edit-btn');
         if (bulkEditBtn) {

@@ -60,10 +60,24 @@ class ExpenseClaimController extends Controller
         $unpaid = \App\Services\Expenses\ExpenseClaimReport::unpaidApproved();
         $bank = \App\Services\Expenses\ExpenseClaimReport::bankBalance();
 
+        // "Back to expense claims" on a claim returns to this list as it was — kept here,
+        // not taken from the previous URL: after recording a payment the previous URL is
+        // the claim itself, so the button went nowhere (2026-12-04)
+        session(['expense_claims.list_url' => $request->fullUrl()]);
+
         // expenses recorded on job cards, not on a claim yet — claim them from here (2026-11-28)
         $wq = trim((string) $request->input('wq'));
         $wmenu = $request->input('wmenu');
+        // shortcuts from a job card / a menu's selection (2026-12-04): only these
+        // employees / this group / these expenses — shown ticked, ready to claim
+        $wemp = array_values(array_filter(array_map('intval', (array) $request->input('wemp', []))));
+        $wgroup = (int) $request->input('wgroup');
+        $wexp = array_values(array_filter(array_map('intval', (array) $request->input('wexp', []))));
+        $shortcut = $wemp || $wgroup || $wexp;
         $waiting = EmployeeExpense::open()->with(['lines', 'files', 'paymentChannel', 'employee', 'employer', 'creator'])
+            ->when($wemp, fn ($q) => $q->whereIn('employee_id', $wemp))
+            ->when($wgroup, fn ($q) => $q->where('payment_channel_id', $wgroup)->where('in_group', true))
+            ->when($wexp, fn ($q) => $q->whereIn('id', $wexp))
             ->when(in_array($wmenu, EmployeeExpense::MENUS, true), fn ($q) => $q->where('menu', $wmenu))
             ->when($wq !== '', function ($q) use ($wq) {
                 $q->where(function ($q) use ($wq) {
@@ -75,7 +89,16 @@ class ExpenseClaimController extends Controller
             })
             ->orderBy('employer_id')->orderBy('employee_id')->orderBy('id')->limit(500)->get();
 
-        return view('expense_claims.index', compact('claims', 'totals', 'status', 'from', 'to', 'openTotal', 'openCount', 'report', 'unpaid', 'bank', 'waiting', 'wq', 'wmenu'));
+        // what the shortcut points at, said in words on the page — incl. people with nothing waiting
+        $shortcutInfo = null;
+        if ($shortcut) {
+            $shortcutInfo = [
+                'group' => $wgroup ?: null,
+                'without' => $wemp ? Employee::withTrashed()->whereIn('id', array_diff($wemp, $waiting->pluck('employee_id')->all()))->get() : collect(),
+            ];
+        }
+
+        return view('expense_claims.index', compact('claims', 'totals', 'status', 'from', 'to', 'openTotal', 'openCount', 'report', 'unpaid', 'bank', 'waiting', 'wq', 'wmenu', 'shortcut', 'shortcutInfo'));
     }
 
     public function show(ExpenseClaim $claim)

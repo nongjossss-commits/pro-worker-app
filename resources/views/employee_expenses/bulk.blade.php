@@ -178,6 +178,10 @@
     <input class="form-control form-control-sm mb-3" x-model="note" placeholder="{{ __('Note (optional)') }}" maxlength="2000">
     <div class="d-flex flex-wrap gap-2 justify-content-end align-items-center">
         <span class="small text-muted me-auto"><i class="bi bi-info-circle me-1"></i>{{ __('You can save and carry on later: select any member → Manage selected → Record expenses → Open group.') }}</span>
+        @if($group)
+            {{-- cancel the whole group: every member not on a claim yet is deleted (2026-12-04) --}}
+            <button type="button" class="btn btn-outline-danger" :disabled="saving" @click="window.expenseDeleteGroup({{ $group->id }}, @js(__('Delete group #:id? The expenses of everyone in it are deleted (people already on an expense claim stay as they are).', ['id' => $group->id])))"><i class="bi bi-trash me-1"></i>{{ __('Delete the whole group') }}</button>
+        @endif
         <button type="button" class="btn btn-light border" data-bs-dismiss="modal">{{ __('Cancel') }}</button>
         <button type="button" class="btn btn-warning" :disabled="saving || !inCount" @click="save()">
             <span x-show="saving" class="spinner-border spinner-border-sm me-1"></span><i class="bi bi-save me-1" x-show="!saving"></i>{{ __('Save group') }} (<span x-text="inCount"></span> {{ __('people') }})
