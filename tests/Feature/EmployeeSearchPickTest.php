@@ -68,6 +68,34 @@ class EmployeeSearchPickTest extends TestCase
         $this->assertStringContainsString('Gone Worker', $this->get(route('employees.history', ['search' => 'Gone Worker']))->getContent());
     }
 
+    public function test_registration_cancelled_employees_are_never_suggested_since_the_list_would_then_hide_them(): void
+    {
+        // 2026-12-04: previewSearch()/previewSearchCombined() only excluded
+        // terminated employees, not registration_cancelled ones — so typing a
+        // registration-cancelled employee's name offered them as a working
+        // suggestion (even with a real employee_pick_id), but picking it (or
+        // pressing Enter) landed on index() — which DOES exclude that status —
+        // showing "no employees found" for a record the search box just said existed.
+        $employer = Employer::factory()->create();
+        $cancelled = Employee::factory()->create([
+            'employer_id' => $employer->id,
+            'employeeNameEn' => 'Cancelled Case',
+            'status' => 'registration_cancelled',
+        ]);
+
+        $rows = collect($this->getJson(route('employees.preview_search_combined', ['q' => 'Cancelled Case']))->json());
+        $this->assertEmpty($rows->pluck('pick.employee_pick_id')->filter()->all());
+
+        $rows2 = collect($this->getJson(route('employees.preview_search', ['employer_filter_id' => $employer->id, 'q' => 'Cancelled Case']))->json());
+        $this->assertEmpty($rows2->pluck('pick.employee_pick_id')->filter()->all());
+
+        // And the exact pick (however it was obtained) still correctly shows nothing,
+        // never a confusing "but the box found it" mismatch.
+        $this->assertSame(0, $this->cardCount($this->get(route('employees.index', [
+            'employer_filter_name' => 'Cancelled Case', 'employee_pick_id' => $cancelled->id,
+        ]))->getContent()));
+    }
+
     public function test_list_queries_do_not_grow_with_the_number_of_cards(): void
     {
         $employer = Employer::factory()->create();

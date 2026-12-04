@@ -2,7 +2,6 @@
 
 namespace App\Services\Expenses;
 
-use App\Models\ExpenseClaim;
 use App\Services\BrandService;
 use Carbon\Carbon;
 use ReflectionClass;
@@ -27,13 +26,13 @@ class ExpenseClaimListPdfService
     }
 
     /** $groups: ['day' => [...], 'week' => [...], 'month' => [...]], each [{label, n, total}]. */
-    public function generate(Carbon $from, Carbon $to, ?string $status, $claims, array $groups): string
+    public function generate(Carbon $from, Carbon $to, string $statusLabel, $claims, array $groups): string
     {
         $pdf = new Fpdi();
         $this->setupFont($pdf);
         $pdf->AddPage('P', 'A4');
 
-        $this->renderHeader($pdf, $from, $to, $status);
+        $this->renderHeader($pdf, $from, $to, $statusLabel);
         $this->renderList($pdf, $claims);
         $this->renderSummary($pdf, 'สรุปรายวัน', $groups['day'] ?? []);
         $this->renderSummary($pdf, 'สรุปรายสัปดาห์', $groups['week'] ?? []);
@@ -114,7 +113,7 @@ class ExpenseClaimListPdfService
         $pdf->SetFillColor($tint[0], $tint[1], $tint[2]);
     }
 
-    protected function renderHeader(Fpdi $pdf, Carbon $from, Carbon $to, ?string $status): void
+    protected function renderHeader(Fpdi $pdf, Carbon $from, Carbon $to, string $statusLabel): void
     {
         $appName = BrandService::current()['app_name'];
 
@@ -123,8 +122,7 @@ class ExpenseClaimListPdfService
 
         $pdf->SetFont('THSarabunNew', '', 12);
         $period = $from->isSameDay($to) ? $from->format('d/m/Y') : $from->format('d/m/Y') . ' — ' . $to->format('d/m/Y');
-        $statusLabel = in_array($status, ExpenseClaim::STATUSES, true) ? ' · สถานะ: ' . (new ExpenseClaim(['status' => $status]))->statusLabel() : '';
-        $pdf->Cell(190, 6, $this->txt($period . $statusLabel), 0, 1, 'C');
+        $pdf->Cell(190, 6, $this->txt($period . ' · ' . __('Status') . ': ' . $statusLabel), 0, 1, 'C');
         $pdf->Cell(190, 5, $this->txt('พิมพ์เมื่อ ' . now()->format('d/m/Y H:i')), 0, 1, 'C');
 
         $pdf->SetLineWidth(0.3);
@@ -136,8 +134,8 @@ class ExpenseClaimListPdfService
     {
         $this->sectionTitle($pdf, 'รายการใบเบิก (' . $claims->count() . ' รายการ)');
 
-        $widths = [28, 62, 22, 28, 22, 28];
-        $labels = ['เลขที่', 'ชื่อเรื่อง', 'วันที่สร้าง', 'สถานะ', 'วันที่จ่าย', 'ยอดเงิน'];
+        $widths = [22, 60, 20, 24, 20, 20, 24];
+        $labels = ['เลขที่', 'ชื่อเรื่อง', 'วันที่สร้าง', 'สถานะ', 'วันที่อนุมัติ', 'วันที่จ่าย', 'ยอดเงิน'];
         $this->tableHeader($pdf, $widths, $labels);
 
         $pdf->SetFont('THSarabunNew', '', 10);
@@ -147,21 +145,40 @@ class ExpenseClaimListPdfService
             return;
         }
 
-        foreach ($claims as $c) {
+        foreach ($claims as $i => $c) {
             $this->ensureSpace($pdf, 6, $widths, $labels);
-            $pdf->Cell($widths[0], 6, $this->txt($c->claim_no), 1, 0, 'L');
-            $pdf->Cell($widths[1], 6, $this->txt($c->title ?: '-'), 1, 0, 'L');
-            $pdf->Cell($widths[2], 6, $this->txt($c->created_at->format('d/m/Y')), 1, 0, 'C');
-            $pdf->Cell($widths[3], 6, $this->txt($c->statusLabel()), 1, 0, 'C');
-            $pdf->Cell($widths[4], 6, $this->txt($c->paid_at?->format('d/m/Y') ?: '-'), 1, 0, 'C');
-            $pdf->Cell($widths[5], 6, number_format((float) $c->total, 2), 1, 1, 'R');
+            $zebra = $i % 2 === 1;
+            $pdf->SetFillColor(248, 249, 250);
+            $pdf->Cell($widths[0], 6, $this->txt($c->claim_no), 1, 0, 'L', $zebra);
+            $pdf->Cell($widths[1], 6, $this->txt($c->title ?: '-'), 1, 0, 'L', $zebra);
+            $pdf->Cell($widths[2], 6, $this->txt($c->created_at->format('d/m/Y')), 1, 0, 'C', $zebra);
+            [$fill, $text] = $this->statusColors($c->statusColor());
+            $pdf->SetFillColor($fill[0], $fill[1], $fill[2]);
+            $pdf->SetTextColor($text[0], $text[1], $text[2]);
+            $pdf->Cell($widths[3], 6, $this->txt($c->statusLabel()), 1, 0, 'C', true);
+            $pdf->SetTextColor(0, 0, 0);
+            $pdf->SetFillColor(248, 249, 250);
+            $pdf->Cell($widths[4], 6, $this->txt($c->approved_at?->format('d/m/Y') ?: '-'), 1, 0, 'C', $zebra);
+            $pdf->Cell($widths[5], 6, $this->txt($c->paid_at?->format('d/m/Y') ?: '-'), 1, 0, 'C', $zebra);
+            $pdf->Cell($widths[6], 6, number_format((float) $c->total, 2), 1, 1, 'R', $zebra);
         }
 
         $this->ensureSpace($pdf, 6, $widths, $labels);
         $pdf->SetFont('THSarabunNew', '', 10);
         $this->totalRowFill($pdf);
-        $pdf->Cell($widths[0] + $widths[1] + $widths[2] + $widths[3] + $widths[4], 6, $this->txt('รวมทั้งหมด'), 1, 0, 'R', true);
-        $pdf->Cell($widths[5], 6, number_format((float) $claims->sum('total'), 2), 1, 1, 'R', true);
+        $pdf->Cell($widths[0] + $widths[1] + $widths[2] + $widths[3] + $widths[4] + $widths[5], 6, $this->txt('รวมทั้งหมด'), 1, 0, 'R', true);
+        $pdf->Cell($widths[6], 6, number_format((float) $claims->sum('total'), 2), 1, 1, 'R', true);
+    }
+
+    /** Light fill + dark text matching the status badge colour used on screen (statusColor()). */
+    protected function statusColors(string $bsColor): array
+    {
+        return match ($bsColor) {
+            'warning' => [[255, 243, 205], [133, 100, 4]],
+            'info' => [[209, 236, 241], [12, 84, 96]],
+            'success' => [[212, 237, 218], [21, 87, 36]],
+            default => [[226, 227, 229], [56, 61, 65]],
+        };
     }
 
     /** $groups: [{label, n, total}] — day / week / month subtotal table. */
@@ -179,11 +196,13 @@ class ExpenseClaimListPdfService
 
             return;
         }
-        foreach ($groups as $g) {
+        foreach ($groups as $i => $g) {
             $this->ensureSpace($pdf, 6, $widths, $labels);
-            $pdf->Cell($widths[0], 6, $this->txt($g['label']), 1, 0, 'L');
-            $pdf->Cell($widths[1], 6, (string) $g['n'], 1, 0, 'C');
-            $pdf->Cell($widths[2], 6, number_format((float) $g['total'], 2), 1, 1, 'R');
+            $zebra = $i % 2 === 1;
+            $pdf->SetFillColor(248, 249, 250);
+            $pdf->Cell($widths[0], 6, $this->txt($g['label']), 1, 0, 'L', $zebra);
+            $pdf->Cell($widths[1], 6, (string) $g['n'], 1, 0, 'C', $zebra);
+            $pdf->Cell($widths[2], 6, number_format((float) $g['total'], 2), 1, 1, 'R', $zebra);
         }
     }
 }

@@ -17,7 +17,18 @@
         <div>
             <h1 class="h3 mb-1"><i class="bi bi-receipt-cutoff me-2 text-warning"></i>{{ __('Expense claim') }} {{ $claim->claim_no }}
                 <span class="badge bg-{{ $claim->statusColor() }} fs-6 align-middle">{{ $claim->statusLabel() }}</span></h1>
-            @if($claim->title)<div class="fw-bold">{{ $claim->title }}</div>@endif
+            <div class="d-flex align-items-center gap-2 mt-1" data-claim-title-box>
+                <div class="fw-bold" data-claim-title-view @if(! $claim->title) style="display:none" @endif>{{ $claim->title }}</div>
+                @if($u->can('manage-expense-claims'))
+                    <button type="button" class="btn btn-link btn-sm p-0" data-claim-title-edit-btn title="{{ __('Edit title') }}"><i class="bi bi-pencil-square"></i> @unless($claim->title) {{ __('Add a title') }} @endunless</button>
+                    <form method="POST" action="{{ route('expense-claims.title.update', $claim) }}" class="d-none align-items-center gap-2" data-claim-title-form>
+                        @csrf
+                        <input type="text" name="title" class="form-control form-control-sm" style="max-width:320px" maxlength="255" value="{{ $claim->title }}" placeholder="{{ __('Title') }}">
+                        <button type="submit" class="btn btn-primary btn-sm">{{ __('Save') }}</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-claim-title-cancel>{{ __('Cancel') }}</button>
+                    </form>
+                @endif
+            </div>
             <div class="small text-muted">
                 {{ __('Created') }} {{ $claim->created_at->format('d/m/Y H:i') }} · {{ $claim->creator->name ?? '-' }}
                 @if($claim->approved_at) · {{ __('Approved') }} {{ $claim->approved_at->format('d/m/Y H:i') }} · {{ $claim->approval_method === 'paper' ? ($claim->approval_signer_name . ' (' . __('signed on paper') . ')') : ($claim->approver->name ?? '-') }}@endif
@@ -50,7 +61,7 @@
         if ($claim->approval_method === 'paper') {
             $extra = [__('Approved on paper — signed :date', ['date' => optional($claim->approval_signed_at)->format('d/m/Y')]),
                       __('Recorded by :name on :date', ['name' => $claim->approvalRecorder->name ?? '-', 'date' => $claim->approved_at->format('d/m/Y H:i')])];
-            $steps[] = ['bi-check2-circle', __('Approved by'), new \App\Support\Signatory($claim->approval_signer_name ?: '-', null, false), $claim->approval_signed_at, true, $extra, true];
+            $steps[] = ['bi-check2-circle', __('Approved by'), new \App\Support\Signatory($claim->approval_signer_name ?: '-', null, false), $claim->approval_signed_at, true, $extra, (bool) $claim->approval_doc_path];
         } else {
             $steps[] = ['bi-check2-circle', __('Approved by'), $sigOf($claim->approver), $claim->approved_at, (bool) $claim->approved_at,
                 $claim->approved_at ? [__('Approved in the system')] : []];
@@ -144,11 +155,11 @@
                                 </div>
                                 <div class="col-md-3"><label class="form-label small mb-0">{{ __('Date signed') }}</label>
                                     <input type="date" name="signed_at" class="form-control form-control-sm" max="{{ now()->toDateString() }}" value="{{ now()->toDateString() }}" required></div>
-                                <div class="col-md-4"><label class="form-label small mb-0">{{ __('Signed approval document') }} <span class="text-danger">*</span></label>
-                                    <input type="file" name="document" class="form-control form-control-sm" accept="image/*,application/pdf" required></div>
+                                <div class="col-md-4"><label class="form-label small mb-0">{{ __('Signed approval document') }}</label>
+                                    <input type="file" name="document" class="form-control form-control-sm" accept="image/*,application/pdf"></div>
                                 <div class="col-12 d-flex align-items-center gap-2">
                                     <button class="btn btn-sm btn-outline-success"><i class="bi bi-check2-square me-1"></i>{{ __('Record the approval') }}</button>
-                                    <span class="small text-muted">{{ __('Required: a scan or photo of the document with the signature — kept as evidence of who approved.') }}</span>
+                                    <span class="small text-muted">{{ __('Optional: a scan or photo of the document with the signature — kept as evidence of who approved, if attached.') }}</span>
                                 </div>
                             </form>
                         </details>
@@ -310,7 +321,15 @@
                                             </a>
                                         @empty<span class="text-muted small">-</span>@endforelse
                                     </div></td>
-                                    <td class="text-end fw-bold">{{ number_format((float) $e->total, 2) }}</td>
+                                    <td class="text-end fw-bold">
+                                        {{ number_format((float) $e->total, 2) }}
+                                        @if($expenses->count() > 1 && in_array($claim->status, ['pending', 'approved'], true) && $u->can('manage-expense-claims'))
+                                            <form method="POST" action="{{ route('expense-claims.expenses.remove', [$claim, $e]) }}" class="mt-1" data-confirm="{{ __('Remove this person from the combined claim? The claim total is recalculated and this expense can be claimed again.') }}" data-confirm-danger>
+                                                @csrf
+                                                <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2 fw-normal"><i class="bi bi-x-circle me-1"></i>{{ __('Remove from this claim') }}</button>
+                                            </form>
+                                        @endif
+                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -354,6 +373,25 @@ window.addEventListener('employee-saved', function (e) {
             document.querySelectorAll('[data-emp-person="' + id + '"]').forEach(el => { el.replaceWith(fresh.cloneNode(true)); });
         })
         .catch(() => {});
+});
+// editable title: show the form, hide it back on cancel (2026-12-04)
+document.addEventListener('click', function (e) {
+    const box = e.target.closest('[data-claim-title-box]');
+    if (!box) return;
+    if (e.target.closest('[data-claim-title-edit-btn]')) {
+        box.querySelector('[data-claim-title-view]').style.display = 'none';
+        box.querySelector('[data-claim-title-edit-btn]').style.display = 'none';
+        const form = box.querySelector('[data-claim-title-form]');
+        form.classList.remove('d-none');
+        form.classList.add('d-flex');
+        form.querySelector('input[name=title]').focus();
+    } else if (e.target.closest('[data-claim-title-cancel]')) {
+        box.querySelector('[data-claim-title-view]').style.display = '';
+        box.querySelector('[data-claim-title-edit-btn]').style.display = '';
+        const form = box.querySelector('[data-claim-title-form]');
+        form.classList.add('d-none');
+        form.classList.remove('d-flex');
+    }
 });
 // a slip added / removed in an attach box: the pay button and the warning follow, without reloading (2026-11-28)
 document.addEventListener('attach-box:changed', function () {

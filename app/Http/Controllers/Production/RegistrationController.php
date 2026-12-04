@@ -159,13 +159,24 @@ class RegistrationController extends Controller
         $totalEmployees = (clone $statsQuery)->count();
         $totalCancelled = (clone $statsQuery)->where('status', 'registration_cancelled')->count();
         $totalSaved = (clone $statsQuery)->where('status', 'registration_completed')->count();
+        // 2026-12-04: excludes cancelled employees, same as the
+        // biometrics_collected click-filter (applyFilterToEmployerQuery()
+        // and fetchEmployees() both already did this) and getStats()'s
+        // $globalBiometrics/$empBiometrics — this stat alone was missing
+        // the exclusion, so the badge counted cancelled employees that
+        // clicking it never showed.
         $totalBiometricsCollected = (clone $statsQuery)
+                                        ->where('status', '!=', 'registration_cancelled')
                                         ->whereNotNull('biometrics_collected_at')->count();
 
         $notStartedCount = 0;
         if ($stepOneId) {
+            // 2026-12-04: a completed employee is done in every step — never
+            // "not started", even without step 1 ticked (same rule as
+            // WorkflowController's "not started never counts finished
+            // employees"). Every not_started site in this file must agree.
             $notStartedCount = (clone $statsQuery)
-                ->whereIn('status', ['registration_pending', 'registration_completed'])
+                ->where('status', 'registration_pending')
                 ->whereDoesntHave('registrationSteps', function ($q) use ($stepOneId) {
                     $q->where('registration_steps.id', $stepOneId);
                 })->count();
@@ -755,7 +766,9 @@ class RegistrationController extends Controller
             $q->where('resolution_tab_id', $tabId);
 
             if ($filter === 'not_started') {
-                 $q->whereIn('status', ['registration_pending', 'registration_completed'])
+                 // 2026-12-04: completed is never "not started" — see the
+                 // badge count above in index(), same rule.
+                 $q->where('status', 'registration_pending')
                    ->whereDoesntHave('registrationSteps', function($sq) use ($stepOneId) {
                        $sq->where('registration_steps.id', $stepOneId);
                    });
@@ -918,7 +931,8 @@ class RegistrationController extends Controller
                     $empSavedCount++;
                 }
 
-                if ($stepOneId && in_array($emp->status, ['registration_pending', 'registration_completed']) && !$emp->registrationSteps->contains('id', $stepOneId)) {
+                // 2026-12-04: completed is never "not started" (same rule as index()'s badge).
+                if ($stepOneId && $emp->status === 'registration_pending' && !$emp->registrationSteps->contains('id', $stepOneId)) {
                     $empNotStarted++;
                 }
 
@@ -1081,7 +1095,8 @@ class RegistrationController extends Controller
         if ($request->has('filter') && $request->filter) {
             $filter = $request->filter;
             if ($filter === 'not_started') {
-                 $query->whereIn('status', ['registration_pending', 'registration_completed'])
+                 // 2026-12-04: completed is never "not started" — see index()'s badge.
+                 $query->where('status', 'registration_pending')
                        ->whereDoesntHave('registrationSteps', function($q) use ($stepOneId) {
                            $q->where('registration_steps.id', $stepOneId);
                        });
@@ -1245,7 +1260,14 @@ class RegistrationController extends Controller
         if ($request->has('filter') && $request->filter) {
             $filter = $request->filter;
             if ($filter === 'not_started') {
-                $query->whereDoesntHave('registrationSteps', function ($q) use ($stepOneId) {
+                // 2026-12-04: a completed employee is done in every step —
+                // never "not started", even without step 1 ticked (same rule
+                // as every other not_started site in this file, and as
+                // WorkflowController's). The base query above already
+                // includes registration_completed, so this filter must
+                // narrow it back down itself.
+                $query->where('status', 'registration_pending')
+                    ->whereDoesntHave('registrationSteps', function ($q) use ($stepOneId) {
                     $q->where('registration_steps.id', $stepOneId);
                 });
             } elseif ($filter === 'saved') {
@@ -2089,8 +2111,8 @@ class RegistrationController extends Controller
                 if ($emp->status === 'registration_cancelled') {
                     continue;
                 }
-                // Count Not Started
-                if ($stepOneId && in_array($emp->status, ['registration_pending', 'registration_completed']) && !$emp->registrationSteps->contains('id', $stepOneId)) {
+                // Count Not Started — completed is never "not started" (2026-12-04).
+                if ($stepOneId && $emp->status === 'registration_pending' && !$emp->registrationSteps->contains('id', $stepOneId)) {
                     $globalNotStarted++;
                 }
 
@@ -2167,8 +2189,8 @@ class RegistrationController extends Controller
                  if ($emp->status === 'registration_cancelled') {
                      continue;
                  }
-                 // Count Not Started
-                 if ($stepOneId && in_array($emp->status, ['registration_pending', 'registration_completed']) && !$emp->registrationSteps->contains('id', $stepOneId)) {
+                 // Count Not Started — completed is never "not started" (2026-12-04).
+                 if ($stepOneId && $emp->status === 'registration_pending' && !$emp->registrationSteps->contains('id', $stepOneId)) {
                      $employerNotStarted++;
                  }
 
@@ -2482,8 +2504,10 @@ class RegistrationController extends Controller
         // Active AND (Does not have step 1)
         $globalNotStarted = 0;
         if ($stepOneId) {
+            // 2026-12-04: completed is never "not started" — narrower than
+            // $activeStatuses (which other stats below still use as-is).
             $globalNotStarted = (clone $globalQuery)
-                ->whereIn('status', $activeStatuses)
+                ->where('status', 'registration_pending')
                 ->whereDoesntHave('registrationSteps', function ($q) use ($stepOneId) {
                     $q->where('registration_steps.id', $stepOneId);
                 })->count();
@@ -2559,8 +2583,9 @@ class RegistrationController extends Controller
 
             $empNotStarted = 0;
             if ($stepOneId) {
+                // 2026-12-04: completed is never "not started" — see $globalNotStarted above.
                 $empNotStarted = (clone $empQuery)
-                    ->whereIn('status', $activeStatuses)
+                    ->where('status', 'registration_pending')
                     ->whereDoesntHave('registrationSteps', function ($q) use ($stepOneId) {
                         $q->where('registration_steps.id', $stepOneId);
                     })->count();

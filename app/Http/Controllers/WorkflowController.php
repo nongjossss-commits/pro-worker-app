@@ -198,13 +198,26 @@ class WorkflowController extends Controller
             $query->whereHas('items', function($q) use ($filter) {
                 $q->shownOnCard();
                 if ($filter === 'not_started') {
-                    // "ยังไม่เริ่ม" = not finished and step 1 not ticked — same
-                    // rule as every scoreboard count (finished employees are
-                    // never "not started", 2026-11-19).
+                    // "ยังไม่เริ่ม" = not finished, step 1 not ticked, and its order
+                    // isn't cancelled — same rule as every scoreboard count
+                    // (finished employees are never "not started", 2026-11-19).
+                    // The order-cancelled part was missing here (only added to the
+                    // stats query below), so clicking the badge still surfaced
+                    // cancelled-order stragglers the badge itself didn't count
+                    // (2026-12-04).
                     $q->where('status', 'pending')
+                      ->whereHas('order', fn ($o) => $o->where('status', '!=', 'cancelled'))
                       ->whereDoesntHave('completedWorkTypeSteps', fn ($s) => $s->where('order', 1));
                 } elseif ($filter === 'cancelled') {
-                    $q->where('status', 'cancelled');
+                    // Same definition as the scoreboard count: an item counts as
+                    // cancelled if it is itself cancelled, OR its whole order was
+                    // (cancelOrder() never cascades to items — see its own
+                    // docblock — so an order can be cancelled while its items
+                    // keep whatever status they already had). The click-filter
+                    // only checked the item's own status, so clicking "ยกเลิกแล้ว"
+                    // undercounted versus the badge (2026-12-04).
+                    $q->where(fn ($w) => $w->where('status', 'cancelled')
+                        ->orWhereHas('order', fn ($o) => $o->where('status', 'cancelled')));
                 } elseif ($filter === 'completed') {
                     $q->where('status', 'completed');
                 } elseif (is_numeric($filter)) {
@@ -213,7 +226,10 @@ class WorkflowController extends Controller
                     // whereHas would also match items that passed this step
                     // and moved on to a later one, which is why employers
                     // with a "step X = 0" pill were still leaking in.
+                    // Same cancelled-order exclusion as "not started" and the
+                    // step_stats count below, for the same reason (2026-12-04).
                     $q->whereNotIn('status', ['cancelled', 'completed'])
+                      ->whereHas('order', fn ($o) => $o->where('status', '!=', 'cancelled'))
                       ->whereRaw("(
                           SELECT work_type_step_id
                           FROM production_item_step
@@ -471,8 +487,14 @@ class WorkflowController extends Controller
                 // which decremented the badge the instant Finish was pressed
                 // even though the card itself was still on screen — the two
                 // views disagreed for 24 hours.
+                // Also excludes cancelled-order stragglers, same as "not
+                // started" above and the numeric step filter in index() —
+                // these step badges are a breakdown of the same "not started
+                // / in progress" population, so a pending item whose whole
+                // order got cancelled shouldn't count toward either (2026-12-04).
                 $itemsWithSteps = (clone $baseItemQuery)
                     ->where('status', '!=', 'cancelled')
+                    ->whereHas('order', fn ($o) => $o->where('status', '!=', 'cancelled'))
                     ->where(function ($q) {
                         $q->where('status', '!=', 'completed')
                           ->orWhereNull('completed_at')

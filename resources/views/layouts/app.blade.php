@@ -1165,6 +1165,24 @@
          and the headers wrap. Computers keep the 68% dialog as before. --}}
     <style>
         .appt-reminder-dialog { max-width: 68%; }
+        /* Scrolling must stay inside the appointments list only — the calendar
+           column must never move (2026-12-04). modal-dialog-scrollable makes
+           .modal-body itself the scroll container by default, which dragged
+           BOTH columns along together; here .modal-body instead stays fixed
+           and only the list's own .card-body (already overflow-auto) scrolls,
+           via a real flex chain down to it (min-height:0 at every level so it
+           can actually shrink to fit instead of pushing its parents taller).
+           Desktop only (>=992px, the breakpoint the 2 columns sit side by
+           side at) — below that the columns stack and the mobile rules below
+           already switch them to natural height, so the whole body scrolling
+           as one is still the right behaviour there. */
+        @media (min-width: 992px) {
+            #appointmentReminderModal .modal-body { overflow: hidden !important; display: flex; flex-direction: column; }
+            #appointmentReminderModal .appt-cal-row { flex: 1 1 auto; min-height: 0; }
+            #appointmentReminderModal .appt-cal-row > [class*="col-"] { min-height: 0; }
+            #appointmentReminderModal .appt-cal-row .card { min-height: 0; }
+            #appointmentReminderModal .appt-cal-row .card-body.overflow-auto { min-height: 0; flex: 1 1 auto; }
+        }
         /* Combined calendar cards: details | time + buttons (fixed right column) */
         #reminderDayAppointmentsContent .appt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem 1rem; align-items: start; }
         #reminderDayAppointmentsContent .appt-side { display: flex; flex-direction: column; align-items: flex-end; gap: .4rem; }

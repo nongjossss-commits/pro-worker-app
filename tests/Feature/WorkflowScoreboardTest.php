@@ -210,3 +210,69 @@ test('not started never counts finished employees and matches the filter', funct
     $this->get(route('workflow.index', ['tab' => 'notify_in', 'filter' => 'not_started']))
         ->assertOk()->assertSee('Mixed Project');
 });
+
+test('clicking the not started badge matches what the badge counts — cancelled-order stragglers excluded', function () {
+    // 2026-12-04: the stat (above tests) already excluded a pending item whose
+    // order was cancelled, but the ?filter=not_started click-through forgot
+    // the same exclusion, so clicking the badge still surfaced it — the badge
+    // said one number, the filtered list showed a different (larger) one.
+    $workType = WorkType::where('slug', 'notify_in')->first();
+    WorkTypeStep::create(['work_type_id' => $workType->id, 'name' => 'Step 1', 'order' => 1]);
+
+    $activeOrder = ProductionOrder::create([
+        'employer_id' => $this->employer->id, 'work_type_id' => $workType->id, 'status' => 'active',
+        'type' => 'employer', 'project_name' => 'Active Project', 'created_by' => $this->user->id,
+    ]);
+    ProductionItem::create(['production_order_id' => $activeOrder->id, 'status' => 'pending']);
+
+    $cancelledOrder = ProductionOrder::create([
+        'employer_id' => $this->employer->id, 'work_type_id' => $workType->id, 'status' => 'cancelled',
+        'type' => 'employer', 'project_name' => 'Cancelled Project', 'created_by' => $this->user->id,
+    ]);
+    ProductionItem::create(['production_order_id' => $cancelledOrder->id, 'status' => 'pending']);
+
+    $res = $this->get(route('workflow.index', ['tab' => 'notify_in', 'filter' => 'not_started']));
+    $res->assertOk()->assertSee('Active Project')->assertDontSee('Cancelled Project');
+});
+
+test('clicking the cancelled badge matches what the badge counts — a cancelled order with a never-cancelled item', function () {
+    // 2026-12-04: the "cancelled" stat already counted an item as cancelled when
+    // its WHOLE ORDER was cancelled (cancelOrder() never cascades to items —
+    // see its docblock), but the ?filter=cancelled click-through only checked
+    // the item's own status, so the badge undercounted what clicking it showed.
+    $workType = WorkType::where('slug', 'notify_in')->first();
+
+    $cancelledOrder = ProductionOrder::create([
+        'employer_id' => $this->employer->id, 'work_type_id' => $workType->id, 'status' => 'cancelled',
+        'type' => 'employer', 'project_name' => 'Order Cancelled Project', 'created_by' => $this->user->id,
+    ]);
+    ProductionItem::create(['production_order_id' => $cancelledOrder->id, 'status' => 'pending']); // item itself never cancelled
+
+    $stats = $this->get(route('workflow.index', ['tab' => 'notify_in']))->viewData('stats');
+    expect($stats['cancelled'])->toBe(1);
+
+    $this->get(route('workflow.index', ['tab' => 'notify_in', 'filter' => 'cancelled']))
+        ->assertOk()->assertSee('Order Cancelled Project');
+});
+
+test('step progress badges exclude items from cancelled orders, same as not started', function () {
+    // 2026-12-04: step_stats (the "ความคืบหน้าของงาน" pills) had the same gap —
+    // a pending item inside a cancelled order still counted toward its step
+    // badge even though the equivalent "not started" badge excludes it.
+    $workType = WorkType::where('slug', 'notify_in')->first();
+    $step1 = WorkTypeStep::create(['work_type_id' => $workType->id, 'name' => 'Step 1', 'order' => 1]);
+
+    $cancelledOrder = ProductionOrder::create([
+        'employer_id' => $this->employer->id, 'work_type_id' => $workType->id, 'status' => 'cancelled',
+        'type' => 'employer', 'project_name' => 'Cancelled Step Project', 'created_by' => $this->user->id,
+    ]);
+    $strandedItem = ProductionItem::create(['production_order_id' => $cancelledOrder->id, 'status' => 'pending']);
+    $strandedItem->completedWorkTypeSteps()->attach($step1->id);
+
+    $stats = $this->get(route('workflow.index', ['tab' => 'notify_in']))->viewData('stats');
+    expect($stats['step_stats'][$step1->id])->toBe(0);
+
+    // and the step pill's own click-through filter agrees
+    $this->get(route('workflow.index', ['tab' => 'notify_in', 'filter' => (string) $step1->id]))
+        ->assertOk()->assertDontSee('Cancelled Step Project');
+});

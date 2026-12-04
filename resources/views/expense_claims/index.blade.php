@@ -313,7 +313,7 @@
                             <option value="{{ $st }}" @selected($status === $st)>{{ (new \App\Models\ExpenseClaim(['status' => $st]))->statusLabel() }}</option>
                         @endforeach
                     </select>
-                    {{-- date range: bounds the Export PDF/Excel below as well as this list (2026-12-02) --}}
+                    {{-- date range: bounds the list here, and (via the Export popup below) the PDF/Excel export too (2026-12-02) --}}
                     <div class="input-group input-group-sm" style="max-width: 320px">
                         <span class="input-group-text">{{ __('From') }}</span>
                         <input type="date" name="from" class="form-control" value="{{ request('from') }}">
@@ -321,12 +321,54 @@
                         <input type="date" name="to" class="form-control" value="{{ request('to') }}">
                     </div>
                     <button class="btn btn-sm btn-primary"><i class="bi bi-search"></i></button>
-                    <div class="btn-group btn-group-sm ms-auto">
-                        <a href="{{ route('expense-claims.export.pdf', request()->query()) }}" class="btn btn-outline-danger" target="_blank" title="{{ __('Export PDF') }}"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
-                        <a href="{{ route('expense-claims.export.excel', request()->query()) }}" class="btn btn-outline-success" title="{{ __('Export Excel') }}"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
-                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-dark ms-auto" data-bs-toggle="modal" data-bs-target="#exportClaimsModal"><i class="bi bi-download me-1"></i>{{ __('Export') }}</button>
                 </form>
-                <div class="small text-muted mb-2"><i class="bi bi-info-circle me-1"></i>{{ __('Export uses the filters above (status, search, date range) — pick a status to export, e.g. only what is awaiting approval, approved and waiting to be paid, or already paid.') }}</div>
+                <div class="small text-muted mb-2"><i class="bi bi-info-circle me-1"></i>{{ __('The search and date range above also bound what "Export" offers — the statuses exported are chosen separately, in the Export popup itself.') }}</div>
+
+                {{-- 2026-12-04: PDF/Excel export of this filtered list — which statuses go in is chosen
+                     right here (tick none for everything), decoupled from the single-status dropdown
+                     above that only drives what's shown on screen. --}}
+                <div class="modal fade" id="exportClaimsModal" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <form method="GET">
+                                <input type="hidden" name="view" value="claims">
+                                <input type="hidden" name="q" value="{{ request('q') }}">
+                                <input type="hidden" name="from" value="{{ request('from') }}">
+                                <input type="hidden" name="to" value="{{ request('to') }}">
+                                <div class="modal-header">
+                                    <h5 class="modal-title"><i class="bi bi-download me-2"></i>{{ __('Export expense claims') }}</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <label class="form-label fw-semibold small mb-1">{{ __('Which statuses?') }}</label>
+                                    <div class="small text-muted mb-2">{{ __('Tick one or more — leave all unticked to export everything.') }}</div>
+                                    @foreach(\App\Models\ExpenseClaim::STATUSES as $st)
+                                        @php $stRow = new \App\Models\ExpenseClaim(['status' => $st]) @endphp
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="statuses[]" value="{{ $st }}" id="exp-st-{{ $st }}">
+                                            <label class="form-check-label" for="exp-st-{{ $st }}">
+                                                <span class="badge bg-{{ $stRow->statusColor() }}">{{ $stRow->statusLabel() }}</span>
+                                            </label>
+                                        </div>
+                                    @endforeach
+                                    <hr>
+                                    <label class="form-label fw-semibold small mb-1" for="exp-period">{{ __('Excel summary period') }}</label>
+                                    <select name="period" id="exp-period" class="form-select form-select-sm" style="max-width: 220px">
+                                        @foreach(['day' => __('By day'), 'week' => __('By week'), 'month' => __('By month'), 'year' => __('By year')] as $pv => $pl)
+                                            <option value="{{ $pv }}" @selected(request('period', 'day') === $pv)>{{ $pl }}</option>
+                                        @endforeach
+                                    </select>
+                                    <div class="small text-muted mt-1">{{ __('Only changes the Excel summary sheets — not the PDF.') }}</div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="submit" formaction="{{ route('expense-claims.export.pdf') }}" formtarget="_blank" class="btn btn-outline-danger"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</button>
+                                    <button type="submit" formaction="{{ route('expense-claims.export.excel') }}" class="btn btn-outline-success"><i class="bi bi-file-earmark-excel me-1"></i>Excel</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle">
                         <thead class="table-light">

@@ -1292,7 +1292,11 @@ document.addEventListener('alpine:init', () => {
 
 @include('employees.partials._edit_scripts')
 @include('production.registration.partials.edit_modal_script')
-@include('employees.modals.advanced_export')
+{{-- Already on every page for users who can edit employees (layouts/app.blade.php) —
+     only include our own copy when that's not the case, so the IDs are never duplicated. --}}
+@unless(auth()->user()->can('edit-employees'))
+    @include('employees.modals.advanced_export')
+@endunless
 @if(isset($activeTab) && $activeTab->isNotifyInReport())
     @include('workflow.partials.notify_in_report_modal', ['reportTab' => $activeTab])
 @endif

@@ -68,4 +68,26 @@ class AdvancedExportColumnOrderTest extends TestCase
         // the "change order no. N?" confirm must sit above the download window (raised to 1070)
         $this->assertTrue(str_contains($html, '.swal2-container { z-index: 2400 !important; }'), 'confirm popups above every window');
     }
+
+    /**
+     * 2026-12-04: pages that reuse `employees.modals.advanced_export` used to
+     * @include it themselves AND get it a second time for free from
+     * `layouts/app.blade.php` (which includes it for every edit-employees user) —
+     * two `id="advancedExportModal"` / `id="export_employee_ids"` elements on one
+     * page. Whichever one `document.getElementById(...)` resolved to could flip
+     * between clicks (the combined calendar re-parents it to <body> each time it
+     * opens the popup), so a stale employee list from an earlier, already-cleared
+     * selection could end up sitting in the untouched copy and get submitted on a
+     * later export. Fixed by only @including the page's own copy when the user
+     * does NOT have edit-employees (layout then has no copy to collide with).
+     */
+    public function test_advanced_export_modal_is_never_duplicated_on_the_page(): void
+    {
+        $admin = $this->admin(); // super-admin — passes edit-employees via Gate::before
+        $html = $this->actingAs($admin)->get(route('employees.index'))->assertOk()->getContent();
+
+        $this->assertSame(1, substr_count($html, 'id="advancedExportModal"'), 'modal appears exactly once');
+        $this->assertSame(1, substr_count($html, 'id="export_employee_ids"'), 'hidden employee-ids field appears exactly once');
+        $this->assertSame(1, substr_count($html, 'id="advancedExportForm"'), 'export form appears exactly once');
+    }
 }

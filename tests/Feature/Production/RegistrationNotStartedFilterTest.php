@@ -47,17 +47,23 @@ class RegistrationNotStartedFilterTest extends TestCase
 
     public function test_not_started_filter_excludes_completed_employees()
     {
+        // 2026-12-04: a completed employee is done in every step — never
+        // "not started", even without step 1 ticked (owner-confirmed rule,
+        // matching WorkflowController's "not started never counts finished
+        // employees"). Employer 2 below used to leak into this filter; now
+        // it must not.
+
         // Employer 1: Has PENDING employee with NO steps (Should be shown)
         $employer1 = Employer::factory()->create(['employerNameTh' => 'Pending Employer']);
-        $emp1 = Employee::factory()->create(['resolution_tab_id' => $this->tab->id, 
+        $emp1 = Employee::factory()->create(['resolution_tab_id' => $this->tab->id,
             'employer_id' => $employer1->id,
             'status' => 'registration_pending'
         ]);
         // No steps attached
 
-        // Employer 2: Has COMPLETED employee with NO steps (Will be shown because of current logic whereIn registration_completed and doesn't have step 1)
+        // Employer 2: Has COMPLETED employee with NO steps (must NOT be shown — completed is never "not started")
         $employer2 = Employer::factory()->create(['employerNameTh' => 'Completed Employer']);
-        $emp2 = Employee::factory()->create(['resolution_tab_id' => $this->tab->id, 
+        $emp2 = Employee::factory()->create(['resolution_tab_id' => $this->tab->id,
             'employer_id' => $employer2->id,
             'status' => 'registration_completed'
         ]);
@@ -65,7 +71,7 @@ class RegistrationNotStartedFilterTest extends TestCase
 
         // Employer 3: Has PENDING employee WITH steps (Should be HIDDEN)
         $employer3 = Employer::factory()->create(['employerNameTh' => 'Started Employer']);
-        $emp3 = Employee::factory()->create(['resolution_tab_id' => $this->tab->id, 
+        $emp3 = Employee::factory()->create(['resolution_tab_id' => $this->tab->id,
             'employer_id' => $employer3->id,
             'status' => 'registration_pending'
         ]);
@@ -81,8 +87,8 @@ class RegistrationNotStartedFilterTest extends TestCase
         // Employer 1 should be present
         $response->assertSee('Pending Employer');
 
-        // Employer 2 SHOULD be present (Current Logic includes 'registration_completed' without step 1)
-        $response->assertSee('Completed Employer');
+        // Employer 2 must NOT be present — completed is never "not started"
+        $response->assertDontSee('Completed Employer');
 
         // Employer 3 should NOT be present
         $response->assertDontSee('Started Employer');
@@ -93,7 +99,7 @@ class RegistrationNotStartedFilterTest extends TestCase
         // 1. Pending, No Steps (Counted)
         $emp1 = Employee::factory()->create(['resolution_tab_id' => $this->tab->id, 'status' => 'registration_pending']);
 
-        // 2. Completed, No Steps (Counted - Current Logic)
+        // 2. Completed, No Steps (NOT Counted — completed is never "not started", 2026-12-04)
         $emp2 = Employee::factory()->create(['resolution_tab_id' => $this->tab->id, 'status' => 'registration_completed']);
 
         // 3. Pending, Has Steps (Not Counted)
@@ -108,6 +114,39 @@ class RegistrationNotStartedFilterTest extends TestCase
         // We need to inspect the view data variable $notStartedCount
         $notStartedCount = $response->viewData('notStartedCount');
 
-        $this->assertEquals(2, $notStartedCount);
+        $this->assertEquals(1, $notStartedCount);
+    }
+
+    public function test_biometrics_collected_badge_excludes_cancelled_employees_like_the_filter_does()
+    {
+        // 2026-12-04: the badge counted a cancelled employee with
+        // biometrics_collected_at set, but clicking it (biometrics_collected
+        // filter, in both applyFilterToEmployerQuery() and fetchEmployees())
+        // already excluded registration_cancelled — so the badge said one
+        // number and the filtered list showed a smaller one.
+        $pendingEmployer = Employer::factory()->create(['employerNameTh' => 'Biometrics Pending Employer']);
+        Employee::factory()->create([
+            'resolution_tab_id' => $this->tab->id,
+            'employer_id' => $pendingEmployer->id,
+            'status' => 'registration_pending',
+            'biometrics_collected_at' => now(),
+        ]);
+        $cancelledEmployer = Employer::factory()->create(['employerNameTh' => 'Biometrics Cancelled Employer']);
+        Employee::factory()->create([
+            'resolution_tab_id' => $this->tab->id,
+            'employer_id' => $cancelledEmployer->id,
+            'status' => 'registration_cancelled',
+            'biometrics_collected_at' => now(),
+        ]);
+
+        $response = $this->actingAs($this->adminUser)
+                         ->get(route('production.registration.operations'));
+
+        $this->assertEquals(1, $response->viewData('totalBiometricsCollected'));
+
+        $response = $this->actingAs($this->adminUser)
+                         ->get(route('production.registration.operations', ['filter' => 'biometrics_collected']));
+        $response->assertSee('Biometrics Pending Employer')
+                  ->assertDontSee('Biometrics Cancelled Employer');
     }
 }

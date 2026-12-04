@@ -72,13 +72,15 @@ class AppointmentSearchTest extends TestCase
 
         $response = $this->actingAs($user)->getJson(route('appointments.search', ['q' => 'ค้นหาทดสอบ']));
         $response->assertStatus(200);
-        $this->assertStringContainsString($regEmployee->employeeNameEn, $response->json('html'));
-        $this->assertStringNotContainsString($renEmployee->employeeNameEn, $response->json('html'));
+        // e(): a Faker name can contain an apostrophe (e.g. "O'Kon"), which the page
+        // HTML-escapes — comparing against the raw string made this fail intermittently.
+        $this->assertStringContainsString(e($regEmployee->employeeNameEn), $response->json('html'));
+        $this->assertStringNotContainsString(e($renEmployee->employeeNameEn), $response->json('html'));
 
         // Passport search finds the renewal one too.
         $byPassport = $this->actingAs($user)->getJson(route('appointments.search', ['q' => 'SEARCHME5678']));
         $byPassport->assertStatus(200);
-        $this->assertStringContainsString($renEmployee->employeeNameEn, $byPassport->json('html'));
+        $this->assertStringContainsString(e($renEmployee->employeeNameEn), $byPassport->json('html'));
 
         // Empty search returns no html (not an error).
         $empty = $this->actingAs($user)->getJson(route('appointments.search', ['q' => '']));
@@ -106,8 +108,9 @@ class AppointmentSearchTest extends TestCase
         ]));
         $response->assertStatus(200);
         $html = $response->json('html');
-        $this->assertStringContainsString($employeeInTabA->employeeNameEn, $html);
-        $this->assertStringNotContainsString($employeeInTabB->employeeNameEn, $html);
+        // e(): see the comment on the combined-calendar test above.
+        $this->assertStringContainsString(e($employeeInTabA->employeeNameEn), $html);
+        $this->assertStringNotContainsString(e($employeeInTabB->employeeNameEn), $html);
     }
 
     public function test_renewal_tab_search_groups_results_by_date(): void
@@ -149,7 +152,8 @@ class AppointmentSearchTest extends TestCase
 
         $response = $this->actingAs($user)->getJson(route('workflow.api.appointments_search', ['q' => 'WFSEARCH999']));
         $response->assertStatus(200);
-        $this->assertStringContainsString($employee->employeeNameEn, $response->json('html'));
+        // e(): see the comment on the combined-calendar test above.
+        $this->assertStringContainsString(e($employee->employeeNameEn), $response->json('html'));
     }
 
     /**
@@ -176,8 +180,9 @@ class AppointmentSearchTest extends TestCase
         // A date selected: only that day's match shows up.
         $scoped = $this->actingAs($user)->getJson(route('appointments.search', ['q' => 'สองวันนัด', 'date' => $date1->toDateString()]));
         $scoped->assertStatus(200)->assertJson(['count' => 1]);
-        $this->assertStringContainsString($empDay1->employeeNameEn, $scoped->json('html'));
-        $this->assertStringNotContainsString($empDay2->employeeNameEn, $scoped->json('html'));
+        // e(): see the comment on the combined-calendar test above.
+        $this->assertStringContainsString(e($empDay1->employeeNameEn), $scoped->json('html'));
+        $this->assertStringNotContainsString(e($empDay2->employeeNameEn), $scoped->json('html'));
     }
 
     public function test_registration_tab_search_narrows_to_the_selected_date_only(): void
@@ -197,8 +202,9 @@ class AppointmentSearchTest extends TestCase
         ]));
         $scoped->assertStatus(200)->assertJson(['count' => 1]);
         $html = $scoped->json('html');
-        $this->assertStringContainsString($empDay1->employeeNameEn, $html);
-        $this->assertStringNotContainsString($empDay2->employeeNameEn, $html);
+        // e(): see the comment on the combined-calendar test above.
+        $this->assertStringContainsString(e($empDay1->employeeNameEn), $html);
+        $this->assertStringNotContainsString(e($empDay2->employeeNameEn), $html);
     }
 
     public function test_renewal_tab_search_narrows_to_the_selected_date_only(): void
@@ -218,8 +224,9 @@ class AppointmentSearchTest extends TestCase
         ]));
         $scoped->assertStatus(200)->assertJson(['count' => 1]);
         $html = $scoped->json('html');
-        $this->assertStringContainsString($empDay1->employeeNameEn, $html);
-        $this->assertStringNotContainsString($empDay2->employeeNameEn, $html);
+        // e(): see the comment on the combined-calendar test above.
+        $this->assertStringContainsString(e($empDay1->employeeNameEn), $html);
+        $this->assertStringNotContainsString(e($empDay2->employeeNameEn), $html);
     }
 
     public function test_workflow_search_narrows_to_the_selected_date_only(): void
@@ -240,7 +247,8 @@ class AppointmentSearchTest extends TestCase
         ]));
         $scoped->assertStatus(200)->assertJson(['count' => 1]);
         $html = $scoped->json('html');
-        $this->assertStringContainsString($empDay1->employeeNameEn, $html);
-        $this->assertStringNotContainsString($empDay2->employeeNameEn, $html);
+        // e(): see the comment on the combined-calendar test above.
+        $this->assertStringContainsString(e($empDay1->employeeNameEn), $html);
+        $this->assertStringNotContainsString(e($empDay2->employeeNameEn), $html);
     }
 }

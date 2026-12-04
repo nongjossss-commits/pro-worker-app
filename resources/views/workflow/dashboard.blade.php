@@ -294,7 +294,11 @@
 @include('workflow.partials.create_modal')
 
 {{-- Bulk Action Modals (required for Advanced Export & Download) --}}
-@include('employees.modals.advanced_export')
+{{-- Already on every page for users who can edit employees (layouts/app.blade.php) —
+     only include our own copy when that's not the case, so the IDs are never duplicated. --}}
+@unless(auth()->user()->can('edit-employees'))
+    @include('employees.modals.advanced_export')
+@endunless
 
 {{-- Edit Employee Modal (Full Form) --}}
 <div class="modal fade" id="editEmployeeModal" tabindex="-1" aria-labelledby="editEmployeeModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">

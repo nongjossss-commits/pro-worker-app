@@ -188,7 +188,14 @@ class RenewalController extends Controller
         $dualActiveOnly = $dualLinked->filter(fn($e) => in_array($e->activeRenewalLink->status, ['renewal_pending', 'renewal_completed'], true));
         $dualTotalCancelled = $dualLinked->filter(fn($e) => $e->activeRenewalLink->status === 'renewal_cancelled')->count();
         $dualTotalSaved = $dualLinked->filter(fn($e) => $e->activeRenewalLink->status === 'renewal_completed')->count();
-        $dualNotStarted = $stepOneId ? $dualActiveOnly->filter(fn($e) => !$e->registrationSteps->contains('id', $stepOneId))->count() : 0;
+        // "Not started" is its OWN (narrower) population than $dualActiveOnly
+        // above (2026-12-04): a completed employee is finished in every step,
+        // full stop — never "not started", even without step 1 ticked. Kept
+        // separate from $dualActiveOnly, which stays pending+completed for
+        // $dualTotalNotScheduled below (an unrelated "appointment not
+        // scheduled yet" stat that still applies to completed employees).
+        $dualNotStartedOnly = $dualLinked->filter(fn($e) => $e->activeRenewalLink->status === 'renewal_pending');
+        $dualNotStarted = $stepOneId ? $dualNotStartedOnly->filter(fn($e) => !$e->registrationSteps->contains('id', $stepOneId))->count() : 0;
         $dualTotalNotScheduled = $dualActiveOnly->filter(fn($e) => is_null($e->appointment_date))->count();
         $dualAppointmentsPending = $dualLinked->filter(fn($e) => !is_null($e->appointment_date) && is_null($e->appointment_completed_at))->count();
         $dualAppointmentsCompleted = $dualLinked->filter(fn($e) => !is_null($e->appointment_date) && !is_null($e->appointment_completed_at))->count();
@@ -222,8 +229,11 @@ class RenewalController extends Controller
 
         $notStartedCount = 0;
         if ($stepOneId) {
+            // Completed is never "not started" (2026-12-04) — a renewal_completed
+            // employee finished every step, so it no longer matters whether step 1
+            // specifically was ever ticked. Matches WorkflowController's rule.
             $notStartedCount = (clone $statsQuery)
-                ->whereIn('status', ['renewal_pending', 'renewal_completed'])
+                ->where('status', 'renewal_pending')
                 ->whereDoesntHave('registrationSteps', function ($q) use ($stepOneId) {
                     $q->where('registration_steps.id', $stepOneId);
                 })->count() + $dualNotStarted;
@@ -501,11 +511,22 @@ class RenewalController extends Controller
         $employers = $employerQuery->paginate($perPage)->withQueryString();
         Employer::preloadLastEdited($employers); // one query for every row's "last edited" badge
 
+        // Employer-presence check mirrors $employerQuery's own base scope below
+        // (L314-321) — including the dual-listed OR-branch. Without it, an
+        // employer whose only presence in this tab is a dual-listed employee
+        // (via EmployeeRenewalLink) could have its order cancelled but never
+        // get counted here, even though clicking "Cancelled Employers" (which
+        // reuses that same base scope) would still show its card — badge and
+        // filter disagreeing, the same bug class fixed elsewhere (2026-12-04).
         $cancelledEmployersQuery = Employer::whereHas('productionOrders', function($q) {
                 $q->where('status', 'renewal_resolution_cancelled')
                   ->where('resolution_tab_id', $this->currentTab->id);
-            })->whereHas('employees', function($q) {
-                $q->where('resolution_tab_id', $this->currentTab->id);
+            })->where(function ($q) {
+                $q->whereHas('employees', function($qq) {
+                    $qq->where('resolution_tab_id', $this->currentTab->id);
+                })->orWhereHas('employees.renewalLinks', function ($qq) {
+                    $qq->where('resolution_tab_id', $this->currentTab->id);
+                });
             });
         if (auth()->user()->can('manage-tickets')) {
             $cancelledEmployersQuery->withoutGlobalScope('employerTenancy');
@@ -968,7 +989,9 @@ class RenewalController extends Controller
         };
 
         if ($filter === 'not_started') {
-            $whereStatus($q, ['renewal_pending', 'renewal_completed']);
+            // Completed is never "not started" (2026-12-04) — see index()'s
+            // $notStartedCount for the same rule.
+            $whereStatus($q, 'renewal_pending');
             $q->whereDoesntHave('registrationSteps', function($sq) use ($stepOneId) {
                 $sq->where('registration_steps.id', $stepOneId);
             });
@@ -1189,7 +1212,7 @@ class RenewalController extends Controller
                     $empSavedCount++;
                 }
 
-                if ($stepOneId && in_array($effectiveStatus, ['renewal_pending', 'renewal_completed']) && !$emp->registrationSteps->contains('id', $stepOneId)) {
+                if ($stepOneId && $effectiveStatus === 'renewal_pending' && !$emp->registrationSteps->contains('id', $stepOneId)) {
                     $empNotStarted++;
                 }
 
@@ -1292,7 +1315,8 @@ class RenewalController extends Controller
             if ($filter === 'saved') $query->where('status', 'renewal_completed');
             elseif ($filter === 'cancelled') $query->where('status', 'renewal_cancelled');
             elseif ($filter === 'not_started') {
-                 $query->whereIn('status', ['renewal_pending', 'renewal_completed'])
+                 // Completed is never "not started" (2026-12-04) — see index()'s $notStartedCount.
+                 $query->where('status', 'renewal_pending')
                        ->whereDoesntHave('registrationSteps', function($q) use ($stepOneId) {
                            $q->where('registration_steps.id', $stepOneId);
                        });
@@ -1404,7 +1428,8 @@ class RenewalController extends Controller
                 if ($filter === 'saved') return $link->status === 'renewal_completed';
                 if ($filter === 'cancelled') return $link->status === 'renewal_cancelled';
                 if ($filter === 'not_started') {
-                    if (!in_array($link->status, ['renewal_pending', 'renewal_completed'], true)) return false;
+                    // Completed is never "not started" (2026-12-04).
+                    if ($link->status !== 'renewal_pending') return false;
                     return !$emp->registrationSteps->contains('id', $stepOneId);
                 }
                 if (is_numeric($filter)) {
@@ -1528,9 +1553,11 @@ class RenewalController extends Controller
             if ($filter === 'saved') {
                 $query->where('status', 'renewal_completed');
             } elseif ($filter === 'not_started') {
-                $query->whereDoesntHave('registrationSteps', function ($q) use ($stepOneId) {
-                    $q->where('registration_steps.id', $stepOneId);
-                });
+                // Completed is never "not started" (2026-12-04) — see index()'s $notStartedCount.
+                $query->where('status', 'renewal_pending')
+                    ->whereDoesntHave('registrationSteps', function ($q) use ($stepOneId) {
+                        $q->where('registration_steps.id', $stepOneId);
+                    });
             }
             // 'cancelled' pill isn't handled here — the status-group prompt
             // (see smartEmployerSelectAll()) is how cancelled employees get
@@ -1652,7 +1679,7 @@ class RenewalController extends Controller
 
                 if ($filterVal) {
                     if ($filterVal === 'saved' && $link->status !== 'renewal_completed') return false;
-                    if ($filterVal === 'not_started' && $emp->registrationSteps->contains('id', $stepOneId)) return false;
+                    if ($filterVal === 'not_started' && ($link->status !== 'renewal_pending' || $emp->registrationSteps->contains('id', $stepOneId))) return false;
                     if (is_numeric($filterVal)) {
                         $highest = $this->highestStepInTab($emp, $steps);
                         if (!$highest || $highest->id != $filterVal) return false;
@@ -3355,7 +3382,7 @@ class RenewalController extends Controller
             if ($effectiveStatus === 'renewal_cancelled') {
                 continue;
             }
-            if ($stepOneId && in_array($effectiveStatus, ['renewal_pending', 'renewal_completed']) && !$emp->registrationSteps->contains('id', $stepOneId)) {
+            if ($stepOneId && $effectiveStatus === 'renewal_pending' && !$emp->registrationSteps->contains('id', $stepOneId)) {
                 $notStarted++;
             }
             $highest = $this->highestStepInTab($emp, $steps);
@@ -3432,7 +3459,7 @@ class RenewalController extends Controller
             if ($effectiveStatus === 'renewal_cancelled') {
                 continue;
             }
-            if ($stepOneId && in_array($effectiveStatus, ['renewal_pending', 'renewal_completed']) && !$emp->registrationSteps->contains('id', $stepOneId)) {
+            if ($stepOneId && $effectiveStatus === 'renewal_pending' && !$emp->registrationSteps->contains('id', $stepOneId)) {
                 $notStarted++;
             }
             $highest = $this->highestStepInTab($emp, $steps);

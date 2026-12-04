@@ -746,7 +746,7 @@ class EmployeeExpensesTest extends TestCase
         $this->assertSame('approved', $claim->fresh()->status);
     }
 
-    public function test_paper_approval_needs_the_signed_document_and_an_authorised_signer(): void
+    public function test_paper_approval_needs_an_authorised_signer_but_the_signed_document_is_optional(): void
     {
         $this->record($this->workflowItem())->assertOk();
         $this->postJson(route('expense-claims.store'), ['expense_ids' => EmployeeExpense::pluck('id')->all()])->assertOk();
@@ -755,8 +755,8 @@ class EmployeeExpensesTest extends TestCase
         $this->assertStringContainsString(route('expense-claims.approve-paper', $claim), $show);
         $this->assertStringNotContainsString('action="' . route('expense-claims.approve', $claim) . '"', $show, 'no Approve button for the maker');
 
-        // no document → refused
-        $this->post(route('expense-claims.approve-paper', $claim), ['signer_name' => 'คุณสมชาย (กรรมการ)', 'signed_at' => now()->toDateString()])->assertSessionHasErrors('document');
+        // no signed_at → refused (document stays optional, made so 2026-12-04)
+        $this->post(route('expense-claims.approve-paper', $claim), ['signer_name' => 'คุณสมชาย (กรรมการ)'])->assertSessionHasErrors('signed_at');
         // a signer who is not an authorised approver → refused
         $nobody = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('test-no-permissions'));
         $this->post(route('expense-claims.approve-paper', $claim), ['signer_user_id' => $nobody->id, 'signed_at' => now()->toDateString(), 'document' => UploadedFile::fake()->image('signed.jpg')]);
@@ -788,6 +788,34 @@ class EmployeeExpensesTest extends TestCase
         $this->assertNull($claim->approval_method);
         $this->assertNull($claim->approved_at);
         Storage::disk('local')->assertMissing($doc);
+    }
+
+    public function test_paper_approval_succeeds_without_a_signed_document(): void
+    {
+        // 2026-12-04: the signed document attachment is optional now — the owner
+        // decided the step shouldn't be mandatory; the field stays, but approving
+        // with nothing attached must still work, and the claim must not then try
+        // to show a broken "Signed approval document" link.
+        $this->record($this->workflowItem())->assertOk();
+        $this->postJson(route('expense-claims.store'), ['expense_ids' => EmployeeExpense::pluck('id')->all()])->assertOk();
+        $claim = ExpenseClaim::firstOrFail();
+
+        $this->post(route('expense-claims.approve-paper', $claim), [
+            'signer_name' => 'คุณสมชาย (กรรมการ)', 'signed_at' => now()->subDay()->toDateString(),
+        ])->assertRedirect();
+
+        $claim->refresh();
+        $this->assertSame('approved', $claim->status);
+        $this->assertSame('paper', $claim->approval_method);
+        $this->assertNull($claim->approval_doc_path);
+
+        $this->get(route('expense-claims.approval-doc', $claim))->assertNotFound();
+        $this->get(route('expense-claims.show', $claim))->assertOk()
+            ->assertSee('คุณสมชาย (กรรมการ)')
+            ->assertSee(__('no signature saved'));
+
+        // the claim PDF still builds fine with no approval document to append
+        $this->claimDoc($claim);
     }
 
     public function test_signatures_come_from_the_linked_staff_record(): void

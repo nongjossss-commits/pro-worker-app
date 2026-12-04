@@ -164,19 +164,7 @@ public function reinstate(Employee $employee)
 
     public function index(Request $request)
 {
-    $query = Employee::query();
-
-    // Filter out terminated / 'registration_cancelled' employees — always,
-    // search or not (registration_pending IS included, per earlier request,
-    // to show Resolution employees here). A notified-out employee belongs
-    // only on the "ลูกจ้างที่ถูกแจ้งออก" (History) page, never mixed into this
-    // active list — even when searching/picking a suggestion, which is why
-    // previewSearch()/previewSearchCombined() below are scoped the same way.
-    $query->whereNull('terminated_at')
-        ->where(function($q) {
-            $q->whereNotIn('status', ['registration_cancelled'])
-              ->orWhereNull('status');
-        });
+    $query = self::activeEmployeeScope();
 
     // --- START: ADDED FILTERING LOGIC ---
     // Must run before reading employer_filter_id below — see its docblock.
@@ -317,6 +305,24 @@ public function reinstate(Employee $employee)
 }
 
 /**
+ * Base query for the active Employees list — index() and its two preview
+ * endpoints must all share this EXACT scope. Before (2026-12-04), the
+ * previews only applied the terminated_at half of this and left out the
+ * registration_cancelled exclusion, so a registration-cancelled employee
+ * could appear as a suggestion (and even be picked via employee_pick_id)
+ * and then vanish — index() would filter them back out, showing "no
+ * employees found" for a record the search box just said existed.
+ */
+private static function activeEmployeeScope()
+{
+    return Employee::whereNull('terminated_at')
+        ->where(function ($q) {
+            $q->whereNotIn('status', ['registration_cancelled'])
+              ->orWhereNull('status');
+        });
+}
+
+/**
  * Live-search preview for the index() search box — same core name/ID
  * fields index() matches on, scoped to active (non-notified-out) employees
  * to match index() itself.
@@ -333,7 +339,7 @@ public function previewSearch(Request $request)
     // employees, same as index() — a suggestion must never offer a record the
     // list itself would then hide. Notified-out matches are offered separately,
     // as links to their own page (notifiedOutSuggestions()).
-    $results = \App\Services\TwoStageSearch::preview($request, $q, fn () => Employee::whereNull('terminated_at'));
+    $results = \App\Services\TwoStageSearch::preview($request, $q, fn () => self::activeEmployeeScope());
     return response()->json(array_merge($results, $this->notifiedOutSuggestions($request, $q)));
     }
 
@@ -383,7 +389,7 @@ public function previewSearchCombined(Request $request)
     // Box 1: employers / job owners / employees; box 2: employees inside box 1's
     // result (App\Services\TwoStageSearch). Scoped to active employees — see
     // previewSearch() above (notified-out matches offered as links).
-    $results = \App\Services\TwoStageSearch::preview($request, $q, fn () => Employee::whereNull('terminated_at'));
+    $results = \App\Services\TwoStageSearch::preview($request, $q, fn () => self::activeEmployeeScope());
     return response()->json(array_merge($results, $this->notifiedOutSuggestions($request, $q)));
     }
 

@@ -741,7 +741,11 @@
 
 @include('employees.partials._edit_scripts')
 @include('production.registration.partials.edit_modal_script')
-@include('employees.modals.advanced_export')
+{{-- Already on every page for users who can edit employees (layouts/app.blade.php) —
+     only include our own copy when that's not the case, so the IDs are never duplicated. --}}
+@unless(auth()->user()->can('edit-employees'))
+    @include('employees.modals.advanced_export')
+@endunless
 @include('production.registration.partials.offcanvas_drawer')
 @include('production.registration.partials.modals.add_custom_field')
 @include('production.partials.order_fields_drawer')

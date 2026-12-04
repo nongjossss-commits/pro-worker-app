@@ -655,6 +655,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('finance/expense-claims/{claim}/pay', [\App\Http\Controllers\ExpenseClaimController::class, 'pay'])->name('expense-claims.pay');
         Route::post('finance/expense-claims/{claim}/unpay', [\App\Http\Controllers\ExpenseClaimController::class, 'unpay'])->name('expense-claims.unpay');
         Route::post('finance/expense-claims/{claim}/cancel', [\App\Http\Controllers\ExpenseClaimController::class, 'cancel'])->name('expense-claims.cancel');
+        Route::post('finance/expense-claims/{claim}/expenses/{expense}/remove', [\App\Http\Controllers\ExpenseClaimController::class, 'removeExpense'])->name('expense-claims.expenses.remove');
+        Route::post('finance/expense-claims/{claim}/title', [\App\Http\Controllers\ExpenseClaimController::class, 'updateTitle'])->name('expense-claims.title.update');
         // proof of payment per payment channel: slip + the payee's receipt (2026-11-28)
         Route::post('finance/expense-claims/{claim}/channel', [\App\Http\Controllers\ExpenseClaimController::class, 'channelUpdate'])->name('expense-claims.channel');
         Route::post('finance/expense-claims/{claim}/proofs', [\App\Http\Controllers\ExpenseClaimController::class, 'proofStore'])->name('expense-claims.proofs.store');
