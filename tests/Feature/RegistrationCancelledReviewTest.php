@@ -91,6 +91,10 @@ class RegistrationCancelledReviewTest extends TestCase
         $res = $this->get(route('admin.registration-cancelled.index'))->assertOk();
         $res->assertSee('REGMADE')->assertSee('CAMEFROMELSEWHERE')->assertSee('NOLOGPERSON')->assertSee('นายจ้างทดสอบ');
         $this->assertSame(['elsewhere' => 1, 'registration' => 1, 'unknown' => 1], $res->viewData('originCounts'));
+        // same tile cards (with photo) as the Employees menu; the page's own tick box joins the bulk form
+        $res->assertSee('emp-tile-grid rc-grid', false)->assertSee('id="employee-card-rc-' . $moved->id . '"', false)
+            ->assertSee('employee-photo-thumb', false)
+            ->assertSee('form="rcBulkForm" name="employee_ids[]" value="' . $moved->id . '"', false);
 
         $only = $this->get(route('admin.registration-cancelled.index', ['origin' => 'elsewhere']))->assertOk();
         $only->assertSee('CAMEFROMELSEWHERE')->assertDontSee('REGMADE')->assertDontSee('NOLOGPERSON');

@@ -41,7 +41,7 @@ class RegistrationCancelledController extends Controller
     {
         $query = Employee::query()
             ->where('status', 'registration_cancelled')
-            ->with(['employer:id,employerNameTh,employerNameEn,employerId', 'resolutionTab:id,name', 'renewalLinks.resolutionTab:id,name']);
+            ->with(['employer:id,employerNameTh,employerNameEn,employerId', 'resolutionTab:id,name', 'renewalLinks.resolutionTab:id,name', 'teams.group']);
 
         $search = trim((string) $request->input('q', ''));
         if ($search !== '') {

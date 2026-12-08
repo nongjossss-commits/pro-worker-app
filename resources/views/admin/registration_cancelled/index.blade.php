@@ -50,83 +50,66 @@
             <p class="mt-3 mb-0">{{ __('No cancelled employees found.') }}</p>
         </div></div>
     @else
-        <form method="POST" action="{{ route('admin.registration-cancelled.release') }}" id="rcBulkForm">
+        {{-- The cards contain their own forms (delete), so they sit outside this form;
+             the tick boxes join it with form="rcBulkForm". --}}
+        <form method="POST" action="{{ route('admin.registration-cancelled.release') }}" id="rcBulkForm"
+              class="d-flex align-items-center gap-2 mb-2 sticky-top bg-body py-2" style="top: 0; z-index: 5;">
             @csrf
-            <div class="d-flex align-items-center gap-2 mb-2 sticky-top bg-body py-2" style="top: 0; z-index: 5;">
-                <div class="form-check mb-0">
-                    <input class="form-check-input" type="checkbox" id="rcAll">
-                    <label class="form-check-label fw-bold small" for="rcAll">{{ __('Select All') }} (<span id="rcCount">0</span>)</label>
-                </div>
-                <button type="submit" class="btn btn-sm btn-success" id="rcBulkBtn" disabled
-                        data-confirm="{{ __('Return the ticked employees to the Employees menu? They will no longer be hidden.') }}">
-                    <i class="bi bi-arrow-counterclockwise"></i> {{ __('Return to the Employees menu') }}
-                </button>
+            <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" id="rcAll">
+                <label class="form-check-label fw-bold small" for="rcAll">{{ __('Select All') }} (<span id="rcCount">0</span>)</label>
             </div>
+            <button type="submit" class="btn btn-sm btn-success" id="rcBulkBtn" disabled
+                    data-confirm="{{ __('Return the ticked employees to the Employees menu? They will no longer be hidden.') }}">
+                <i class="bi bi-arrow-counterclockwise"></i> {{ __('Return to the Employees menu') }}
+            </button>
+        </form>
 
-            @foreach($groups as $employerId => $rows)
-                @php $er = $rows->first()->employer; @endphp
-                <div class="card mb-3">
-                    <div class="card-header bg-body-tertiary d-flex flex-wrap align-items-center gap-2">
-                        <input class="form-check-input rc-group" type="checkbox" data-group="{{ $employerId }}" title="{{ __('Tick the whole employer') }}">
-                        <i class="bi bi-building"></i>
-                        <span class="fw-bold">{{ $er?->employerNameTh ?: ($er?->employerNameEn ?: '-') }}</span>
-                        @if($er?->employerId)<span class="text-muted small">{{ $er->employerId }}</span>@endif
-                        <span class="badge bg-secondary ms-auto">{{ $rows->count() }}</span>
-                    </div>
-                    <div class="table-responsive">
-                        <table class="table table-sm align-middle mb-0">
-                            <thead class="small text-muted">
-                                <tr>
-                                    <th style="width: 32px;"></th>
-                                    <th>{{ __('Employee') }}</th>
-                                    <th>{{ __('Tab') }}</th>
-                                    <th>{{ __('Origin') }}</th>
-                                    <th>{{ __('Cancelled') }}</th>
-                                    <th class="text-end"></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                            @foreach($rows as $emp)
-                                @php [$oLabel, $oClass, $oHint] = $originLabels[$emp->cancel_origin]; @endphp
-                                <tr>
-                                    <td><input class="form-check-input rc-item" type="checkbox" name="employee_ids[]" value="{{ $emp->id }}" data-group="{{ $employerId }}"></td>
-                                    <td>
-                                        <div class="fw-semibold">{{ $emp->employeeNameEn ?: $emp->employeeNameTh }}</div>
-                                        <div class="small text-muted">
-                                            {{ $emp->employeeNameTh && $emp->employeeNameEn ? $emp->employeeNameTh . ' · ' : '' }}{{ $emp->employeePassport ?: ($emp->employeeWorkPermit ?: '') }}
-                                        </div>
-                                        @if($emp->terminated_at)
-                                            <span class="badge bg-secondary">{{ __('Notified out') }}</span>
-                                        @endif
-                                        @foreach($emp->renewalLinks as $link)
-                                            <span class="badge bg-info text-dark">{{ __('Also in Renewal Resolution') }}: {{ $link->resolutionTab?->name }}</span>
-                                        @endforeach
-                                    </td>
-                                    <td class="small">{{ $emp->resolutionTab?->name ?? '-' }}</td>
-                                    <td><span class="badge {{ $oClass }}" title="{{ $oHint }}">{{ $oLabel }}</span></td>
-                                    <td class="small text-muted">
-                                        @if($emp->cancelled_log)
-                                            {{ $emp->cancelled_log->created_at?->format('d/m/Y H:i') }}
-                                            @if($emp->cancelled_log->user)<br>{{ $emp->cancelled_log->user->name }}@endif
-                                        @else
-                                            -
-                                        @endif
-                                    </td>
-                                    <td class="text-end text-nowrap">
-                                        <a href="{{ route('employees.edit', $emp->id) }}" target="_blank" class="btn btn-sm btn-outline-secondary" title="{{ __('Edit') }}"><i class="bi bi-pencil"></i></a>
-                                        <button type="button" class="btn btn-sm btn-outline-success rc-one" data-id="{{ $emp->id }}"
-                                                data-name="{{ $emp->employeeNameEn ?: $emp->employeeNameTh }}">
-                                            <i class="bi bi-arrow-counterclockwise"></i> {{ __('Return to the Employees menu') }}
-                                        </button>
-                                    </td>
-                                </tr>
-                            @endforeach
-                            </tbody>
-                        </table>
+        @foreach($groups as $employerId => $rows)
+            @php $er = $rows->first()->employer; @endphp
+            <div class="card mb-3">
+                <div class="card-header bg-body-tertiary d-flex flex-wrap align-items-center gap-2">
+                    <input class="form-check-input rc-group" type="checkbox" data-group="{{ $employerId }}" title="{{ __('Tick the whole employer') }}">
+                    <i class="bi bi-building"></i>
+                    <span class="fw-bold">{{ $er?->employerNameTh ?: ($er?->employerNameEn ?: '-') }}</span>
+                    @if($er?->employerId)<span class="text-muted small">{{ $er->employerId }}</span>@endif
+                    <span class="badge bg-secondary ms-auto">{{ $rows->count() }}</span>
+                </div>
+                <div class="card-body">
+                    {{-- Same tile cards as the Employees menu (partials/_employee_card + _employee_tiles),
+                         with this page's details and buttons in a strip under each card. --}}
+                    <div class="list-group emp-tile-grid rc-grid">
+                    @foreach($rows as $emp)
+                        @php [$oLabel, $oClass, $oHint] = $originLabels[$emp->cancel_origin]; @endphp
+                        <div class="rc-tile">
+                            @include('partials._employee_card', ['employee' => $emp, 'loop' => $loop, 'idPrefix' => 'rc-', 'source_menu' => __('Employees cancelled in Registration Resolution')])
+                            <input class="form-check-input rc-item rc-item-corner" type="checkbox" form="rcBulkForm" name="employee_ids[]" value="{{ $emp->id }}" data-group="{{ $employerId }}" id="rc-item-{{ $emp->id }}" aria-label="{{ $emp->employeeNameEn ?: $emp->employeeNameTh }}">
+                            <div class="rc-strip border rounded-3 mt-1 p-2 small bg-body-tertiary">
+                                <div class="d-flex align-items-center flex-wrap gap-1 mb-1">
+                                    <span class="badge {{ $oClass }}" title="{{ $oHint }}">{{ $oLabel }}</span>
+                                    @foreach($emp->renewalLinks as $link)
+                                        <span class="badge bg-info text-dark">{{ __('Also in Renewal Resolution') }}: {{ $link->resolutionTab?->name }}</span>
+                                    @endforeach
+                                </div>
+                                <div class="text-muted">{{ __('Tab') }}: {{ $emp->resolutionTab?->name ?? '-' }}</div>
+                                <div class="text-muted">{{ __('Cancelled') }}:
+                                    @if($emp->cancelled_log)
+                                        {{ $emp->cancelled_log->created_at?->format('d/m/Y H:i') }}@if($emp->cancelled_log->user) · {{ $emp->cancelled_log->user->name }}@endif
+                                    @else
+                                        -
+                                    @endif
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-success w-100 mt-2 rc-one" data-id="{{ $emp->id }}"
+                                        data-name="{{ $emp->employeeNameEn ?: $emp->employeeNameTh }}">
+                                    <i class="bi bi-arrow-counterclockwise"></i> {{ __('Return to the Employees menu') }}
+                                </button>
+                            </div>
+                        </div>
+                    @endforeach
                     </div>
                 </div>
-            @endforeach
-        </form>
+            </div>
+        @endforeach
 
         <form method="POST" action="{{ route('admin.registration-cancelled.release') }}" id="rcOneForm" class="d-none">
             @csrf
@@ -134,6 +117,21 @@
         </form>
     @endif
 </div>
+
+@include('partials._employee_action_modals')
+
+<style>
+    /* Card keeps the Employees-menu tile height; the strip under it adds to the row. */
+    .emp-tile-grid.rc-grid:has(.employee-card) { grid-auto-rows: auto; }
+    .rc-grid > .rc-tile > .employee-card { flex: 0 0 auto; height: var(--emp-tile-h); }
+    .rc-grid > .rc-tile > .rc-strip { flex: 1 1 auto; }
+    /* The card's own tick box feeds the program-wide selection (Employees menu bulk actions);
+       this page ticks with its own box in the strip instead. */
+    .rc-grid .employee-card .employee-checkbox { display: none; }
+    /* ...placed where the Employees menu shows its tick box: the card's top-right corner. */
+    .rc-grid > .rc-tile { position: relative; }
+    .rc-grid .rc-item-corner { position: absolute; top: .45rem; right: .5rem; margin: 0; z-index: 7; }
+</style>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
