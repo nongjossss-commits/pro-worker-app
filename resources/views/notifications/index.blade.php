@@ -149,6 +149,9 @@
                 @can('view-finance')
                 <li><a class="dropdown-item text-primary" href="#" id="notification-bulk-finance-btn"><i class="bi bi-cash-stack me-2"></i>{{ __('การเงิน (Finance)') }}</a></li>
                 @endcan
+                {{-- Cancel the ticked employees' alerts in the open tab (not shown on Cancelled Items / employer documents). --}}
+                <li class="notification-bulk-cancel-item"><hr class="dropdown-divider"></li>
+                <li class="notification-bulk-cancel-item"><a class="dropdown-item text-danger" href="#" id="notification-bulk-cancel-btn"><i class="bi bi-x-circle me-2"></i>{{ __('Cancel notifications of the selected') }}</a></li>
             </ul>
         </div>
         <button class="btn btn-sm btn-outline-danger" id="notification-clear-selection-btn">{{ __('Clear Selection') }}</button>
@@ -468,6 +471,67 @@
                 else if (typeof showToast === 'function') showToast(err.message, 'danger');
             })
             .finally(() => { if (submitBtn) submitBtn.disabled = false; });
+        });
+    })();
+
+    // Cancel several at once (2026-12-08): the ticked employees' alerts in the open
+    // tab. The selection is program-wide (employee ids), so the server only cancels
+    // this tab's alerts and skips anyone without one here; then the page reloads
+    // on the same tab with the counts recalculated.
+    (function () {
+        const btn = document.getElementById('notification-bulk-cancel-btn');
+        if (!btn) return;
+        const NOT_HERE = ['cancelled', 'employer_document_expiry'];
+        const activeType = () => {
+            const pane = document.querySelector('.tab-content .tab-pane.active');
+            return pane ? pane.id.replace(/-pane$/, '') : null;
+        };
+        function syncVisibility() {
+            const hide = NOT_HERE.includes(activeType());
+            document.querySelectorAll('.notification-bulk-cancel-item').forEach(li => li.classList.toggle('d-none', hide));
+        }
+        document.querySelectorAll('#notificationTab [data-bs-toggle="tab"]').forEach(t => t.addEventListener('shown.bs.tab', syncVisibility));
+        document.addEventListener('DOMContentLoaded', syncVisibility);
+        syncVisibility();
+
+        btn.addEventListener('click', function (e) {
+            e.preventDefault();
+            const type = activeType();
+            const ids = window.getGlobalSelectedIds ? window.getGlobalSelectedIds()
+                : Array.from(document.querySelectorAll('.tab-pane.active .bulk-action-checkbox:checked')).map(cb => cb.value);
+            if (!type || NOT_HERE.includes(type) || ids.length === 0) return;
+            const tabBtn = document.getElementById(type + '-tab');
+            let tabName = type;
+            if (tabBtn) { const c = tabBtn.cloneNode(true); c.querySelectorAll('.badge').forEach(b => b.remove()); tabName = c.textContent.trim(); }
+            const msg = @json(__('Cancel the ":tab" notifications of the :count selected employee(s)? Employees without a notification in this tab are skipped.'))
+                .replace(':tab', tabName).replace(':count', ids.length);
+            window.appConfirm(msg, { danger: true, title: @json(__('Confirm Cancel')), confirmText: @json(__('Cancel notifications of the selected')), cancelText: @json(__('Close')) }).then(function (ok) {
+                if (!ok) return;
+                const body = new FormData();
+                body.append('_token', document.querySelector('meta[name="csrf-token"]').content);
+                body.append('type', type);
+                ids.forEach(id => body.append('employee_ids[]', id));
+                fetch(@json(route('notifications.bulk-cancel')), {
+                    method: 'POST', body, credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                })
+                .then(r => r.json().catch(() => ({})).then(d => { if (!r.ok || !d.success) throw new Error(d.message || ('HTTP ' + r.status)); return d; }))
+                .then(function (data) {
+                    if (window.clearGlobalSelection) window.clearGlobalSelection();
+                    try { sessionStorage.setItem('notifBulkCancelMsg', data.message); } catch (err) {}
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('active_tab', type);
+                    window.location.href = url.toString();
+                })
+                .catch(err => window.appAlert(err.message, { icon: 'error' }));
+            });
+        });
+
+        // message after the reload
+        document.addEventListener('DOMContentLoaded', function () {
+            let m = null;
+            try { m = sessionStorage.getItem('notifBulkCancelMsg'); sessionStorage.removeItem('notifBulkCancelMsg'); } catch (err) {}
+            if (m && window.appToast) window.appToast(m, 'success');
         });
     })();
 

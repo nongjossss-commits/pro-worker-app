@@ -22,8 +22,10 @@ class CheckExpiries extends Command
 
         if ($employeeId) {
             $this->info("Running targeted expiry check for employee ID: {$employeeId}");
-            // Clear out all previous notifications for this employee to get a clean slate.
-            Notification::where('employee_id', $employeeId)->delete();
+            // Clear out all previous notifications for this employee to get a clean slate —
+            // except the ones a user cancelled: they stay cancelled while their document
+            // date is unchanged (purgeStaleCancelled() drops them once it changes).
+            Notification::where('employee_id', $employeeId)->where('status', '!=', 'cancelled')->delete();
         } else {
             $this->info('Starting full expiry check process for all entities...');
         }
@@ -136,7 +138,7 @@ class CheckExpiries extends Command
                     $daysRemaining >= -365;
 
                 if ($shouldHaveNotification) {
-                    Notification::updateOrCreate(
+                    $this->upsertAlert(
                         [
                             'employee_id' => $employee->id,
                             'type' => $currentNotificationType,
@@ -161,9 +163,10 @@ class CheckExpiries extends Command
                     }
 
                 } else {
-                    // Explicitly remove if settings imply no notification
+                    // Explicitly remove if settings imply no notification (cancelled ones stay cancelled)
                     Notification::where('employee_id', $employee->id)
                                   ->where('type', $currentNotificationType)
+                                  ->where('status', '!=', 'cancelled')
                                   ->delete();
                 }
             }
@@ -177,6 +180,7 @@ class CheckExpiries extends Command
                 if (!empty($typesToClean)) {
                      $deletedCount = Notification::whereIn('type', $typesToClean)
                          ->whereNotIn('employee_id', $validEmployeeIdsForThisCheck)
+                         ->where('status', '!=', 'cancelled')
                          ->delete();
                      if ($deletedCount > 0) {
                          $this->info("Cleaned up {$deletedCount} stale notifications for type group: {$notificationType}.");
@@ -207,8 +211,110 @@ class CheckExpiries extends Command
             $this->info('Updated last_expiry_check_date cache.');
         }
 
+        $this->purgeStaleCancelled($employeeId, $workPermitTypeSlugsByName);
+
         $this->info('Expiry check process finished.');
         return 0;
+    }
+
+    /**
+     * updateOrCreate that respects a user's cancel: a cancelled alert for the
+     * same document date stays cancelled (only its countdown text is refreshed)
+     * — before, every run set it back to 'unread', so cancelled items came back
+     * after the daily check, a settings save or an employee edit (2026-12-08).
+     * A different date means the document changed — that is a new alert.
+     */
+    protected function upsertAlert(array $keys, array $values): void
+    {
+        $existing = Notification::where($keys)->first();
+        if ($existing && $existing->status === 'cancelled' && $existing->due_date
+            && $existing->due_date->isSameDay(Carbon::parse($values['due_date']))) {
+            $existing->update(array_intersect_key($values, array_flip(['days_remaining', 'message'])));
+
+            return;
+        }
+        Notification::updateOrCreate($keys, $values);
+    }
+
+    /**
+     * Cancelled alerts are no longer removed by settings changes (window, on/off),
+     * so drop the ones whose reason is gone: the document date changed (renewed /
+     * corrected), the missing document was filled in, the employee moved to
+     * another alert type (CI passport, work-permit group) or the record is gone.
+     */
+    protected function purgeStaleCancelled($employeeId, array $workPermitTypeSlugsByName): void
+    {
+        $dateFields = [
+            'passport_expiry' => 'passportExpiryDate', 'ci_renewal' => 'passportExpiryDate',
+            'work_permit_mou' => 'workPermitExpiryDate', 'resolution_renewal' => 'workPermitExpiryDate',
+            'new_registration_renewal' => 'workPermitExpiryDate', 'work_permit_expiry' => 'workPermitExpiryDate',
+            'visa_expiry' => 'visaExpiryDate', 'ninety_day_report' => 'ninetyDayReportDate',
+        ];
+        $insuranceFields = ['insurance_expiry_date', 'insurance_expiry_date_hospital', 'insurance_expiry_date_private', 'sso_expiry_date'];
+        $sameDay = fn ($a, $b) => $a && $b && Carbon::parse($a)->isSameDay(Carbon::parse($b));
+
+        $query = Notification::where('status', 'cancelled');
+        if ($employeeId) {
+            $query->where('employee_id', $employeeId);
+        }
+
+        $stale = [];
+        $query->chunkById(200, function ($rows) use (&$stale, $dateFields, $insuranceFields, $sameDay, $workPermitTypeSlugsByName) {
+            $employees = Employee::withoutGlobalScopes()->whereIn('id', $rows->pluck('employee_id')->filter())->get()->keyBy('id');
+            $employers = Employer::withoutGlobalScopes()->whereIn('id', $rows->pluck('employer_id')->filter())->get()->keyBy('id');
+
+            foreach ($rows as $n) {
+                if ($n->type === 'employer_document_expiry') {
+                    $er = $employers->get($n->employer_id);
+                    $keep = $er && $sameDay($er->employer_doc_company_expiry, $n->due_date);
+                } else {
+                    $e = $employees->get($n->employee_id);
+                    if (!$e) {
+                        $keep = false;
+                    } elseif ($n->type === 'pink_card_missing') {
+                        $keep = ($e->pinkCardNo === null || $e->pinkCardNo === '') && !$e->terminated_at;
+                    } elseif ($n->type === 'residence_permit_missing') {
+                        $keep = $e->employee_doc_7 === null && !$e->terminated_at;
+                    } elseif ($n->type === 'employee_insurance_expiry') {
+                        $keep = collect($insuranceFields)->contains(fn ($f) => $sameDay($e->{$f}, $n->due_date));
+                    } elseif (isset($dateFields[$n->type])) {
+                        $keep = $sameDay($e->{$dateFields[$n->type]}, $n->due_date)
+                            && $this->stillSameAlertType($e, $n->type, $workPermitTypeSlugsByName);
+                    } else {
+                        $keep = true; // unknown type — leave it alone
+                    }
+                }
+                if (!$keep) {
+                    $stale[] = $n->id;
+                }
+            }
+        });
+
+        if ($stale) {
+            Notification::whereIn('id', $stale)->delete();
+            $this->info('Removed ' . count($stale) . ' cancelled notifications whose document changed.');
+        }
+    }
+
+    /** Same type choice as handle(): CI passports → ci_renewal; work permit by its group's slug. */
+    protected function stillSameAlertType(Employee $e, string $type, array $workPermitTypeSlugsByName): bool
+    {
+        if (in_array($type, ['passport_expiry', 'ci_renewal'], true)) {
+            return $type === ($e->passportType === 'CI' ? 'ci_renewal' : 'passport_expiry');
+        }
+        if (in_array($type, ['work_permit_mou', 'resolution_renewal', 'new_registration_renewal', 'work_permit_expiry'], true)) {
+            $slug = $workPermitTypeSlugsByName[$e->workPermitMOUGroup] ?? null;
+            $expected = match (true) {
+                $slug === 'mou' || $slug === 'mou-2-years-later' => 'work_permit_mou',
+                $slug === 'resolution-renewal-domestic' => 'resolution_renewal',
+                $slug === 'resolution-registration' => 'new_registration_renewal',
+                default => 'work_permit_expiry',
+            };
+
+            return $type === $expected;
+        }
+
+        return true;
     }
 
     protected function cleanupOutdatedNotifications($settings, $today)
@@ -239,7 +345,7 @@ class CheckExpiries extends Command
             }
 
             if (!$setting->is_enabled) {
-                Notification::where('type', $type)->delete();
+                Notification::where('type', $type)->where('status', '!=', 'cancelled')->delete();
                 continue;
             }
 
@@ -255,6 +361,7 @@ class CheckExpiries extends Command
             // Delete notifications that are outside the allowed window
             // i.e. Due date is further in the future than allowed OR older than 1 year
             $deleted = Notification::where('type', $type)
+                ->where('status', '!=', 'cancelled')
                 ->where(function ($query) use ($maxDate, $minDate) {
                     $query->where('due_date', '>', $maxDate)
                           ->orWhere('due_date', '<', $minDate);
@@ -274,8 +381,8 @@ class CheckExpiries extends Command
 
         if (!$setting || !$setting->is_enabled) {
             $this->info("Skipping {$notificationType} (disabled or settings missing).");
-            // Ensure strictly cleaned up if disabled
-            Notification::where('type', $notificationType)->delete();
+            // Ensure strictly cleaned up if disabled (cancelled ones stay cancelled)
+            Notification::where('type', $notificationType)->where('status', '!=', 'cancelled')->delete();
             return;
         }
 
@@ -295,13 +402,14 @@ class CheckExpiries extends Command
         // Strict cleanup: Remove any that are NOT in the current scope
         Notification::where('type', $notificationType)
             ->whereNotIn('employer_id', $employerIdsInScope)
+            ->where('status', '!=', 'cancelled')
             ->delete();
 
         foreach ($employers as $employer) {
             $expiryDate = Carbon::parse($employer->employer_doc_company_expiry);
             $daysRemaining = $today->diffInDays($expiryDate, false);
 
-            Notification::updateOrCreate(
+            $this->upsertAlert(
                 [
                     'employer_id' => $employer->id,
                     'type' => $notificationType,
@@ -324,8 +432,8 @@ class CheckExpiries extends Command
 
         if (!$setting || !$setting->is_enabled) {
             $this->info("Skipping {$notificationType} (disabled or settings missing).");
-            // Ensure strictly cleaned up if disabled
-            Notification::where('type', $notificationType)->delete();
+            // Ensure strictly cleaned up if disabled (cancelled ones stay cancelled)
+            Notification::where('type', $notificationType)->where('status', '!=', 'cancelled')->delete();
             return;
         }
 
@@ -358,7 +466,7 @@ class CheckExpiries extends Command
                 $expiryDate = Carbon::parse($employee->{$field});
                 $daysRemaining = $today->diffInDays($expiryDate, false);
 
-                Notification::updateOrCreate(
+                $this->upsertAlert(
                     [
                         'employee_id' => $employee->id,
                         'type' => $notificationType,
@@ -376,6 +484,7 @@ class CheckExpiries extends Command
         // Strict cleanup
         Notification::where('type', $notificationType)
             ->whereNotIn('employee_id', $allEmployeeIdsInScope->unique())
+            ->where('status', '!=', 'cancelled')
             ->delete();
     }
 
@@ -386,7 +495,7 @@ class CheckExpiries extends Command
 
         if (!$setting || !$setting->is_enabled) {
             $this->info("Deleting disabled notification type: {$notificationType}...");
-            Notification::where('type', $notificationType)->delete();
+            Notification::where('type', $notificationType)->where('status', '!=', 'cancelled')->delete();
             return;
         }
 
@@ -439,7 +548,7 @@ class CheckExpiries extends Command
 
         if (!$setting || !$setting->is_enabled) {
             $this->info("Deleting disabled notification type: {$notificationType}...");
-            Notification::where('type', $notificationType)->delete();
+            Notification::where('type', $notificationType)->where('status', '!=', 'cancelled')->delete();
             return;
         }
 

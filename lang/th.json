@@ -3877,5 +3877,8 @@
     "Return :name to the Employees menu?": "คืน :name สู่เมนูข้อมูลลูกจ้างใช่ไหม?",
     ":count employee(s) returned to the Employees menu.": "คืนลูกจ้าง :count คนสู่เมนูข้อมูลลูกจ้างแล้ว",
     ":name was cancelled in Registration Resolution, so they are hidden from the Employees menu and this employer's list. To show them again, use \"Employees cancelled in Registration Resolution\" (Super Admin, or an Admin granted that permission).": ":name ถูกยกเลิกในมติลงทะเบียน จึงถูกซ่อนจากเมนูข้อมูลลูกจ้างและรายชื่อของนายจ้างนี้ — ถ้าต้องการให้แสดงอีกครั้ง ใช้เมนู \"ลูกจ้างที่ถูกยกเลิกในมติลงทะเบียน\" (Super Admin หรือแอดมินที่ได้รับสิทธิ์)",
-    "Only updates the new expiry dates of employees in this tab after they are marked as completed. It does NOT pull employees into Registration Resolution — employees are added here only by hand (\"Add employee\" in this menu).": "ใช้อัปเดตวันหมดอายุใหม่ของลูกจ้างในแถบนี้หลังกดเสร็จสิ้นเท่านั้น — ไม่ได้ดึงลูกจ้างเข้ามติลงทะเบียน ลูกจ้างจะเข้าเมนูนี้ได้เฉพาะการเพิ่มเอง (ปุ่ม \"เพิ่มลูกจ้าง\" ในเมนูนี้)"
+    "Only updates the new expiry dates of employees in this tab after they are marked as completed. It does NOT pull employees into Registration Resolution — employees are added here only by hand (\"Add employee\" in this menu).": "ใช้อัปเดตวันหมดอายุใหม่ของลูกจ้างในแถบนี้หลังกดเสร็จสิ้นเท่านั้น — ไม่ได้ดึงลูกจ้างเข้ามติลงทะเบียน ลูกจ้างจะเข้าเมนูนี้ได้เฉพาะการเพิ่มเอง (ปุ่ม \"เพิ่มลูกจ้าง\" ในเมนูนี้)",
+    "Cancel notifications of the selected": "ยกเลิกการแจ้งเตือนของรายการที่เลือก",
+    "Cancel the \":tab\" notifications of the :count selected employee(s)? Employees without a notification in this tab are skipped.": "ยกเลิกการแจ้งเตือนแถบ \":tab\" ของลูกจ้างที่เลือก :count คน? คนที่ไม่มีรายการในแถบนี้จะถูกข้าม",
+    ":count notification(s) cancelled.": "ยกเลิกการแจ้งเตือนแล้ว :count รายการ"
 }

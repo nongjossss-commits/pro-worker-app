@@ -23,7 +23,11 @@
 
 <h5>3. Dismiss/delete a notification</h5>
 <div class="manual-step">
-    Click the X icon on a notification — only available to those with the <code>cancel-notifications</code> permission · after you confirm, <strong>the page does not reload</strong> — the item slides out of its tab to the top of "Cancelled Items" (with Restore / Delete permanently) and the tab counts update at once, so you can go straight on to the next one
+    Click the X icon on a notification — available to everyone who can open this menu · after you confirm, <strong>the page does not reload</strong> — the item slides out of its tab to the top of "Cancelled Items" (with Restore / Delete permanently) and the tab counts update at once, so you can go straight on to the next one
+    <br>
+    <strong>Cancel several at once:</strong> tick employees in the open tab → bottom bar "Actions" → <strong>"Cancel notifications of the selected"</strong> → confirm · only the open tab's notifications are cancelled (the selection is remembered across tabs / menus — employees without a notification in this tab are skipped) · not offered on "Cancelled Items" and "Employer documents"
+    <br>
+    <strong>Cancelled items do not come back by themselves:</strong> the daily expiry check, saving the notification settings (number of days / on-off) or editing the employee leave them in "Cancelled Items", and they are <strong>not counted</strong> in the Notifications menu number · a new notification appears only when <strong>the document's expiry date changes</strong> (e.g. renewed and nearing expiry again) — once the document changes or is filled in, the old cancelled item is cleared · items more than 1 year past due are cleared as before
 </div>
 
 <h5>4. Snooze a notification</h5>

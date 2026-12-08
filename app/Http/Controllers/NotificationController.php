@@ -755,7 +755,7 @@ class NotificationController extends Controller
         $this->guardNotification($notification);
         // Here you can add logic to flag the employee or notification
         // For now, we will just delete it as a simple cancel action.
-        $notification->update(['status' => 'cancelled']);
+        $notification->update(['status' => 'cancelled', 'cancelled_at' => now()]);
 
         // The Notifications page cancels without reloading (2026-11-27): it moves
         // the item to the Cancelled tab itself, using the item rendered here in
@@ -783,6 +783,34 @@ class NotificationController extends Controller
         }
 
         return redirect()->route('notifications.index', ['active_tab' => $activeTab])->with('success', 'ยกเลิกการแจ้งเตือนเรียบร้อยแล้ว');
+    }
+
+    /**
+     * Cancel several at once (2026-12-08): the ticked employees' alerts in the
+     * tab that is open. The tick boxes hold employee ids and the selection is
+     * remembered across tabs / menus, so only this tab's type is touched and
+     * employees without an alert in it are skipped.
+     */
+    public function bulkCancel(Request $request)
+    {
+        $data = $request->validate([
+            'type' => ['required', 'string', 'max:64', 'not_in:cancelled,employer_document_expiry'],
+            'employee_ids' => ['required', 'array', 'min:1'],
+            'employee_ids.*' => ['integer'],
+        ]);
+
+        $count = Notification::where('type', $data['type'])
+            ->whereIn('employee_id', $data['employee_ids'])
+            ->where('status', '!=', 'cancelled')
+            ->whereHas('employee') // Employee global scopes = only employees this account may see
+            ->update(['status' => 'cancelled', 'cancelled_at' => now(), 'updated_at' => now()]);
+
+        $message = __(':count notification(s) cancelled.', ['count' => $count]);
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'count' => $count, 'message' => $message]);
+        }
+
+        return redirect()->route('notifications.index', ['active_tab' => $data['type']])->with('success', $message);
     }
 
     public function export(Request $request)

@@ -25,6 +25,7 @@ class SendDailyExpiryReport extends Command
 
         // 2. Aggregate Notifications
         $stats = Notification::select('type', DB::raw('count(*) as total'))
+            ->where('status', '!=', 'cancelled') // cancelled items are not counted (2026-12-08)
             ->groupBy('type')
             ->get()
             ->pluck('total', 'type');
