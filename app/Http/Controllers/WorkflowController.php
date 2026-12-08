@@ -228,7 +228,12 @@ class WorkflowController extends Controller
                     // with a "step X = 0" pill were still leaking in.
                     // Same cancelled-order exclusion as "not started" and the
                     // step_stats count below, for the same reason (2026-12-04).
-                    $q->whereNotIn('status', ['cancelled', 'completed'])
+                    // People finished < 24h ago still sit in the card and
+                    // count in the badge, so they bring their card in too
+                    // (was: every finished person left out — 2026-12-08).
+                    $q->where('status', '!=', 'cancelled')
+                      ->where(fn ($w) => $w->where('status', '!=', 'completed')
+                          ->orWhere('completed_at', '>=', now()->subHours(24)))
                       ->whereHas('order', fn ($o) => $o->where('status', '!=', 'cancelled'))
                       ->whereRaw("(
                           SELECT work_type_step_id
@@ -497,7 +502,6 @@ class WorkflowController extends Controller
                     ->whereHas('order', fn ($o) => $o->where('status', '!=', 'cancelled'))
                     ->where(function ($q) {
                         $q->where('status', '!=', 'completed')
-                          ->orWhereNull('completed_at')
                           ->orWhere('completed_at', '>=', now()->subHours(24));
                     })
                     ->with(['completedWorkTypeSteps' => function($q) {
@@ -1734,8 +1738,7 @@ class WorkflowController extends Controller
                 // 24h after Finish (same window the card enjoys in the list).
                 $completedAt = $item->completed_at;
                 $countTowardsSteps = !($item->status === 'completed'
-                    && $completedAt
-                    && $completedAt->lt($graceCutoff));
+                    && (! $completedAt || $completedAt->lt($graceCutoff))); // no finish date = already in the history popup (2026-12-08)
 
                 if ($countTowardsSteps) {
                     $highestStep = $item->completedWorkTypeSteps->sortByDesc('order')->first();
@@ -1799,8 +1802,7 @@ class WorkflowController extends Controller
             // after Finish (same window the card enjoys in the visible list).
             $completedAt = $item->completed_at;
             $countTowardsSteps = !($item->status === 'completed'
-                && $completedAt
-                && $completedAt->lt($graceCutoff));
+                && (! $completedAt || $completedAt->lt($graceCutoff))); // no finish date = already in the history popup (2026-12-08)
 
             if ($countTowardsSteps) {
                 $highestStep = $item->completedWorkTypeSteps->sortByDesc('order')->first();
@@ -3453,8 +3455,7 @@ class WorkflowController extends Controller
                 // count toward the per-order badge either.
                 $completedAt = $item->completed_at;
                 $countTowardsSteps = !($item->status === 'completed'
-                    && $completedAt
-                    && $completedAt->lt($graceCutoff));
+                    && (! $completedAt || $completedAt->lt($graceCutoff))); // no finish date = already in the history popup (2026-12-08)
 
                 if ($countTowardsSteps) {
                     $highestStep = $item->completedWorkTypeSteps->first(); // Ordered by desc

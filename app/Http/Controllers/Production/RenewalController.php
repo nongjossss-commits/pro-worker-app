@@ -988,6 +988,23 @@ class RenewalController extends Controller
             }
         };
 
+        // 2026-12-08: same "who is in the card" rule as fetchEmployees() —
+        // employees finished > 24h ago live in the Job History popup, so
+        // matching them here listed employer cards that opened empty (e.g.
+        // clicking the last step badge). "Saved" lists them all.
+        if ($filter !== 'saved') {
+            if ($dualTabId === null) {
+                $q->whereNot(fn ($w) => $this->whereInHistory($w));
+            } else {
+                $q->whereHas('renewalLinks', function ($linkQ) use ($tabId) {
+                    $linkQ->where('resolution_tab_id', $tabId)
+                        ->whereNot(fn ($w) => $w->where('status', 'renewal_completed')
+                            ->where(fn ($d) => $d->whereNull('resolution_completed_at')
+                                ->orWhere('resolution_completed_at', '<', now()->subHours(24))));
+                });
+            }
+        }
+
         if ($filter === 'not_started') {
             // Completed is never "not started" (2026-12-04) — see index()'s
             // $notStartedCount for the same rule.
@@ -1266,7 +1283,9 @@ class RenewalController extends Controller
         }
 
         $query->where(function($q) use ($request) {
-                if ($request->boolean('hide_cancelled', true)) {
+                // The "Cancelled" badge lists cancelled employees — hiding them
+                // here opened every card empty (2026-12-08).
+                if ($request->boolean('hide_cancelled', true) && $request->input('filter') !== 'cancelled') {
                     $q->whereIn('status', ['renewal_pending', 'renewal_completed']);
                 } else {
                     $q->whereIn('status', ['renewal_pending', 'renewal_completed', 'renewal_cancelled']);
@@ -1414,8 +1433,8 @@ class RenewalController extends Controller
         // than risk misreading their link status as their real status.
         $linkedEmployees = empty($this->parseRenewalFilters($request)) ? $linkedQuery->get() : collect();
 
-        $hideCancelled = $request->boolean('hide_cancelled', true);
         $filter = $request->input('filter');
+        $hideCancelled = $request->boolean('hide_cancelled', true) && $filter !== 'cancelled';
         $linkedEmployees = $linkedEmployees->filter(function ($emp) use ($hideCancelled, $filter, $stepOneId, $steps) {
             $link = $emp->renewalLinks->first();
             if (!$link) return false;

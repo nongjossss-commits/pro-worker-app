@@ -46,6 +46,13 @@
 @endcan
 @endif
 
+{{-- Employees cancelled in Registration Resolution (hidden from the Employees menu) — Super Admin, or an Admin it was granted to (2026-12-08) --}}
+@can('manage-registration-cancelled')
+<a href="{{ route('admin.registration-cancelled.index') }}" class="list-group-item list-group-item-action {{ request()->routeIs('admin.registration-cancelled.*') ? 'active' : '' }}">
+    <i class="bi bi-person-x-fill me-2"></i>{{ __('Employees cancelled in Registration Resolution') }}
+</a>
+@endcan
+
 @if(\App\Facades\SuperAdmin::isVisible('attachment_sizes'))
 @hasanyrole('admin|super-admin')
 <a href="{{ route('admin.attachment-sizes.index') }}" class="list-group-item list-group-item-action {{ request()->routeIs('admin.attachment-sizes.*') ? 'active' : '' }}">

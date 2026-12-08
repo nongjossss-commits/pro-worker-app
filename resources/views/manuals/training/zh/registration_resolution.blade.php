@@ -85,7 +85,7 @@
             <li>打开所需的决议标签 → 点击 <strong>"Auto Settings"</strong></li>
             <li>填写 WP + 签证到期日 + MOU Group</li>
             <li>点击 Save → 仅适用于<strong>此标签</strong></li>
-            <li>日期匹配的雇员 → 会立即自动拉入菜单</li>
+            <li>点击完成 24 小时后，员工会更新为这些到期日 —— <strong>不会把员工拉入菜单</strong>（员工只能通过「添加员工」进入）</li>
         </ol>
     </div>
 

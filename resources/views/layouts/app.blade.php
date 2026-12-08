@@ -1168,20 +1168,36 @@
         /* Scrolling must stay inside the appointments list only — the calendar
            column must never move (2026-12-04). modal-dialog-scrollable makes
            .modal-body itself the scroll container by default, which dragged
-           BOTH columns along together; here .modal-body instead stays fixed
-           and only the list's own .card-body (already overflow-auto) scrolls,
-           via a real flex chain down to it (min-height:0 at every level so it
-           can actually shrink to fit instead of pushing its parents taller).
+           BOTH columns along together; here only the list's own .card-body
+           (already overflow-auto) scrolls — see the 2026-12-08 note below.
+           (.modal-body keeps Bootstrap's overflow only as a fallback for a
+           window shorter than the calendar itself.)
            Desktop only (>=992px, the breakpoint the 2 columns sit side by
            side at) — below that the columns stack and the mobile rules below
            already switch them to natural height, so the whole body scrolling
            as one is still the right behaviour there. */
         @media (min-width: 992px) {
-            #appointmentReminderModal .modal-body { overflow: hidden !important; display: flex; flex-direction: column; }
-            #appointmentReminderModal .appt-cal-row { flex: 1 1 auto; min-height: 0; }
-            #appointmentReminderModal .appt-cal-row > [class*="col-"] { min-height: 0; }
-            #appointmentReminderModal .appt-cal-row .card { min-height: 0; }
-            #appointmentReminderModal .appt-cal-row .card-body.overflow-auto { min-height: 0; flex: 1 1 auto; }
+            /* 2026-12-08 (owner): the calendar keeps its own natural size (never
+               stretched to the popup's height) and the popup is only as tall as the
+               calendar. The appointments card is taken out of the flow (absolute,
+               filling its column), so the row's height comes from the calendar alone
+               and the card's own .card-body is the only thing that scrolls. */
+            /* Popup uses the whole window height so the list shows as many cards as
+               fit; the calendar column stays at its natural size (top-aligned). The row
+               never shrinks below the calendar — on a window shorter than that the body
+               scrolls as before (fallback). */
+            #appointmentReminderModal .modal-content { height: 100%; }
+            #appointmentReminderModal .modal-body { display: flex; flex-direction: column; }
+            #appointmentReminderModal .appt-cal-row { flex: 1 0 auto; flex-wrap: nowrap; }
+            #appointmentReminderModal .appt-cal-row > [class*="col-"] { height: auto !important; }
+            #appointmentReminderModal .appt-cal-row > [class*="col-"]:first-child { align-self: flex-start; }
+            #appointmentReminderModal .appt-cal-row > [class*="col-"]:last-child { position: relative; }
+            #appointmentReminderModal .appt-cal-row > [class*="col-"]:last-child > .card {
+                position: absolute; top: 0; bottom: 0;
+                left: calc(var(--bs-gutter-x) * .5); right: calc(var(--bs-gutter-x) * .5);
+                min-height: 0;
+            }
+            #appointmentReminderModal .appt-cal-row .card-body.overflow-auto { min-height: 0 !important; flex: 1 1 auto; }
         }
         /* Combined calendar cards: details | time + buttons (fixed right column) */
         #reminderDayAppointmentsContent .appt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem 1rem; align-items: start; }

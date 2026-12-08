@@ -68,16 +68,19 @@
         <li>The popup header shows the <strong>tab name</strong> + a note that it only applies to this tab</li>
         <li>Fill in the Auto WP/Visa Expiry + MOU Group → Save</li>
         <li>Each tab has its own independent Auto Settings, with no overlap</li>
+        <li><strong>Only updates the new expiry dates after Finish</strong> — it never pulls employees into the menu (the popup says so too)</li>
     </ol>
 </div>
 
-<h5>6. Auto-pull employees into the menu automatically (Add-only)</h5>
+<h5>6. Employees enter this menu only when added by hand — no automatic pull-in</h5>
 <div class="manual-step">
-    An employee whose WP or Visa expiry matches the Auto Settings is <strong>auto-pulled into the menu immediately</strong>
+    Registration Resolution registers new employees: an employee enters this menu <strong>only through "Add employee" in this menu</strong> — the system <strong>does not pull</strong> anyone in by expiry date (automatic pull-in stopped on 04/08/2026)
     <br>
-    An employee already in the menu <strong>is never bumped out</strong> when dates are updated — only their color changes based on progress (none / visa_only / work_permit_only / both)
+    <strong>Auto Settings</strong> (section 5) only <strong>update the new expiry dates</strong> of employees in this tab 24 hours after they are marked completed — they have nothing to do with pulling employees in
     <br>
-    Only manually clicking Finish / Cancel removes an employee from the menu
+    Only Finish / Cancel removes an employee from the menu · the colour follows progress (none / visa_only / work_permit_only / both)
+    <br>
+    <strong>Cancel also hides the employee from the Employees menu and the employer page</strong> — if you cancelled someone the office did not register (e.g. registered elsewhere, moved to one of our employers, and pulled into this menu before 04/08/2026), a Super Admin (or an Admin granted the permission) opens <strong>"Employees cancelled in Registration Resolution"</strong> and presses <strong>"Return to the Employees menu"</strong> — the page covers every tab, grouped by employer, and shows where each person came from (added in Registration Resolution / came from elsewhere / unknown) · they become ordinary employees again; nothing else changes and a Renewal Resolution listing stays · the locate-employer button explains why a cancelled employee is not in the employer's list
 </div>
 
 <h5>7. Selecting completed employees and 3-way Select All</h5>
@@ -89,7 +92,7 @@
 <div class="manual-step">
     <strong>Manage Team</strong> on the employee card → pick or create a team (e.g. "Batch 1"). Teams are separate per resolution tab and per employer; rename/delete updates instantly without reloading.
     <br><strong>Finished employees keep their team:</strong> renaming / deleting a team or changing someone's team only affects employees not finished yet — finished ones stay in their old team and can be found by that name in the history.
-    <br><strong>History (clock button on the employer card):</strong> a finished employee stays in the list for 24 hours, then moves into that employer's <strong>Completed Work History</strong> popup. View one month at a time (opens on the latest month) or a date range; search employees (name / passport / request no. / RA no.) and teams — typing a search looks in every month. People finished before dates were kept are under "No date (older records)". To select finished people for export / download, click the <strong>Saved to Database</strong> box, which still lists everyone finished.
+    <br><strong>History (clock button on the employer card):</strong> a finished employee stays in the list for 24 hours, then moves into that employer's <strong>Completed Work History</strong> popup. View one month at a time (opens on the latest month) or a date range; search employees (name / passport / request no. / RA no.) and teams — typing a search looks in every month. People finished before dates were kept are under "No date (older records)". To select finished people for export / download, click the <strong>Saved to Database</strong> box, which still lists everyone finished. · <strong>Step numbers / "Cancelled" on the scoreboard:</strong> count only people still in the list (not those already moved into history) · clicking a number shows only employer cards that list someone matching it — no empty cards.
     <br><strong>"Completed Work History" popup:</strong> opens almost full screen and shows people as the same cards as the Employees menu (no steps), grouped by team · tick cards in the popup and the selection bar appears at the bottom centre, working the same as for the normal employee list (Download Files / Advanced Export / Advanced Edit / View Selected) · "Select All" ticks every card in the popup · a card with a <strong>red "Notified out"</strong> or <strong>yellow "Now with another employer"</strong> badge is someone no longer with this employer — check whether to include them before summarising or downloading
 </div>
 

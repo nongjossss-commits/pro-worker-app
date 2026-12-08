@@ -76,6 +76,8 @@ class PermissionHelper
         'approve-expense-claims' => ['th' => 'ผู้มีอำนาจอนุมัติใบเบิก (อนุมัติในระบบได้โดยตรง)', 'en' => 'Authorised approver of expense claims (approves in the system)', 'zh' => '报销单审批人（在系统中直接批准）'],
         // "ไม่คิดค่าใช้จ่าย" — Super Admin has it; anyone else only when ticked (2026-11-30)
         'waive-charges' => ['th' => 'ไม่คิดค่าใช้จ่าย: ขอ / อนุมัติ (ต้องเป็นคนละคนกับผู้ขอ) / ยกเลิก', 'en' => 'No charge: request / approve (not your own request) / cancel', 'zh' => '不收费：申请 / 批准（不能批准自己的申请）/ 取消'],
+        // review registration-cancelled employees and put them back in the Employees menu (2026-12-08)
+        'manage-registration-cancelled' => ['th' => 'ลูกจ้างที่ถูกยกเลิกในมติลงทะเบียน: ดูรายการ / คืนสู่เมนูข้อมูลลูกจ้าง', 'en' => 'Employees cancelled in Registration Resolution: view / return to the Employees menu', 'my' => 'မှတ်ပုံတင်ဆုံးဖြတ်ချက်တွင် ပယ်ဖျက်ထားသော ဝန်ထမ်းများ: ကြည့်ရန် / ဝန်ထမ်းမီနူးသို့ ပြန်ထည့်ရန်', 'zh' => '在注册决议中被取消的员工：查看 / 恢复到员工菜单'],
     ];
 
     public static function getLabel($permissionName)

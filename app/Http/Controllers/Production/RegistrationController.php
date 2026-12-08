@@ -764,6 +764,13 @@ class RegistrationController extends Controller
         $tabId = $this->currentTab->id;
         $query->whereHas('employees', function($q) use ($filter, $stepOneId, $tabId) {
             $q->where('resolution_tab_id', $tabId);
+            // 2026-12-08: same "who is in the card" rule as fetchEmployees() —
+            // employees finished > 24h ago live in the Job History popup, so
+            // matching them here listed employer cards that opened empty
+            // (e.g. clicking the last step badge). "Saved" lists them all.
+            if ($filter !== 'saved') {
+                $q->whereNot(fn ($w) => $this->whereInHistory($w));
+            }
 
             if ($filter === 'not_started') {
                  // 2026-12-04: completed is never "not started" — see the
@@ -1058,7 +1065,9 @@ class RegistrationController extends Controller
         }
 
         $query->where(function($q) use ($request) {
-                if ($request->boolean('hide_cancelled', true)) {
+                // The "Cancelled" badge lists cancelled employees — hiding them
+                // here opened every card empty (2026-12-08).
+                if ($request->boolean('hide_cancelled', true) && $request->input('filter') !== 'cancelled') {
                     $q->whereIn('status', ['registration_pending', 'registration_completed']);
                 } else {
                     $q->whereIn('status', ['registration_pending', 'registration_completed', 'registration_cancelled']);

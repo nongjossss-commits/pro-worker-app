@@ -226,7 +226,11 @@ class ProductionController extends Controller
                         // passed this step and moved on to a later one,
                         // which is why empty employer cards were leaking
                         // into the result before.
-                        $q->whereNotIn('status', ['cancelled', 'completed'])
+                        // People finished < 24h ago still count in the
+                        // badge, so they bring their card in too (2026-12-08).
+                        $q->where('status', '!=', 'cancelled')
+                          ->where(fn ($w) => $w->where('status', '!=', 'completed')
+                              ->orWhere('completed_at', '>=', now()->subHours(24)))
                           ->whereRaw("(
                               SELECT work_type_step_id
                               FROM production_item_step
@@ -435,7 +439,6 @@ class ProductionController extends Controller
                     ->where('status', '!=', 'cancelled')
                     ->where(function ($q) {
                         $q->where('status', '!=', 'completed')
-                          ->orWhereNull('completed_at')
                           ->orWhere('completed_at', '>=', now()->subHours(24));
                     })
                     ->with(['completedWorkTypeSteps' => function($q) {
@@ -1420,8 +1423,7 @@ class ProductionController extends Controller
             // 24h after Finish so the badge matches the visible card list.
             $completedAt = $item->completed_at;
             $countTowardsSteps = !($item->status === 'completed'
-                && $completedAt
-                && $completedAt->lt($graceCutoff));
+                && (! $completedAt || $completedAt->lt($graceCutoff))); // no finish date = already in the history popup (2026-12-08)
 
             if ($countTowardsSteps) {
                 $highestStep = $item->completedWorkTypeSteps->sortByDesc('order')->first();
@@ -1542,9 +1544,21 @@ class ProductionController extends Controller
             } elseif ($filter === 'completed') {
                 $query->where('status', 'completed');
             } elseif (is_numeric($filter)) {
-                $query->whereHas('completedWorkTypeSteps', function($s) use ($filter) {
-                    $s->where('work_type_steps.id', $filter);
-                });
+                // Same people the step badge counts (2026-12-08): the HIGHEST
+                // ticked step is this one (was: "ticked it at some point", so
+                // people already on a later step showed up too), not cancelled,
+                // and not finished more than 24h ago.
+                $query->where('status', '!=', 'cancelled')
+                      ->where(fn ($w) => $w->where('status', '!=', 'completed')
+                          ->orWhere('completed_at', '>=', now()->subHours(24)))
+                      ->whereRaw("(
+                          SELECT work_type_step_id
+                          FROM production_item_step
+                          JOIN work_type_steps ON production_item_step.work_type_step_id = work_type_steps.id
+                          WHERE production_item_step.production_item_id = production_items.id
+                          ORDER BY work_type_steps.`order` DESC
+                          LIMIT 1
+                      ) = ?", [$filter]);
             }
         }
 
@@ -1808,8 +1822,7 @@ class ProductionController extends Controller
                 // until 24h after Finish (matches the visible card list).
                 $completedAt = $item->completed_at;
                 $countTowardsSteps = !($item->status === 'completed'
-                    && $completedAt
-                    && $completedAt->lt($graceCutoff));
+                    && (! $completedAt || $completedAt->lt($graceCutoff))); // no finish date = already in the history popup (2026-12-08)
 
                 if ($countTowardsSteps) {
                     $highestStep = $completedSteps->first(); // Since we ordered by desc above

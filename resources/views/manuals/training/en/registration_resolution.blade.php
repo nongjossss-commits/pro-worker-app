@@ -85,7 +85,7 @@
             <li>Open the resolution tab you want → click <strong>"Auto Settings"</strong></li>
             <li>Fill in the WP + Visa expiry dates + MOU Group</li>
             <li>Click Save → applies to <strong>this tab only</strong></li>
-            <li>Employees with matching dates → are auto-pulled into the menu immediately</li>
+            <li>24 hours after Finish, the employee gets these expiry dates — <strong>it does not pull employees into the menu</strong> (they enter only via "Add employee")</li>
         </ol>
     </div>
 

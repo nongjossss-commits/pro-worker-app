@@ -1015,6 +1015,11 @@
                     {{ __('การตั้งค่านี้ใช้กับแถบ') }} <strong>"{{ $currentTab->name }}"</strong> {{ __('เท่านั้น — แต่ละแถบมี Auto Settings ของตัวเอง') }}
                 </div>
                 <p class="text-muted small mb-3">{{ __('These settings will automatically update employees 24 hours after they are marked as completed.') }}</p>
+                {{-- 2026-12-08: staff took these dates for an "import by expiry" setting — Registration never pulls anyone in --}}
+                <div class="alert alert-warning py-2 px-3 small mb-3">
+                    <i class="bi bi-exclamation-triangle me-1"></i>
+                    {{ __('Only updates the new expiry dates of employees in this tab after they are marked as completed. It does NOT pull employees into Registration Resolution — employees are added here only by hand ("Add employee" in this menu).') }}
+                </div>
                 <div class="mb-3">
                     <label class="form-label fw-bold">{{ __('Auto Work Permit Expiry Date') }}</label>
                     <input type="date" class="form-control" id="autoWorkPermitInput" value="{{ $resolutionSettings['registration_auto_work_permit_expiry'] ?? '' }}">

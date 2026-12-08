@@ -1166,11 +1166,22 @@ public function create(Request $request) // เพิ่ม Request $request เ
         $page = floor($position / $perPage) + 1;
 
         // Redirect to Employer Structure (Employer Edit Page) with calculated page
-        return redirect()->route('employers.edit', [
+        $redirect = redirect()->route('employers.edit', [
                 'employer' => $employee->employer_id,
                 'page' => $page
             ])
             ->with('highlight_employee', $employee->id);
+
+        // Cancelled in Registration Resolution → not in that employer's list (same
+        // scope as the Employees menu). Say so instead of leaving what looks like
+        // an empty card (2026-12-08).
+        if ($employee->status === 'registration_cancelled') {
+            $redirect->with('warning', __(':name was cancelled in Registration Resolution, so they are hidden from the Employees menu and this employer\'s list. To show them again, use "Employees cancelled in Registration Resolution" (Super Admin, or an Admin granted that permission).', [
+                'name' => $employee->employeeNameEn ?: $employee->employeeNameTh,
+            ]));
+        }
+
+        return $redirect;
     }
 
     public function destroy(Employee $employee)

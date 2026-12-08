@@ -988,6 +988,13 @@ Route::middleware(['auth', 'permission:view-trash', 'menu:central_trash'])->pref
          ->withTrashed();
 });
 
+// Employees cancelled in Registration Resolution — review / put back in the Employees menu (2026-12-08).
+// Super Admin, or anyone a Super Admin ticked the permission for (AppServiceProvider's delegated list).
+Route::middleware(['auth', 'can:manage-registration-cancelled'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/registration-cancelled', [\App\Http\Controllers\Admin\RegistrationCancelledController::class, 'index'])->name('registration-cancelled.index');
+    Route::post('/registration-cancelled/release', [\App\Http\Controllers\Admin\RegistrationCancelledController::class, 'release'])->name('registration-cancelled.release');
+});
+
 // === Resolution Tabs Management (Super Admin Only) ===
 Route::middleware(['auth', 'role:super-admin'])->prefix('admin/resolution-tabs')->name('admin.resolution-tabs.')->group(function () {
     Route::get('/', [\App\Http\Controllers\Admin\ResolutionTabController::class, 'index'])->name('index');
