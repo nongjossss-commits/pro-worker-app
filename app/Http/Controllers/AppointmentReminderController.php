@@ -22,6 +22,31 @@ use Illuminate\Support\Facades\DB;
  */
 class AppointmentReminderController extends Controller
 {
+    /**
+     * Only appointments of employees who are still in that tab — the same
+     * people each tab's own calendar lists (Registration: home tab;
+     * Renewal: home tab while pending/finished, or a leftover dual-listing).
+     * An appointment row stays behind when someone leaves a tab (e.g. the
+     * end of dual-listing, 2026-12-09) and used to keep showing here.
+     */
+    private function stillInTab($query, string $type): void
+    {
+        $query->where(function ($w) use ($type) {
+            $w->where(function ($p) use ($type) {
+                $p->whereColumn('employees.resolution_tab_id', 'employee_appointments.resolution_tab_id');
+                if ($type === 'renewal') {
+                    $p->whereIn('employees.status', ['renewal_pending', 'renewal_completed']);
+                }
+            });
+            if ($type === 'renewal') {
+                $w->orWhereExists(fn ($l) => $l->from('employee_renewal_links')
+                    ->whereColumn('employee_renewal_links.employee_id', 'employees.id')
+                    ->whereColumn('employee_renewal_links.resolution_tab_id', 'employee_appointments.resolution_tab_id')
+                    ->whereIn('employee_renewal_links.status', ['renewal_pending', 'renewal_completed']));
+            }
+        });
+    }
+
     public function calendarData(Request $request)
     {
         abort_unless(auth()->user()->can('edit-employees'), 403);
@@ -42,6 +67,7 @@ class AppointmentReminderController extends Controller
                 ->join('employee_appointments', 'employee_appointments.employee_id', '=', 'employees.id')
                 ->join('resolution_tabs', 'resolution_tabs.id', '=', 'employee_appointments.resolution_tab_id')
                 ->where('resolution_tabs.type', $type);
+            $this->stillInTab($query, $type);
             if (auth()->user()->can('manage-tickets')) {
                 $query->withoutGlobalScope('employerTenancy');
             }
@@ -98,6 +124,7 @@ class AppointmentReminderController extends Controller
                 ->join('employee_appointments', 'employee_appointments.employee_id', '=', 'employees.id')
                 ->join('resolution_tabs', 'resolution_tabs.id', '=', 'employee_appointments.resolution_tab_id')
                 ->where('resolution_tabs.type', $type);
+            $this->stillInTab($query, $type);
             if (auth()->user()->can('manage-tickets')) {
                 $query->withoutGlobalScope('employerTenancy');
             }
@@ -232,6 +259,7 @@ class AppointmentReminderController extends Controller
                 ->join('employee_appointments', 'employee_appointments.employee_id', '=', 'employees.id')
                 ->join('resolution_tabs', 'resolution_tabs.id', '=', 'employee_appointments.resolution_tab_id')
                 ->where('resolution_tabs.type', $type);
+            $this->stillInTab($query, $type);
             if (auth()->user()->can('manage-tickets')) {
                 $query->withoutGlobalScope('employerTenancy');
             }

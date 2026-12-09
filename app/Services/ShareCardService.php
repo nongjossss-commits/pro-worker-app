@@ -169,13 +169,41 @@ class ShareCardService
             $photo = $this->photoDataUrl($employee->employeePhoto);
         }
 
+        // Link straight to the job card the card was shared from (2026-12-09) —
+        // only someone signed in with access can open it (ShareCardController::go).
+        // ctx is already validated as item:{n} / tab:{n} — kept readable (no %3A).
+        $link = route('share-card.go', $employee->id) . ($context ? '?ctx=' . $context : '');
+
         return $this->bundle('employee', $employee->id, $title, $lines, $alert, $photo, [
             'type' => 'employee',
             'id' => $employee->id,
             'title' => $employee->employeeNameTh ?: $title,
             'subtitle' => $employee->employeeNameEn,
             'url' => route('employees.show', $employee->id),
-        ], $allowed) + ['has_password' => $hasPassword];
+        ], $allowed, $link) + ['has_password' => $hasPassword];
+    }
+
+    /**
+     * Where the shared card's link lands: the job card it was shared from
+     * ("item:{id}" Workflow / Pre-Production, "tab:{id}" Registration /
+     * Renewal) while the employee is still there, otherwise the employee's
+     * first open job card, otherwise their card on the employer page
+     * (employees.locate). Same URLs as the status badges on employee cards.
+     */
+    public function jobCardUrl(Employee $employee, ?string $context): string
+    {
+        [$kind, $id] = array_pad(explode(':', (string) $context, 2), 2, null);
+        $id = (int) $id;
+        $workflows = $employee->active_workflows;
+
+        $match = match (true) {
+            $kind === 'item' && $id > 0 => $workflows->first(fn ($w) => (int) ($w->item_id ?? 0) === $id),
+            $kind === 'tab' && $id > 0 => $workflows->first(fn ($w) => (int) ($w->resolution_tab_id ?? 0) === $id),
+            default => null,
+        };
+        $match ??= $workflows->first();
+
+        return $match ? $match->url : route('employees.locate', $employee->id);
     }
 
     public function forEmployer(Employer $employer, ?Notification $notification = null): array
@@ -230,7 +258,7 @@ class ShareCardService
         return $lines;
     }
 
-    protected function bundle(string $type, int $id, string $title, array $lines, ?array $alert, ?string $photo, array $chat, array $allowed): array
+    protected function bundle(string $type, int $id, string $title, array $lines, ?array $alert, ?string $photo, array $chat, array $allowed, ?string $link = null): array
     {
         $text = [($type === 'employee' ? '👤 ' : '🏢 ') . $title];
         foreach ($lines as $line) {
@@ -238,6 +266,9 @@ class ShareCardService
         }
         if ($alert) {
             $text[] = "⚠️ {$alert['label']}: {$alert['value']}";
+        }
+        if ($link) {
+            $text[] = '🔗 ' . __('Open job card') . ': ' . $link;
         }
 
         $brand = BrandService::current();
@@ -253,6 +284,7 @@ class ShareCardService
             'fields' => $allowed,
             'brand' => ['name' => $brand['app_name'], 'color' => $brand['primary_color'], 'accent' => $brand['accent_color']],
             'chat' => $chat,
+            'link' => $link ? ['label' => __('Open job card'), 'url' => $link] : null,
         ];
     }
 

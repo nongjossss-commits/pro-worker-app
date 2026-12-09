@@ -166,6 +166,7 @@
                 <li><strong>The employee's e-mail password:</strong> if the employee has an e-mail password on file, Copy as text / Copy as card image / Save card image first ask whether to <strong>hide</strong> it (the default) or <strong>show</strong> it on the card · drag-and-drop and the share sheet never include it · when shown, the activity log notes "e-mail password included"</li>
             </ul>
         </li>
+        <li><strong>"Open job card" link:</strong> copied / shared text ends with a 🔗 link (the card image prints it too, but an image cannot be clicked) · it goes straight to that employee's job card, highlighted — the card in the menu it was sent from (Workflow / Pre-Production / a Registration or Renewal tab) while they are still there, otherwise their open job, otherwise their card on the employer page · needs a login with access to that employee (signed out = log in first, then back to the card) — outsiders see nothing</li>
         <li>From Notifications the text includes the reason, e.g. "⚠️ Visa expiry: 28/01/2026 (overdue 242 days)"</li>
         <li><strong>Admins</strong> choose which fields may be sent — click <i class="bi bi-grid-3x2-gap-fill"></i> → <strong>Share settings</strong> (the name is always included)</li>
         <li><strong>Per-menu data:</strong> request no., appointment, team and remarks come from the card being sent — a Workflow / Pre-Production job uses its own, a Registration / Renewal tab uses that tab's, the Employees menu uses the employee record · ticked fields with no value yet show "-"</li>

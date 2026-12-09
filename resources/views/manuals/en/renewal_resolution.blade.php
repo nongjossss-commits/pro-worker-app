@@ -130,9 +130,11 @@
     Deleting a tab hides it for 7 days (restorable), then deletes it permanently. Jobs <strong>with bills</strong> are never deleted — bills and payment history stay and can still be collected or credited in Finance (red "tab deleted" badge).
 </div>
 
-<h5>14. Employees from Registration Resolution (dual-listed)</h5>
+<h5>14. Employees from Registration Resolution</h5>
 <div class="manual-step">
-    An employee still in Registration Resolution whose visa/work-permit expiry matches this renewal tab's target date also appears here with a <strong>"From Registration Resolution"</strong> badge — tick/finish/cancel/restore freely without changing their Registration status (Delete is hidden on these cards).
+    Renewal Resolution and Registration Resolution are <strong>not linked</strong> — an employee is in one of them at a time.
+    <br>An employee who has <strong>finished Registration Resolution</strong> and whose visa/work-permit expiry matches this tab's target date (or who is added by hand) moves into this tab as a normal renewal employee and leaves Registration Resolution.
+    <br>An employee <strong>still in progress or cancelled in Registration Resolution</strong> is not pulled in and cannot be added to this tab (counted as "skipped").
 </div>
 
 <h5>15. Add employees — 3 ways</h5>

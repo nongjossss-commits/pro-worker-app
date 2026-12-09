@@ -265,6 +265,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/share-card/{type}/{id}', [\App\Http\Controllers\ShareCardController::class, 'show'])
         ->where(['type' => 'employee|employer', 'id' => '[0-9]+'])->name('share-card.show');
     Route::post('/share-card/log', [\App\Http\Controllers\ShareCardController::class, 'log'])->name('share-card.log');
+    Route::get('/go/employee/{employee}', [\App\Http\Controllers\ShareCardController::class, 'go'])->name('share-card.go');
 
     // Web Push Subscriptions
     Route::post('/push/subscribe', [\App\Http\Controllers\PushSubscriptionController::class, 'store'])->name('push.subscribe');

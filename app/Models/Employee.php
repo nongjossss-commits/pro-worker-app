@@ -526,6 +526,7 @@ class Employee extends Model
         $models->loadMissing([
             'productionItems' => fn ($q) => $q->whereNotIn('status', ['completed', 'cancelled']),
             'productionItems.order.workType',
+            'renewalLinks',
         ]);
 
         // Latest create/update log per employee in two queries (eager-loading the
@@ -672,6 +673,7 @@ class Employee extends Model
                         'is_pre_production' => false,
                         'is_registration' => true,
                         'is_renewal' => false,
+                        'resolution_tab_id' => $regTabId,
                         'url' => route('production.registration.operations', [
                             'resolutionTab' => $regTabId,
                             'highlight_employer_id' => $this->employer_id,
@@ -705,6 +707,7 @@ class Employee extends Model
                         'is_pre_production' => false,
                         'is_registration' => false,
                         'is_renewal' => true,
+                        'resolution_tab_id' => $renTabId,
                         'url' => route('production.renewal.operations', [
                             'resolutionTab' => $renTabId,
                             'highlight_employer_id' => $this->employer_id,
@@ -713,6 +716,43 @@ class Employee extends Model
                     ]);
                 }
             }
+        }
+
+        // Dual-listed into Renewal tabs (EmployeeRenewalLink) while the
+        // employee's own status stays in Registration — the Renewal page shows
+        // them, so the card needs the pink badge too; it was missing (2026-12-09).
+        // Same 24-hour rule as RenewalController::linkInHistory().
+        $this->loadMissing('renewalLinks');
+        foreach ($this->renewalLinks as $link) {
+            if (! in_array($link->status, ['renewal_pending', 'renewal_completed'], true)) {
+                continue;
+            }
+            if ($link->status === 'renewal_completed'
+                && (! $link->resolution_completed_at || $link->resolution_completed_at->lt(now()->subHours(24)))) {
+                continue;
+            }
+            // Already shown above as the employee's own Renewal tab.
+            if (in_array($this->status, ['renewal_pending', 'renewal_completed'], true)
+                && (int) $this->resolution_tab_id === (int) $link->resolution_tab_id) {
+                continue;
+            }
+            $linkTab = self::getCachedResolutionTab('renewal', $link->resolution_tab_id);
+            if (! $linkTab || ! $linkTab->badge_enabled) {
+                continue;
+            }
+            $workflows->push((object) [
+                'name' => $linkTab->name ?? __('Renewal Resolution'),
+                'status_label' => null,
+                'is_pre_production' => false,
+                'is_registration' => false,
+                'is_renewal' => true,
+                'resolution_tab_id' => $linkTab->id,
+                'url' => route('production.renewal.operations', [
+                    'resolutionTab' => $linkTab->id,
+                    'highlight_employer_id' => $this->employer_id,
+                    'highlight_employee_id' => $this->id,
+                ]),
+            ]);
         }
 
         return $workflows;

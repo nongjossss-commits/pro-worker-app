@@ -2260,27 +2260,24 @@ class RenewalController extends Controller
                 ]);
             }
 
-            // Group C: Registration-Resolution employees whose dates match too —
-            // dual-list them via a link instead of touching their real
-            // status/resolution_tab_id (they must stay fully intact in
-            // Registration Resolution). See EmployeeRenewalLink's docblock.
-            $registrationMatches = (clone $baseQuery)
-                ->whereIn('status', ['registration_pending', 'registration_completed', 'registration_cancelled'])
+            // Group C: finished in Registration Resolution → moved in like
+            // anyone else. No more dual-listing (EmployeeRenewalLink) — owner,
+            // 2026-12-09; still in progress / cancelled there → left out.
+            $registrationDone = (clone $baseQuery)
+                ->where('status', 'registration_completed')
                 ->pluck('id');
+            $linked = $registrationDone->count();
 
-            foreach ($registrationMatches as $empId) {
-                $link = \App\Models\EmployeeRenewalLink::firstOrCreate(
-                    ['employee_id' => $empId, 'resolution_tab_id' => $tabId],
-                    ['status' => 'renewal_pending']
-                );
-                if ($link->wasRecentlyCreated) {
-                    $linked++;
-                }
+            if ($linked > 0) {
+                Employee::whereIn('id', $registrationDone)->update([
+                    'status' => 'renewal_pending',
+                    'resolution_tab_id' => $tabId,
+                ]);
             }
         });
 
         $total = $newlyAdded + $reassigned + $linked;
-        $msg = "บันทึกการตั้งค่าเรียบร้อย — นำเข้าลูกจ้าง {$total} ราย (ใหม่ {$newlyAdded}, ย้ายจาก tab อื่น {$reassigned}, เชื่อมจากมติลงทะเบียน {$linked})";
+        $msg = "บันทึกการตั้งค่าเรียบร้อย — นำเข้าลูกจ้าง {$total} ราย (ใหม่ {$newlyAdded}, ย้ายจาก tab อื่น {$reassigned}, ย้ายจากมติลงทะเบียนที่เสร็จแล้ว {$linked})";
 
         return redirect()->route('production.renewal.index', ['resolutionTab' => $this->currentTab->id])
             ->with('success', $msg);
@@ -2374,6 +2371,11 @@ class RenewalController extends Controller
             $skipped = count($validated['employee_ids']) - $employees->count();
 
             foreach ($employees as $employee) {
+                // Still in progress / cancelled in Registration Resolution → not added (2026-12-09).
+                if (in_array($employee->status, ['registration_pending', 'registration_cancelled'], true)) {
+                    $skipped++;
+                    continue;
+                }
                 if ($this->attachExistingEmployeeToTab($employee, $tabId)) {
                     $attached++;
                 }
@@ -2393,8 +2395,9 @@ class RenewalController extends Controller
      * same 3-way decision configureExpiry() applies in bulk (by expiry
      * date), extracted here so a manually-picked single employee (via
      * addExisting() above) gets identical, correct tab-scoping:
-     *   - Registration-status → dual-list via EmployeeRenewalLink, their
-     *     real status/resolution_tab_id is never touched.
+     *   - Finished in Registration → moved in like anyone else (no more
+     *     dual-listing via EmployeeRenewalLink — owner, 2026-12-09; the
+     *     caller skips those still in progress / cancelled there).
      *   - renewal_pending in a DIFFERENT tab → moved (resolution_tab_id
      *     reassigned) into this tab.
      *   - No resolution status yet → pulled straight in.
@@ -2404,16 +2407,6 @@ class RenewalController extends Controller
      */
     protected function attachExistingEmployeeToTab(Employee $employee, int $tabId): bool
     {
-        $registrationStatuses = ['registration_pending', 'registration_completed', 'registration_cancelled'];
-
-        if (in_array($employee->status, $registrationStatuses, true)) {
-            $link = \App\Models\EmployeeRenewalLink::firstOrCreate(
-                ['employee_id' => $employee->id, 'resolution_tab_id' => $tabId],
-                ['status' => 'renewal_pending']
-            );
-            return $link->wasRecentlyCreated;
-        }
-
         if ($employee->status === 'renewal_pending') {
             if ((int) $employee->resolution_tab_id === $tabId) {
                 return false; // already here
@@ -2659,17 +2652,14 @@ class RenewalController extends Controller
         $end = Carbon::createFromDate($year, $month, 1)->endOfMonth();
 
         $tabId = $this->currentTab->id;
-        $query = Employee::query()
-            ->where('employees.resolution_tab_id', $tabId)
-            ->whereIn('status', ['renewal_pending', 'renewal_completed']);
+        $query = $this->inTabForAppointments(Employee::query(), $tabId);
         if (auth()->user()->can('manage-tickets')) {
             $query->withoutGlobalScope('employerTenancy');
         }
 
         // Joined (not whereHas) so appointment_date can be SELECTed/GROUPed
         // by directly — scoped to this tab via the join condition. NOTE:
-        // primary (non-dual-listed) employees only, same as before this fix
-        // — matches this endpoint's pre-existing scope.
+        // primary and dual-listed employees (inTabForAppointments).
         $counts = $query
             ->join('employee_appointments', function ($join) use ($tabId) {
                 $join->on('employee_appointments.employee_id', '=', 'employees.id')
@@ -2698,9 +2688,7 @@ class RenewalController extends Controller
         $date = Carbon::parse($request->date);
 
         $tabId = $this->currentTab->id;
-        $query = Employee::query()
-            ->where('employees.resolution_tab_id', $tabId)
-            ->whereIn('status', ['renewal_pending', 'renewal_completed']);
+        $query = $this->inTabForAppointments(Employee::query(), $tabId);
         if (auth()->user()->can('manage-tickets')) {
             $query->withoutGlobalScope('employerTenancy');
         }
@@ -2760,9 +2748,7 @@ class RenewalController extends Controller
         $date = $request->filled('date') ? $request->input('date') : null;
 
         $tabId = $this->currentTab->id;
-        $base = Employee::query()
-            ->where('employees.resolution_tab_id', $tabId)
-            ->whereIn('status', ['renewal_pending', 'renewal_completed']);
+        $base = $this->inTabForAppointments(Employee::query(), $tabId);
         if (auth()->user()->can('manage-tickets')) {
             $base->withoutGlobalScope('employerTenancy');
         }
@@ -3264,6 +3250,23 @@ class RenewalController extends Controller
         return $q->where('status', 'renewal_completed')
             ->where(fn ($w) => $w->whereNull('resolution_completed_at')
                 ->orWhere('resolution_completed_at', '<', now()->subHours(24)));
+    }
+
+    /**
+     * Employees whose appointments belong on this tab's own calendar: the
+     * tab's own employees AND those dual-listed into it (EmployeeRenewalLink).
+     * The calendar used to read only the first group, so an appointment saved
+     * on a dual-listed employee's card never showed on it (2026-12-09) — the
+     * combined calendar (AppointmentReminderController) already counted them.
+     */
+    private function inTabForAppointments($query, int $tabId)
+    {
+        $statuses = ['renewal_pending', 'renewal_completed'];
+
+        return $query->where(function ($w) use ($tabId, $statuses) {
+            $w->where(fn ($p) => $p->where('employees.resolution_tab_id', $tabId)->whereIn('employees.status', $statuses))
+                ->orWhereHas('renewalLinks', fn ($l) => $l->where('resolution_tab_id', $tabId)->whereIn('status', $statuses));
+        });
     }
 
     /** Same rule for a dual-listed employee's link. */

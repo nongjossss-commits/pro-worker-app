@@ -142,12 +142,12 @@
 
 <section class="training-slide">
     <div class="slide-number">STEP 6</div>
-    <h2 class="slide-title">Add employees 3 ways + dual-listed employees</h2>
+    <h2 class="slide-title">Add employees 3 ways + employees from Registration</h2>
 
     <div class="slide-instructions">
         <ol>
             <li><strong>Add Employee</strong>: select existing / create new / import Excel — joins only the open tab</li>
-            <li>Registration employees whose expiry matches the target date appear with a <strong>"From Registration Resolution"</strong> badge</li>
+            <li>Employees who have <strong>finished Registration Resolution</strong> and whose expiry matches the target date move into this tab (leaving Registration) · those still in progress or cancelled there are not pulled in — the two menus are not linked</li>
             <li>Notified-out employees no longer appear in the old employer's renewal tabs</li>
         </ol>
     </div>

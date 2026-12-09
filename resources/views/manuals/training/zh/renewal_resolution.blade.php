@@ -142,12 +142,12 @@
 
 <section class="training-slide">
     <div class="slide-number">STEP 6</div>
-    <h2 class="slide-title">三种方式添加员工 + 双重显示的员工</h2>
+    <h2 class="slide-title">三种方式添加员工 + 来自注册决议的员工</h2>
 
     <div class="slide-instructions">
         <ol>
             <li><strong>添加员工</strong>:选择现有 / 新建 / 导入 Excel —— 只加入当前标签页</li>
-            <li>到期日与目标日期相同的注册决议员工会带 <strong>"From Registration Resolution"</strong> 标记显示</li>
+            <li><strong>已完成注册决议</strong>且到期日与目标日期相同的员工会移入本标签页(离开注册决议)· 尚未完成或已被取消的不会被拉入 —— 两个决议互不关联</li>
             <li>已通知离职的员工不再出现在原雇主的续签标签页</li>
         </ol>
     </div>

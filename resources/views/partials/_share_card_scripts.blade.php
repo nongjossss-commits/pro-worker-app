@@ -135,6 +135,7 @@
         let h = '<div><b>' + esc(d.title) + '</b>';
         (d.lines || []).forEach(l => { h += '<br>' + esc(l.label) + ': ' + esc(l.value); });
         if (d.alert) h += '<br><b>⚠️ ' + esc(d.alert.label) + ': ' + esc(d.alert.value) + '</b>';
+        if (d.link) h += '<br>🔗 <a href="' + esc(d.link.url) + '">' + esc(d.link.label) + '</a>';
         return h + '</div>';
     }
 
@@ -329,6 +330,16 @@
                     aLines.forEach((a, j) => ctx.fillText(a, P + 16, y + 14 + j * 32));
                 }
                 y += h;
+            }
+
+            // Link to the job card (printed — an image cannot be clicked; the
+            // copied text / share text carries the clickable link).
+            if (d.link) {
+                y += 20;
+                ctx.font = '600 18px ' + font;
+                const lk = wrap(ctx, '🔗 ' + d.link.label + ': ' + d.link.url, W - P * 2);
+                if (draw) { ctx.fillStyle = '#1d4ed8'; lk.forEach((t, j) => ctx.fillText(t, P, y + j * 26)); }
+                y += lk.length * 26;
             }
 
             // Footer

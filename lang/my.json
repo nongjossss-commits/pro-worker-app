@@ -2787,5 +2787,6 @@
     "Only updates the new expiry dates of employees in this tab after they are marked as completed. It does NOT pull employees into Registration Resolution — employees are added here only by hand (\"Add employee\" in this menu).": "ပြီးဆုံးကြောင်း မှတ်သားပြီးနောက် ဤတဘ်ရှိ ဝန်ထမ်းများ၏ သက်တမ်းကုန်ရက် အသစ်ကိုသာ အပ်ဒိတ်လုပ်သည် — ဝန်ထမ်းများကို မှတ်ပုံတင်ဆုံးဖြတ်ချက်သို့ ဆွဲမသွင်းပါ။ ဝန်ထမ်းများကို ကိုယ်တိုင်သာ ထည့်နိုင်သည် (ဤမီနူးရှိ \"ဝန်ထမ်းထည့်ရန်\")",
     "Cancel notifications of the selected": "ရွေးထားသူများ၏ အသိပေးချက်များကို ပယ်ဖျက်ရန်",
     "Cancel the \":tab\" notifications of the :count selected employee(s)? Employees without a notification in this tab are skipped.": "ရွေးထားသော ဝန်ထမ်း :count ဦး၏ \":tab\" အသိပေးချက်များကို ပယ်ဖျက်မလား? ဤ tab တွင် အသိပေးချက်မရှိသူများကို ကျော်သွားမည်",
-    ":count notification(s) cancelled.": "အသိပေးချက် :count ခု ပယ်ဖျက်ပြီး"
+    ":count notification(s) cancelled.": "အသိပေးချက် :count ခု ပယ်ဖျက်ပြီး",
+    "Open job card": "အလုပ်ကတ် ဖွင့်ရန်"
 }

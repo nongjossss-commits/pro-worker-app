@@ -3880,5 +3880,6 @@
     "Only updates the new expiry dates of employees in this tab after they are marked as completed. It does NOT pull employees into Registration Resolution — employees are added here only by hand (\"Add employee\" in this menu).": "ใช้อัปเดตวันหมดอายุใหม่ของลูกจ้างในแถบนี้หลังกดเสร็จสิ้นเท่านั้น — ไม่ได้ดึงลูกจ้างเข้ามติลงทะเบียน ลูกจ้างจะเข้าเมนูนี้ได้เฉพาะการเพิ่มเอง (ปุ่ม \"เพิ่มลูกจ้าง\" ในเมนูนี้)",
     "Cancel notifications of the selected": "ยกเลิกการแจ้งเตือนของรายการที่เลือก",
     "Cancel the \":tab\" notifications of the :count selected employee(s)? Employees without a notification in this tab are skipped.": "ยกเลิกการแจ้งเตือนแถบ \":tab\" ของลูกจ้างที่เลือก :count คน? คนที่ไม่มีรายการในแถบนี้จะถูกข้าม",
-    ":count notification(s) cancelled.": "ยกเลิกการแจ้งเตือนแล้ว :count รายการ"
+    ":count notification(s) cancelled.": "ยกเลิกการแจ้งเตือนแล้ว :count รายการ",
+    "Open job card": "เปิดการ์ดงาน"
 }

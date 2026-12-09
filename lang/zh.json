@@ -2787,5 +2787,6 @@
     "Only updates the new expiry dates of employees in this tab after they are marked as completed. It does NOT pull employees into Registration Resolution — employees are added here only by hand (\"Add employee\" in this menu).": "仅在员工被标记为完成后更新本标签中员工的新到期日 —— 不会把员工拉入注册决议。员工只能手动添加到此菜单（本菜单的「添加员工」）。",
     "Cancel notifications of the selected": "取消所选人员的提醒",
     "Cancel the \":tab\" notifications of the :count selected employee(s)? Employees without a notification in this tab are skipped.": "取消所选 :count 名员工在「:tab」标签中的提醒？此标签中没有提醒的员工将被跳过。",
-    ":count notification(s) cancelled.": "已取消 :count 条提醒。"
+    ":count notification(s) cancelled.": "已取消 :count 条提醒。",
+    "Open job card": "打开工作卡"
 }

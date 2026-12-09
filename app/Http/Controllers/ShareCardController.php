@@ -41,6 +41,19 @@ class ShareCardController extends Controller
         return response()->json($data);
     }
 
+    /**
+     * The link on a shared employee card (2026-12-09): straight to that
+     * employee's job card. Behind the login (a signed-out user logs in first
+     * and comes back here); the Employee binding keeps tenancy scopes, so
+     * someone without access gets 404, and the menus check their own rights.
+     */
+    public function go(Request $request, Employee $employee, ShareCardService $service)
+    {
+        $context = preg_match('/^(item|tab):\d+$/', (string) $request->query('ctx')) ? $request->query('ctx') : null;
+
+        return redirect()->to($service->jobCardUrl($employee, $context));
+    }
+
     public function log(Request $request)
     {
         $validated = $request->validate([
