@@ -151,6 +151,11 @@ trait LogActivity
             $properties = ['attributes' => $attributes];
         }
 
+        // บันทึกที่มาจากงาน AI ที่คนอนุมัติ — ให้ AI แยกค่าที่ตัวเองเติมออกจากที่คนแก้เอง (AiObserver)
+        if (\App\Services\AiAssistant\AiApply::$active && in_array($action, ['create', 'update'], true)) {
+            $properties['via'] = 'ai';
+        }
+
         // Snapshot ชื่อ subject สำหรับ delete/force_delete เพื่อให้ activity log
         // ยังแสดงชื่อได้แม้ record ถูกลบถาวรไปแล้ว
         if (in_array($action, ['delete', 'force_delete', 'restore'], true)) {

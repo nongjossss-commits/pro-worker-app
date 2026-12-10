@@ -1893,6 +1893,9 @@
     {{-- Chat Widget Component --}}
     @include('components.chat-widget')
 
+    {{-- ผู้ช่วย AI (ปุ่มลอยมุมขวาล่าง — เฉพาะผู้มีสิทธิ์ use-ai-assistant) --}}
+    @include('partials._ai_assistant')
+
     {{-- Document Scanner Component (Global) --}}
     @include('components.document-scanner')
 

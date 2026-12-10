@@ -2,6 +2,11 @@
 
 return [
 
+    // Mobile app push notifications (Expo push service). No key needed.
+    'expo_push' => [
+        'enabled' => env('PUSH_NOTIFICATIONS_ENABLED', true),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services
@@ -33,6 +38,11 @@ return [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
+    ],
+
+    // ผู้ช่วย AI: กุญแจของเครื่อง AI ในออฟฟิศ (อย่างน้อย 32 ตัวอักษร) — ไม่ตั้ง = ปิดประตู
+    'ai_hub' => [
+        'key' => env('AI_HUB_KEY'),
     ],
 
     'python' => [

@@ -277,7 +277,7 @@ class NotificationController extends Controller
         return response()->json($results);
     }
 
-    private function getFilteredQuery(Request $request, string $type, $skipAddressFilters = false)
+    protected function getFilteredQuery(Request $request, string $type, $skipAddressFilters = false)
     {
         $query = Notification::with(['employee.employer.addresses', 'employer.addresses']);
 

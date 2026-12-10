@@ -11,10 +11,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
-    use HasFactory, Notifiable, LogActivity;
+    // HasApiTokens: login tokens for the mobile app (routes/api.php).
+    use HasApiTokens, HasFactory, Notifiable, LogActivity;
     // Alias Spatie's hasPermissionTo (inherited from HasPermissions via HasRoles)
     // so our override below can still delegate to the original logic. We override
     // hasPermissionTo rather than checkPermissionTo because Spatie's own

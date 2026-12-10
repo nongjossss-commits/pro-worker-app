@@ -388,7 +388,7 @@ class UserController extends Controller
                 if ($request->role_name === 'admin') {
                     $checkedPermissions = $request->input('permissions', []);
                     // The permissions Admin doesn't get automatically (AppServiceProvider's Gate::before).
-                    foreach (['move-attachments', 'view-attachment-archive', 'approve-expense-claims', 'manage-expense-claims', 'waive-charges', 'manage-registration-cancelled'] as $delegated) {
+                    foreach (['move-attachments', 'view-attachment-archive', 'approve-expense-claims', 'manage-expense-claims', 'waive-charges', 'manage-registration-cancelled', 'use-ai-assistant'] as $delegated) {
                         if (!\Spatie\Permission\Models\Permission::where('name', $delegated)->exists()) {
                             continue;
                         }

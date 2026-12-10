@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('app:send-daily-expiry-report')->dailyAt('06:00');
 Schedule::command('app:check-expiries')->dailyAt('01:00'); // Run check before report just in case
+// Mobile app: morning push with each user's expiry count (after the 06:00 report re-checks expiries).
+Schedule::command('app:push-expiry-digest')->dailyAt('06:10');
 
 // Workflow MOU auto-apply: 24h after "Finish" pushes the admin-configured
 // MOU group (and optional expiry) onto the linked employee. The 24h delay
@@ -49,3 +51,6 @@ Schedule::command('app:repair-missed-notify-in-transfers --apply')->dailyAt('02:
 Schedule::command('app:prune-orphan-files')->dailyAt('03:30');
 // Replaced / removed attachments are kept 30 days, then deleted (App\Support\AttachmentArchive)
 Schedule::command('app:prune-attachment-archive')->dailyAt('03:45');
+
+// ผู้ช่วย AI "นักเรียนช่างถาม": ทุกคืนอ่านประวัติการแก้ลูกจ้าง แล้วตั้งคำถามเรื่องที่สงสัย (หน้า "AI อยากถาม") — ไม่แก้ข้อมูลเอง
+Schedule::call(fn () => \App\Services\AiAssistant\AiObserver::run())->name('ai-observer')->dailyAt('02:30')->withoutOverlapping();

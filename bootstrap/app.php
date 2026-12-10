@@ -7,8 +7,15 @@ use Illuminate\Foundation\Configuration\Middleware;
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
+        // Mobile app API (token login via Sanctum) — served under /api/v1.
+        api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        // ผู้ช่วย AI: ประตูของเครื่อง AI ในออฟฟิศ — ไม่มี session/CSRF, ต้องมีกุญแจ AI_HUB_KEY
+        then: function () {
+            \Illuminate\Support\Facades\Route::middleware(['ai.hub', \Illuminate\Routing\Middleware\SubstituteBindings::class, 'throttle:ai-hub'])
+                ->prefix('ai-hub')->name('ai-hub.')->group(base_path('routes/ai-hub.php'));
+        },
     )
     ->withExceptions(function (Exceptions $exceptions) {
         //
@@ -36,6 +43,12 @@ return Application::configure(basePath: dirname(__DIR__))
             // Resolution while they have an active Job Check session.
             \App\Http\Middleware\EnforceJobCheckMode::class,
         ]);
+        // Mobile app API: always answer in JSON (errors included), never an
+        // HTML redirect to the login page.
+        $middleware->api(prepend: [
+            \App\Http\Middleware\Api\ForceJsonResponse::class,
+            \App\Http\Middleware\BlockDangerousUploads::class,
+        ]);
         $middleware->alias([
             'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,
             'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
@@ -44,5 +57,12 @@ return Application::configure(basePath: dirname(__DIR__))
             'menu' => \App\Http\Middleware\CheckMenuAccess::class,
             'labor.access' => \App\Http\Middleware\EnsureLaborAccess::class,
             'labor.member.restrict' => \App\Http\Middleware\RestrictLaborMemberAccess::class,
+            'ai.hub' => \App\Http\Middleware\AiHubKey::class,
+            // Mobile app API (routes/api.php)
+            'api.active' => \App\Http\Middleware\Api\EnsureApiUserActive::class,
+            'api.locale' => \App\Http\Middleware\Api\SetApiLocale::class,
+            'api.main' => \App\Http\Middleware\Api\BlockLaborConfined::class,
+            'api.menu' => \App\Http\Middleware\Api\EnsureMenuAccess::class,
+            'contract.status' => \App\Http\Middleware\EnforceContractStatus::class,
         ]);
     })->create();

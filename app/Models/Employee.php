@@ -15,6 +15,12 @@ class Employee extends Model
 {
     use HasFactory, SoftDeletes, LogActivity;
 
+    /** ช่องวันที่ของลูกจ้าง (จาก casts) — ใช้แปลง พ.ศ. → ค.ศ. */
+    public static function beDateFields(): array
+    {
+        return array_keys(array_filter((new static)->getCasts(), fn ($c) => is_string($c) && (str_starts_with($c, 'date') || str_starts_with($c, 'datetime') || str_starts_with($c, 'immutable_date'))));
+    }
+
     protected static function booted(): void
     {
         static::addGlobalScope('employerTenancy', function (Builder $builder) {
@@ -33,6 +39,17 @@ class Employee extends Model
                             $q2->where('users.id', $user->id);
                         });
                     });
+                }
+            }
+        });
+
+        // วันที่ทุกช่องเก็บเป็น ค.ศ. เสมอ (2026-12-09 ตามที่เจ้าของกำหนด): เอกสารราชการไทยมักเป็น พ.ศ.
+        // ถ้าปีมากกว่า 2400 = พ.ศ. → ลบ 543 ก่อนบันทึก (ทุกช่องทาง: ฟอร์ม, นำเข้า, AI)
+        static::saving(function ($employee) {
+            foreach (self::beDateFields() as $f) {
+                $v = $employee->getAttributes()[$f] ?? null;
+                if (is_string($v) && preg_match('/^(\d{4})(-\d{2}-\d{2}.*)$/', $v, $m) && (int) $m[1] > 2400) {
+                    $employee->setAttribute($f, ((int) $m[1] - 543).$m[2]);
                 }
             }
         });

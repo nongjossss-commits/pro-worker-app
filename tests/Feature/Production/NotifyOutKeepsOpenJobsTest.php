@@ -125,6 +125,7 @@ class NotifyOutKeepsOpenJobsTest extends TestCase
         $this->terminateAndMoveToNewEmployer();
 
         $html = $this->get(route('workflow.item.card', $other->id))->assertOk()->getContent();
-        $this->assertStringContainsString(__('Now with employer: :name', ['name' => $this->newEmployer->employerNameTh]), $html);
+        // ชื่อบริษัทสุ่มอาจมี ' (เช่น O'Kon) ซึ่งหน้าเว็บแปลงเป็น &#039; → เทียบแบบ escape เหมือนหน้าเว็บ
+        $this->assertStringContainsString(e(__('Now with employer: :name', ['name' => $this->newEmployer->employerNameTh])), $html);
     }
 }

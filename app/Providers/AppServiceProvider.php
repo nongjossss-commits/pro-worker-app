@@ -13,6 +13,7 @@ use App\Observers\EmployerObserver;
 use App\Observers\EmployeeObserver;
 use App\Observers\LaborBillObserver;
 use App\Observers\LaborLedgerEntryObserver;
+use App\Observers\ChatMessagePushObserver;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -36,6 +37,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // ผู้ช่วย AI: นับโควตาของเครื่อง AI แยกจากของคน (2026-12-09)
+        // เดิมใช้ 'throttle:240,1' ซึ่งนับรวมกับ throttle อื่นของ IP เดียวกัน (เช่น ล็อกอิน 6 ครั้ง/นาที)
+        // → เครื่อง AI ในออฟฟิศที่ใช้ IP เดียวกับพนักงาน ทำให้หน้า login ขึ้น 429 Too Many Requests
+        \Illuminate\Support\Facades\RateLimiter::for('ai-hub', fn (\Illuminate\Http\Request $r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(240)->by('ai-hub|'.$r->ip()));
+
         // Implicitly grant "admin"/"super-admin" all permissions (including any added
         // in the future without an explicit role grant). Per-user revocation below a
         // role's base permission set (users.revoked_permissions) is enforced in
@@ -76,7 +82,7 @@ class AppServiceProvider extends ServiceProvider
             // Super Admin is untouched — still always bypasses.
             // Approving expense claims and handling them (finance officer) are
             // granted per user by a Super Admin — Admin too (2026-11-28).
-            if (in_array($ability, ['move-attachments', 'view-attachment-archive', 'approve-expense-claims', 'manage-expense-claims', 'waive-charges', 'manage-registration-cancelled'], true)) {
+            if (in_array($ability, ['move-attachments', 'view-attachment-archive', 'approve-expense-claims', 'manage-expense-claims', 'waive-charges', 'manage-registration-cancelled', 'use-ai-assistant'], true)) {
                 // Approving expense claims (2026-11-30): every Super Admin has it by default,
                 // and another Super Admin can take it away per user (users.revoked_permissions)
                 // — and give it back. false = denied outright (Super Admin holds no role
@@ -96,6 +102,8 @@ class AppServiceProvider extends ServiceProvider
         Employee::observe(EmployeeObserver::class);
         LaborLedgerEntry::observe(LaborLedgerEntryObserver::class);
         LaborBill::observe(LaborBillObserver::class);
+        // Mobile app push notifications (no-op until a phone registers a token).
+        \App\Models\ChatMessage::observe(ChatMessagePushObserver::class);
 
         // LogSuccessfulLogin / LogSuccessfulLogout (and LogFailedLogin) are picked up by
         // Laravel's event discovery in app/Listeners — registering them here as well

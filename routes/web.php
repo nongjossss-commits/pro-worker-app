@@ -1027,5 +1027,60 @@ Route::middleware(['auth', 'role:super-admin'])->prefix('admin/work-types')->nam
     Route::delete('/{workType}', [\App\Http\Controllers\Admin\WorkTypeController::class, 'destroy'])->name('destroy');
 });
 
+// === ผู้ช่วย AI (2026-12-09) — ปุ่มลอยมุมขวาล่าง; เครื่อง AI ในออฟฟิศรับงานผ่าน routes/ai-hub.php ===
+Route::middleware(['auth', 'can:use-ai-assistant'])->prefix('ai-assistant')->name('ai-assistant.')->group(function () {
+    Route::get('/state', [\App\Http\Controllers\AiAssistantController::class, 'state'])->name('state');
+    Route::post('/ask', [\App\Http\Controllers\AiAssistantController::class, 'ask'])->middleware('throttle:30,1')->name('ask');
+    Route::post('/clear', [\App\Http\Controllers\AiAssistantController::class, 'clear'])->name('clear');
+    Route::post('/intake', [\App\Http\Controllers\AiAssistantController::class, 'intake'])->middleware('throttle:20,1')->name('intake');
+    Route::post('/intake/{intake}/answer', [\App\Http\Controllers\AiAssistantController::class, 'intakeAnswer'])->whereNumber('intake')->middleware('throttle:60,1')->name('intake.answer');
+    Route::get('/requests/{aiRequest}', [\App\Http\Controllers\AiAssistantController::class, 'show'])->whereNumber('aiRequest')->name('show');
+    Route::get('/requests/{aiRequest}/export', [\App\Http\Controllers\AiAssistantController::class, 'export'])->whereNumber('aiRequest')->name('export');
+    Route::get('/requests/{aiRequest}/ids', [\App\Http\Controllers\AiAssistantController::class, 'ids'])->whereNumber('aiRequest')->name('ids');
+});
+
+// === ผู้ช่วย AI — สร้างลูกจ้างจากเอกสาร (2026-12-09): อัปโหลด → เครื่อง AI อ่าน → การ์ดร่าง → คนยืนยัน ===
+Route::middleware(['auth', 'can:use-ai-assistant', 'permission:create-employees'])->prefix('ai-docs')->name('ai-docs.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\AiDocController::class, 'index'])->name('index');
+    Route::post('/', [\App\Http\Controllers\AiDocController::class, 'store'])->middleware('throttle:20,1')->name('store');
+    Route::get('/{job}', [\App\Http\Controllers\AiDocController::class, 'show'])->whereNumber('job')->name('show');
+    Route::get('/{job}/status', [\App\Http\Controllers\AiDocController::class, 'status'])->whereNumber('job')->name('status');
+    Route::get('/{job}/file/{path}', [\App\Http\Controllers\AiDocController::class, 'file'])->whereNumber('job')->where('path', '(pages|crops)/[A-Za-z0-9_.\-]+')->name('file');
+    Route::post('/{job}/confirm', [\App\Http\Controllers\AiDocController::class, 'confirm'])->whereNumber('job')->middleware('throttle:60,1')->middleware(\App\Http\Middleware\MarkAiApply::class)->name('confirm');
+    Route::post('/{job}/close', [\App\Http\Controllers\AiDocController::class, 'close'])->whereNumber('job')->name('close');
+    Route::delete('/{job}', [\App\Http\Controllers\AiDocController::class, 'destroy'])->whereNumber('job')->name('destroy');
+});
+
+// ผู้ช่วย AI — อัปเดตลูกจ้างเดิมจาก Excel ลูกค้า / แนบใบเสร็จ-ใบรับคำขอเข้าการ์ดงาน (2026-12-09)
+Route::middleware(['auth', 'can:use-ai-assistant', 'permission:edit-employees'])->prefix('ai-updates')->name('ai-updates.')->group(function () {
+    $c = \App\Http\Controllers\AiUpdateController::class;
+    Route::get('/', [$c, 'index'])->name('index');
+    Route::post('/excel', [$c, 'storeExcel'])->middleware('throttle:20,1')->name('excel');
+    Route::post('/docs', [$c, 'storeDocs'])->middleware('throttle:20,1')->name('docs');
+    Route::post('/slips', [$c, 'storeSlips'])->middleware('throttle:20,1')->name('slips');
+    Route::get('/{job}', [$c, 'show'])->whereNumber('job')->name('show');
+    Route::post('/{job}/sheet', [$c, 'sheetSwitch'])->whereNumber('job')->name('sheet');
+    Route::post('/{job}/mapping', [$c, 'mapping'])->whereNumber('job')->name('mapping');
+    Route::post('/{job}/apply-excel', [$c, 'applyExcel'])->whereNumber('job')->middleware('throttle:30,1')->middleware(\App\Http\Middleware\MarkAiApply::class)->name('apply-excel');
+    Route::post('/{job}/apply-docs', [$c, 'applyDocs'])->whereNumber('job')->middleware('throttle:30,1')->middleware(\App\Http\Middleware\MarkAiApply::class)->name('apply-docs');
+    Route::post('/{job}/apply-people', [$c, 'applyPeople'])->whereNumber('job')->middleware('throttle:30,1')->middleware(\App\Http\Middleware\MarkAiApply::class)->name('apply-people');
+    Route::post('/{job}/apply-workflow', [$c, 'applyWorkflow'])->whereNumber('job')->middleware('throttle:30,1')->middleware(\App\Http\Middleware\MarkAiApply::class)->name('apply-workflow');
+    Route::get('/{job}/file/{path}', [$c, 'file'])->whereNumber('job')->where('path', '(pages|crops)/[A-Za-z0-9_.\-]+')->name('file');
+    Route::delete('/{job}', [$c, 'destroy'])->whereNumber('job')->name('destroy');
+});
+
+// ผู้ช่วย AI — "AI อยากถาม": คำถามที่ AI สงสัยจากการใช้งาน + สมุดความรู้ (2026-12-10)
+Route::middleware(['auth', 'can:use-ai-assistant', 'permission:edit-employees'])->prefix('ai-learning')->name('ai-learning.')->group(function () {
+    $c = \App\Http\Controllers\AiLearningController::class;
+    Route::get('/', [$c, 'index'])->name('index');
+    Route::post('/run', [$c, 'run'])->middleware('throttle:6,1')->name('run');
+    Route::post('/questions/{question}/answer', [$c, 'answer'])->whereNumber('question')->name('answer');
+    Route::post('/questions/{question}/dismiss', [$c, 'dismiss'])->whereNumber('question')->name('dismiss');
+    Route::post('/questions/{question}/reopen', [$c, 'reopen'])->whereNumber('question')->name('reopen');
+    Route::post('/knowledge', [$c, 'storeKnowledge'])->name('knowledge.store');
+    Route::post('/knowledge/{knowledge}/toggle', [$c, 'toggleKnowledge'])->whereNumber('knowledge')->name('knowledge.toggle');
+    Route::delete('/knowledge/{knowledge}', [$c, 'destroyKnowledge'])->whereNumber('knowledge')->name('knowledge.destroy');
+});
+
 require __DIR__.'/auth.php';
 require __DIR__.'/labor.php';

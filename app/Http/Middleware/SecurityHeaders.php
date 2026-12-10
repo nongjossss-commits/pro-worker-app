@@ -28,7 +28,8 @@ class SecurityHeaders
             $h->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         }
         if (! $h->has('Permissions-Policy')) {
-            $h->set('Permissions-Policy', 'geolocation=(self), microphone=(), payment=(), usb=()');
+            // microphone=(self): ปุ่ม "กดพูด" ของผู้ช่วย AI (2026-12-09) — ใช้ได้เฉพาะหน้าเว็บของโปรแกรมเอง ยังห้ามเว็บอื่นที่ฝังเข้ามา
+            $h->set('Permissions-Policy', 'geolocation=(self), microphone=(self), payment=(), usb=()');
         }
         if ($request->isSecure() && ! $h->has('Strict-Transport-Security')) {
             $h->set('Strict-Transport-Security', 'max-age=31536000');

@@ -1,0 +1,540 @@
+<?php
+
+namespace App\Services\AiAssistant;
+
+use App\Models\AiChatIntake;
+use App\Models\AiDocJob;
+use App\Models\AiUpdateJob;
+use App\Models\Employer;
+use App\Models\ResolutionTab;
+use App\Models\User;
+use Illuminate\Support\Carbon;
+use App\Models\WorkType;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use setasign\Fpdi\Fpdi;
+use ZipArchive;
+
+/**
+ * แชทรับไฟล์ (2026-12-09) — ไฟล์ + คำสั่งภาษาคนในแชทผู้ช่วย AI
+ *
+ *  1) เก็บไฟล์ (แตก ZIP ให้เอง: โฟลเดอร์ = 1 คน)
+ *  2) อ่านคำสั่งแบบกฎตายตัว: จะทำอะไร (สร้างใหม่ / แนบใบเสร็จเข้าการ์ด / อัปเดตจาก Excel) · นายจ้าง · ปลายทาง · ประเภทงาน · รูปหลายรูปเป็นคนเดียวไหม
+ *  3) ขาดอะไรก็ถามกลับทีละข้อ (ปุ่มให้เลือก) — ไม่เดา
+ *  4) ครบแล้วส่งงานเข้าฮับเอกสาร — การบันทึกจริงยังต้องมีคนอนุมัติในฮับเหมือนเดิม
+ */
+class ChatIntake
+{
+    public const DOC_EXT = ['pdf', 'jpg', 'jpeg', 'png'];
+
+    public const SHEET_EXT = ['xlsx', 'xls', 'csv'];
+
+    public const MAX_FILES = 60;
+
+    // ───────── เก็บไฟล์ ─────────
+
+    /** @param UploadedFile[] $uploads */
+    public static function store(AiChatIntake $in, array $uploads): array
+    {
+        $files = [];
+        $disk = Storage::disk(AiChatIntake::DISK);
+        foreach ($uploads as $i => $f) {
+            $ext = strtolower($f->getClientOriginalExtension());
+            $name = self::cleanName($f->getClientOriginalName());
+            if ($ext === 'zip') {
+                foreach (self::unzip($in, $f->getRealPath(), $i) as $x) {
+                    $files[] = $x;
+                }
+
+                continue;
+            }
+            $path = $f->storeAs($in->dir(), $i.'-'.Str::random(6).'.'.$ext, AiChatIntake::DISK);
+            $files[] = ['name' => $name, 'path' => $path, 'size' => $f->getSize(), 'ext' => $ext, 'group' => null];
+        }
+        abort_if(count($files) > self::MAX_FILES, 422, __('Too many files (at most :n).', ['n' => self::MAX_FILES]));
+        abort_if(! $files, 422, __('No usable files were found (PDF, JPG, PNG, Excel).'));
+        unset($disk);
+
+        return $files;
+    }
+
+    private static function cleanName(string $n): string
+    {
+        return Str::limit(preg_replace('/[^\pL\pN ._\-()]+/u', '_', basename(str_replace('\\', '/', $n))), 150, '');
+    }
+
+    /** แตก ZIP อย่างปลอดภัย: เอาเฉพาะ PDF/รูป/Excel · โฟลเดอร์แรกในไฟล์ = กลุ่ม (1 คน) */
+    private static function unzip(AiChatIntake $in, string $zipPath, int $i): array
+    {
+        $zip = new ZipArchive;
+        abort_unless($zip->open($zipPath) === true, 422, __('The ZIP file could not be opened.'));
+        $out = [];
+        $total = 0;
+        for ($k = 0; $k < $zip->numFiles; $k++) {
+            $st = $zip->statIndex($k);
+            $entry = str_replace('\\', '/', $st['name']);
+            if (str_ends_with($entry, '/') || str_contains($entry, '__MACOSX') || str_starts_with(basename($entry), '.')) {
+                continue;
+            }
+            $ext = strtolower(pathinfo($entry, PATHINFO_EXTENSION));
+            if (! in_array($ext, array_merge(self::DOC_EXT, self::SHEET_EXT), true)) {
+                continue;
+            }
+            $total += $st['size'];
+            abort_if($total > 300 * 1024 * 1024 || count($out) >= self::MAX_FILES, 422, __('The ZIP file is too large.'));
+            $parts = array_values(array_filter(explode('/', $entry), fn ($p) => $p !== '' && $p !== '.' && $p !== '..'));
+            $group = count($parts) > 1 ? self::cleanName($parts[count($parts) - 2]) : null;
+            $path = $in->dir().'/z'.$i.'-'.$k.'-'.Str::random(5).'.'.$ext;
+            Storage::disk(AiChatIntake::DISK)->put($path, $zip->getFromIndex($k));
+            $out[] = ['name' => self::cleanName(end($parts)), 'path' => $path, 'size' => $st['size'], 'ext' => $ext, 'group' => $group];
+        }
+        $zip->close();
+
+        return $out;
+    }
+
+    // ───────── อ่านคำสั่ง ─────────
+
+    private static function norm(string $s): string
+    {
+        $s = mb_strtolower($s);
+        $s = preg_replace('/บริษัท|ห้างหุ้นส่วนจำกัด|หจก\.?|จำกัด|\(มหาชน\)|co\.?,?|ltd\.?|limited|company|\./u', ' ', $s);
+
+        return trim(preg_replace('/\s+/u', ' ', $s));
+    }
+
+    private static function has(string $text, array $words): bool
+    {
+        foreach ($words as $w) {
+            if (mb_stripos($text, $w) !== false) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** อ่านคำสั่ง → สิ่งที่เข้าใจ (ไม่เดา: อะไรไม่ชัดก็ปล่อยว่างให้ถาม) */
+    public static function parse(string $text, array $files): array
+    {
+        $t = ' '.mb_strtolower($text).' ';
+        $st = [];
+        $sheets = collect($files)->whereIn('ext', self::SHEET_EXT)->count();
+        $docs = collect($files)->whereIn('ext', self::DOC_EXT)->count();
+
+        $wantUpdate = self::has($t, ['แนบ', 'อัปเดต', 'อัพเดท', 'อัพเดต', 'ใบเสร็จ', 'เลขคำขอ', 'เลขที่คำขอ', 'ใบรับคำขอ', 'บต.', 'บต ', 'ใบนัด', 'เติม', 'attach', 'update', 'receipt']);
+        $wantCreate = self::has($t, ['สร้าง', 'เพิ่มลูกจ้าง', 'ลูกจ้างใหม่', 'คนใหม่', 'create', 'new employee', 'add employee']);
+        // แนบเข้าการ์ดงาน (ใบเสร็จ/บต./ใบนัด) ต่างจาก อัปเดตข้อมูลลูกจ้างเดิมจากเอกสารของเขา (พาสปอร์ต/บัตร)
+        $cardWords = self::has($t, ['ใบเสร็จ', 'เลขคำขอ', 'เลขที่คำขอ', 'ใบรับคำขอ', 'บต.', 'บต ', 'ใบนัด', 'การ์ด', 'workflow', 'เวิร์ก', 'เวิร์ค', 'pre-production', 'มติ', 'receipt']);
+        if ($docs && self::has($t, ['สลิป', 'slip'])) {
+            $st['action'] = 'check_slips';                       // ฝ่ายการเงิน: จับคู่สลิปกับใบเสร็จ (รายงานอย่างเดียว)
+            $st['grouping'] = 'per_file';
+        } elseif ($sheets && ! $docs) {
+            $st['action'] = 'update_excel';
+        } elseif ($docs && ! $sheets && $wantCreate && ! $wantUpdate) {
+            $st['action'] = 'create';
+        } elseif ($docs && ! $sheets && $wantUpdate && ! $wantCreate) {
+            $st['action'] = $cardWords ? 'update_docs' : 'update_people';
+        }
+
+        // นายจ้าง: ชื่อนายจ้าง (ที่ผู้ใช้มองเห็น) ที่อยู่ในข้อความ
+        $nt = ' '.self::norm($text).' ';
+        $hits = Employer::query()->get(['id', 'employerNameTh', 'employerNameEn'])->filter(function ($e) use ($nt) {
+            foreach ([$e->employerNameTh, $e->employerNameEn] as $n) {
+                $n = self::norm((string) $n);
+                if (mb_strlen($n) >= 3 && mb_strpos($nt, $n) !== false) {
+                    return true;
+                }
+            }
+
+            return false;
+        })->pluck('id')->values()->all();
+        if (count($hits) === 1) {
+            $st['employer_id'] = $hits[0];
+        } elseif (count($hits) > 1) {
+            $st['employer_choices'] = $hits;
+        }
+
+        // ปลายทาง / เมนู
+        $dest = match (true) {
+            self::has($t, ['pre-production', 'pre production', 'preproduction', 'พรีโปรดักชั่น', 'พรีโปร']) => 'pre_production',
+            self::has($t, ['มติลงทะเบียน', 'มติ ลงทะเบียน', 'registration']) => 'registration',
+            self::has($t, ['มติต่ออายุ', 'มติ ต่ออายุ', 'renewal resolution']) => 'renewal',
+            self::has($t, ['workflow', 'เวิร์กโฟลว์', 'เวิร์คโฟลว์', 'เวิร์คโฟล']) => 'workflow',
+            self::has($t, ['ข้อมูลลูกจ้าง', 'เมนูลูกจ้าง', 'ไม่ต้องเข้า workflow', 'ไม่ต้องเพิ่มใน workflow', 'employee list', 'employees only']) => 'employees',
+            default => null,
+        };
+        if ($dest) {
+            $st['destination'] = $dest;
+        }
+        if (in_array($dest, ['workflow', 'pre_production'], true)) {
+            $wt = WorkType::query()->get(['id', 'name'])->filter(fn ($w) => mb_strlen($w->name) >= 3 && mb_stripos($t, mb_strtolower($w->name)) !== false)
+                ->sortByDesc(fn ($w) => mb_strlen($w->name))->first();
+            if ($wt) {
+                $st['work_type_id'] = $wt->id;
+            }
+        }
+        if (in_array($dest, ['registration', 'renewal'], true)) {
+            $tabs = ResolutionTab::where('type', $dest)->get(['id', 'name']);
+            $tab = $tabs->count() === 1 ? $tabs->first() : $tabs->first(fn ($x) => mb_strlen($x->name) >= 3 && mb_stripos($t, mb_strtolower($x->name)) !== false);
+            if ($tab) {
+                $st['tab_id'] = $tab->id;
+            }
+        }
+
+        // วันเริ่มงานที่ผู้ใช้บอกมาเลย เช่น "เปลี่ยนนายจ้าง เริ่มงานวันที่ 15"
+        foreach (BatchEdit::FIELDS['startDate'] as $w) {
+            $p = mb_strpos($t, $w);
+            if ($p !== false && ($d = BatchEdit::date(mb_substr($t, $p + mb_strlen($w), 40)))) {
+                $st['start_date'] = $d;
+                break;
+            }
+        }
+
+        // รูปหลายรูป: คนเดียวกันหรือคนละคน
+        $count = preg_match('/(\d+)\s*(คน|ราย|people|persons|employees|workers)/u', $t, $m) ? (int) $m[1] : null;
+        if ($count !== null && $count >= 2) {
+            $st['grouping'] = 'per_file';                         // "2 คนนี้" = หลายคน
+        } elseif ($count === 1 || self::has($t, ['คนเดียว', 'คนนี้', 'รายนี้', 'ลูกจ้างรายนี้', 'ของคนเดียวกัน', 'this person', 'one person', 'same person'])) {
+            $st['grouping'] = 'one';
+        } elseif (self::has($t, ['คนละคน', 'แต่ละไฟล์', 'ไฟล์ละคน', 'รูปละคน', 'each file', 'one per file'])) {
+            $st['grouping'] = 'per_file';
+        }
+
+        return $st;
+    }
+
+    // ───────── ถามกลับ ─────────
+
+    /** คำถามข้อถัดไป หรือ null ถ้าครบแล้ว */
+    public static function next(AiChatIntake $in, User $u): ?array
+    {
+        $st = $in->state ?? [];
+        $files = collect($in->files);
+        $docs = $files->whereIn('ext', self::DOC_EXT);
+        $sheets = $files->whereIn('ext', self::SHEET_EXT);
+
+        if (($st['action'] ?? '') === 'batch_edit') {
+            if (! empty($st['set_id'])) {
+                return null;
+            }
+            $sets = AiDocJob::with('employer:id,employerNameTh,employerNameEn')->whereIn('id', $st['set_choices'] ?? [])->latest('id')->get();
+
+            return ['key' => 'set_id', 'question' => ! empty($st['set_exact']) ? __('Several sets match. Which set should I update?')
+                : __('I could not find one set that matches exactly. Which set should I update?'),
+                'choices' => $sets->map(fn ($j) => ['value' => $j->id, 'label' => BatchEdit::label($j)])->values()->all()];
+        }
+        if (empty($st['action'])) {
+            $choices = [];
+            if ($docs->isNotEmpty() && DocsHub::canCreate($u)) {
+                $choices[] = ['value' => 'create', 'label' => __('Create new employees from these documents')];
+            }
+            if ($docs->isNotEmpty() && DocsHub::canUpdate($u)) {
+                $choices[] = ['value' => 'update_people', 'label' => __('Update existing employees from their own documents (passport, cards)')];
+                $choices[] = ['value' => 'update_docs', 'label' => __('Attach to existing employees / job cards (receipts, forms)')];
+                $choices[] = ['value' => 'check_slips', 'label' => __('Check payment slips against DOE receipts (report only)')];
+            }
+            if ($sheets->isNotEmpty() && DocsHub::canUpdate($u)) {
+                $choices[] = ['value' => 'update_excel', 'label' => __('Update existing employees from this Excel')];
+            }
+
+            return ['key' => 'action', 'question' => __('What should I do with these :n file(s)?', ['n' => $files->count()]), 'choices' => $choices];
+        }
+        if (empty($st['employer_id']) && ! in_array($st['action'], ['update_people', 'check_slips'], true)) {      // อัปเดตคนเดิม: หาเองจากทุกนายจ้างที่มองเห็น
+            $ids = $st['employer_choices'] ?? [];
+            $list = Employer::query()->when($ids, fn ($q) => $q->whereIn('id', $ids))->orderBy('employerNameTh')->get(['id', 'employerNameTh', 'employerNameEn']);
+
+            return ['key' => 'employer_id', 'question' => $ids ? __('I found several employers in your message. Which one?') : __('Which employer is this for?'),
+                ($ids ? 'choices' : 'select') => $list->map(fn ($e) => ['value' => $e->id, 'label' => $e->employerNameTh ?: $e->employerNameEn])->values()->all()];
+        }
+        if (in_array($st['action'], ['create', 'update_people'], true) && empty($st['grouping']) && $docs->count() > 1
+            && $docs->whereNotNull('group')->isEmpty() && $docs->where('ext', 'pdf')->count() < $docs->count()) {
+            return ['key' => 'grouping', 'question' => __('Are these :n pictures all of one employee?', ['n' => $docs->count()]), 'choices' => [
+                ['value' => 'one', 'label' => __('Yes — one employee')],
+                ['value' => 'per_file', 'label' => __('No — each file is a different employee')],
+            ]];
+        }
+        if ($st['action'] === 'create' && empty($st['destination'])) {
+            $st['destination'] = 'employees';                      // ไม่ระบุ = ข้อมูลลูกจ้างอย่างเดียว (ช่องทางมาตรฐาน)
+            $in->state = $st;
+        }
+        if ($st['action'] === 'update_docs' && (empty($st['destination']) || $st['destination'] === 'employees')) {
+            return ['key' => 'destination', 'question' => __('Which menu are the job cards in?'), 'choices' => [
+                ['value' => 'workflow', 'label' => 'Workflow'], ['value' => 'pre_production', 'label' => 'Pre-Production'],
+                ['value' => 'registration', 'label' => __('Registration Resolution')], ['value' => 'renewal', 'label' => __('Renewal Resolution')],
+            ]];
+        }
+        if (in_array($st['action'], ['create'], true) && in_array($st['destination'] ?? '', ['workflow', 'pre_production'], true) && empty($st['work_type_id'])) {
+            return ['key' => 'work_type_id', 'question' => __('Which work type in :menu?', ['menu' => $st['destination'] === 'workflow' ? 'Workflow' : 'Pre-Production']),
+                'choices' => WorkType::orderBy('order')->get(['id', 'name'])->map(fn ($w) => ['value' => $w->id, 'label' => $w->name])->all()];
+        }
+        // งานเปลี่ยนนายจ้าง: ถามวันเริ่มงานกับนายจ้างใหม่ (ข้ามได้ — ใส่ทีหลังหรือสั่งผ่านแชทได้)
+        if ($st['action'] === 'create' && ! array_key_exists('start_date', $st) && ! empty($st['work_type_id'])
+            && str_contains((string) optional(WorkType::find($st['work_type_id']))->name, 'เปลี่ยนนายจ้าง')) {
+            return ['key' => 'start_date', 'question' => __('Do you know the start date with the new employer? Type the date (e.g. 15 or 15/12), or skip and add it later.'),
+                'choices' => [['value' => 'skip', 'label' => __('Not yet — skip for now')]]];
+        }
+        if ($st['action'] === 'create' && in_array($st['destination'] ?? '', ['registration', 'renewal'], true) && empty($st['tab_id'])) {
+            return ['key' => 'tab_id', 'question' => __('Which resolution tab?'),
+                'choices' => ResolutionTab::where('type', $st['destination'])->orderBy('sort_order')->get(['id', 'name'])->map(fn ($x) => ['value' => $x->id, 'label' => $x->name])->all()];
+        }
+
+        return null;
+    }
+
+    /** คำตอบจากปุ่ม → ตรวจค่าแล้วเก็บ */
+    public static function answer(AiChatIntake $in, string $key, $value, User $u): void
+    {
+        $st = $in->state ?? [];
+        switch ($key) {
+            case 'action':
+                abort_unless(in_array($value, ['create', 'update_docs', 'update_excel', 'update_people', 'check_slips'], true), 422);
+                $st['action'] = $value;
+                break;
+            case 'employer_id':
+                abort_unless(Employer::query()->whereKey((int) $value)->exists(), 422);
+                $st['employer_id'] = (int) $value;
+                break;
+            case 'grouping':
+                abort_unless(in_array($value, ['one', 'per_file'], true), 422);
+                $st['grouping'] = $value;
+                break;
+            case 'destination':
+                abort_unless(in_array($value, CardMatcher::MENUS, true), 422);
+                $st['destination'] = $value;
+                break;
+            case 'work_type_id':
+                abort_unless(WorkType::whereKey((int) $value)->exists(), 422);
+                $st['work_type_id'] = (int) $value;
+                break;
+            case 'tab_id':
+                abort_unless(ResolutionTab::whereKey((int) $value)->exists(), 422);
+                $st['tab_id'] = (int) $value;
+                break;
+            case 'set_id':
+                abort_unless(in_array((int) $value, array_map('intval', $st['set_choices'] ?? []), true), 422);
+                $st['set_id'] = (int) $value;
+                break;
+            case 'start_date':
+                $d = $value === 'skip' ? null : BatchEdit::date((string) $value);
+                abort_if($value !== 'skip' && ! $d, 422, __('I could not read that date. Please type it like 15/12/2026.'));
+                $st['start_date'] = $d;
+                break;
+            default:
+                abort(422);
+        }
+        $in->state = $st;
+    }
+
+    /** สรุปสิ่งที่เข้าใจ (แสดงในแชท) */
+    public static function summary(AiChatIntake $in): string
+    {
+        $st = $in->state ?? [];
+        $er = isset($st['employer_id']) ? Employer::find($st['employer_id']) : null;
+        $lines = [];
+        $lines[] = match ($st['action'] ?? '') {
+            'create' => __('Create new employees'),
+            'update_docs' => __('Attach to existing employees / job cards'),
+            'update_excel' => __('Update existing employees from Excel'),
+            'update_people' => __('Update existing employees from their documents'),
+            'check_slips' => __('Check payment slips against DOE receipts (report only)'),
+            'batch_edit' => __('Update a set of employees'),
+            default => '—',
+        };
+        if (($st['action'] ?? '') === 'batch_edit') {
+            $label = ['startDate' => __('Start date'), 'department' => __('Department'), 'job_title' => __('Job title'), 'workPermitExpiryDate' => __('Work permit expiry'),
+                'visaExpiryDate' => __('Visa expiry'), 'passportExpiryDate' => __('Passport expiry'), 'ninetyDayReportDate' => __('90-day report')];
+            if (($st['mode'] ?? '') === 'convert_be') {
+                $lines[] = __('B.E. dates → C.E.');
+            }
+            if (($st['mode'] ?? '') === 'resolution') {
+                $c = $st['cmd'];
+                $tab = ResolutionEdit::tab($c['text'])['tab'];
+                $lines[] = ($c['action'] === 'tick' ? __('Tick step :s', ['s' => $c['step']]).($c['upto'] ? ' ('.__('and all steps before').')' : '')
+                    : __('Appointment').': '.Carbon::parse($c['date'])->format('d/m/Y').' '.($c['time'] ?? '').($c['location'] ? ' · '.$c['location'] : ''));
+                $lines[] = ($tab ? $tab->name : '?').($c['names'] ? ' · '.implode(', ', $c['names']) : '');
+            }
+            if (($st['mode'] ?? '') === 'tick') {
+                $c = $st['cmd'];
+                $lines[] = __('Tick step :s', ['s' => $c['step']]).($c['upto'] ? ' ('.__('and all steps before').')' : '').($c['names'] ? ' · '.implode(', ', $c['names']) : '');
+                $lines[] = __('Who: :what', ['what' => WorkflowQuery::describe(WorkflowQuery::normalize($c['filters'])).(! empty($c['set_id']) ? ' · #'.$c['set_id'] : '')]);
+            }
+            if (($st['mode'] ?? '') === 'appointment') {
+                $c = $st['cmd'];
+                $lines[] = __('Appointment').': '.Carbon::parse($c['date'])->format('d/m/Y').' '.($c['time'] ?? '').($c['location'] ? ' · '.$c['location'] : '');
+                $lines[] = __('Who: :what', ['what' => WorkflowQuery::describe(WorkflowQuery::normalize($c['filters'])).(! empty($c['set_id']) ? ' · #'.$c['set_id'] : '')]);
+            }
+            if (($st['mode'] ?? '') === 'query') {
+                $lines[] = __('Who: :what', ['what' => EmployeeQuery::describe(EmployeeQuery::normalize($st['query']))]);
+            }
+            foreach ($st['fields'] ?? [] as $f => $v) {
+                $lines[] = ($label[$f] ?? $f).': '.$v;
+            }
+            if (is_int($st['set_id'] ?? null) && ($j = AiDocJob::find($st['set_id']))) {
+                $lines[] = BatchEdit::label($j);
+            }
+
+            return '- '.implode("\n- ", $lines);
+        }
+        if (! empty($st['start_date'])) {
+            $lines[] = __('Start date').': '.$st['start_date'];
+        }
+        if ($er) {
+            $lines[] = __('Employer: :name', ['name' => $er->employerNameTh ?: $er->employerNameEn]);
+        }
+        $menu = ['employees' => __('Employee list only'), 'workflow' => 'Workflow', 'pre_production' => 'Pre-Production',
+            'registration' => __('Registration Resolution'), 'renewal' => __('Renewal Resolution')][$st['destination'] ?? ''] ?? null;
+        if ($menu && ($st['action'] ?? '') !== 'update_people') {
+            $wt = isset($st['work_type_id']) ? optional(WorkType::find($st['work_type_id']))->name : null;
+            $tab = isset($st['tab_id']) ? optional(ResolutionTab::find($st['tab_id']))->name : null;
+            $lines[] = __('Menu: :menu', ['menu' => $menu.($wt ? ' → '.$wt : '').($tab ? ' → '.$tab : '')]);
+        }
+
+        return '- '.implode("\n- ", $lines);
+    }
+
+    // ───────── ส่งงานเข้าฮับ ─────────
+
+    public static function dispatch(AiChatIntake $in, User $u): array
+    {
+        $st = $in->state;
+        $files = collect($in->files);
+        $disk = Storage::disk(AiChatIntake::DISK);
+        $jobs = [];
+
+        if ($st['action'] === 'batch_edit') {
+            abort_unless(DocsHub::canUpdate($u) && DocsHub::canCreate($u), 403);
+            $job = match ($st['mode'] ?? 'set') {
+                'query' => BatchEdit::proposeQuery($u, $st['query'], $st['fields'], $in->id),
+                'appointment' => WorkflowEdit::propose($u, $st['cmd'], $in->id),
+                'tick' => WorkflowEdit::proposeStep($u, $st['cmd'], $in->id),
+                'resolution' => ResolutionEdit::propose($u, $st['cmd'], $in->id),
+                'convert_be' => BatchEdit::proposeConvertBe($u, $in->id),
+                default => (function () use ($u, $st, $in) {
+                    $set = DocsHub::docJobs($u)->firstWhere('id', (int) $st['set_id']);
+                    abort_unless($set && ! empty($set->created_employees), 422, __('That set has no created employees.'));
+
+                    return BatchEdit::propose($u, $set, $st['fields'], $in->id);
+                })(),
+            };
+
+            return [['type' => 'update', 'id' => $job->id, 'url' => route('ai-updates.show', $job), 'label' => $job->file_name]];
+        }
+        if ($st['action'] === 'update_excel') {
+            abort_unless(DocsHub::canUpdate($u), 403);
+            foreach ($files->whereIn('ext', self::SHEET_EXT) as $f) {
+                $sheets = SheetMapper::read($disk->path($f['path']));
+                if (! $sheets) {
+                    continue;
+                }
+                $path = 'ai-updates/'.Str::random(24).'.'.$f['ext'];
+                $disk->copy($f['path'], $path);
+                $si = collect($sheets)->sortByDesc(fn ($s) => count($s['rows']))->keys()->first();
+                $job = AiUpdateJob::create(['user_id' => $u->id, 'employer_id' => $st['employer_id'], 'kind' => 'excel', 'status' => 'mapping',
+                    'file_name' => $f['name'], 'file_path' => $path, 'options' => ['sheet' => $si, 'from_chat' => $in->id]]);
+                $job->update(['mapping' => self::suggestMapping($job, $sheets[$si])]);
+                $jobs[] = ['type' => 'update', 'id' => $job->id, 'url' => route('ai-updates.show', $job), 'label' => $f['name']];
+            }
+            abort_if(! $jobs, 422, __('No table with recognisable column headers was found in this file.'));
+
+            return $jobs;
+        }
+
+        $persons = self::persons($files->whereIn('ext', self::DOC_EXT)->values(), $st['grouping'] ?? null);
+        $purpose = $st['action'] === 'create' ? 'create' : 'update';
+        abort_unless($purpose === 'create' ? DocsHub::canCreate($u) : DocsHub::canUpdate($u), 403);
+        $doc = AiDocJob::create(['user_id' => $u->id, 'employer_id' => $st['employer_id'] ?? null, 'status' => 'uploading', 'purpose' => $purpose, 'inputs' => [],
+            'options' => array_intersect_key($st, array_flip(['destination', 'work_type_id', 'tab_id', 'start_date'])) + ['from_chat' => $in->id]]);
+        $inputs = [];
+        foreach ($persons as $i => $p) {
+            $dest = $doc->dir('in').'/'.$i.'-'.Str::random(6).'.'.$p['ext'];
+            Storage::disk(AiDocJob::DISK)->put($dest, file_get_contents($p['file']));
+            $inputs[] = ['name' => $p['name'], 'size' => filesize($p['file']), 'path' => $dest];
+            if (! empty($p['tmp'])) {
+                @unlink($p['file']);
+            }
+        }
+        $doc->update(['inputs' => $inputs, 'status' => 'queued']);
+        if ($purpose === 'create') {
+            return [['type' => 'docs', 'id' => $doc->id, 'url' => route('ai-docs.show', $doc), 'label' => __(':n file(s)', ['n' => count($inputs)])]];
+        }
+        $job = AiUpdateJob::create(['user_id' => $u->id, 'employer_id' => $st['employer_id'] ?? null,
+            'kind' => ['update_people' => 'people', 'check_slips' => 'finance'][$st['action']] ?? 'docs', 'status' => 'queued',
+            'file_name' => count($inputs) === 1 ? $inputs[0]['name'] : __(':n file(s)', ['n' => count($inputs)]), 'ai_doc_job_id' => $doc->id,
+            'options' => array_intersect_key(['menu' => $st['destination'] ?? null] + $st, array_flip(['menu', 'work_type_id', 'tab_id'])) + ['from_chat' => $in->id]]);
+
+        return [['type' => 'update', 'id' => $job->id, 'url' => route('ai-updates.show', $job), 'label' => $job->file_name]];
+    }
+
+    private static function suggestMapping(AiUpdateJob $job, array $sheet): array
+    {
+        $sug = SheetMapper::suggest($sheet['columns']);
+        $tpl = \App\Models\AiSheetTemplate::where('employer_id', $job->employer_id)
+            ->where('signature', \App\Models\AiSheetTemplate::signatureOf(array_column($sheet['columns'], 'header')))->first();
+        foreach ($tpl ? $sug : [] as $k => $s) {
+            if (array_key_exists((string) $s['index'], $tpl->mapping)) {
+                $sug[$k]['field'] = $tpl->mapping[(string) $s['index']] ?: null;
+                $sug[$k]['confidence'] = $sug[$k]['field'] ? 'high' : 'none';
+            }
+        }
+
+        return $sug;
+    }
+
+    /**
+     * ไฟล์ → รายคน: โฟลเดอร์ใน ZIP = 1 คน · "คนเดียว" = รวมทุกไฟล์เป็น 1 คน · ไม่งั้น 1 ไฟล์ = 1 คน
+     * หลายไฟล์ของคนเดียวกัน → รวมเป็น PDF เดียว (เรียงตามชื่อไฟล์)
+     */
+    private static function persons($docs, ?string $grouping): array
+    {
+        $disk = Storage::disk(AiChatIntake::DISK);
+        if ($grouping === 'one') {
+            $groups = ['' => $docs->all()];
+        } elseif ($docs->whereNotNull('group')->isNotEmpty()) {
+            $groups = $docs->groupBy(fn ($f) => $f['group'] ?? $f['name'])->map->all()->all();
+        } else {
+            $groups = $docs->mapWithKeys(fn ($f, $i) => [$i.'|'.$f['name'] => [$f]])->all();
+        }
+        $out = [];
+        foreach ($groups as $key => $fs) {
+            usort($fs, fn ($a, $b) => strnatcasecmp($a['name'], $b['name']));
+            if (count($fs) === 1) {
+                $name = ! empty($fs[0]['group']) && $grouping !== 'one' ? $fs[0]['group'].'.'.$fs[0]['ext'] : $fs[0]['name'];   // ชื่อโฟลเดอร์ = ชื่อลูกจ้าง
+                $out[] = ['name' => $name, 'ext' => $fs[0]['ext'], 'file' => $disk->path($fs[0]['path'])];
+
+                continue;
+            }
+            $pdf = new Fpdi('P', 'mm', 'A4');
+            $pdf->SetAutoPageBreak(false);
+            foreach ($fs as $f) {
+                self::addToPdf($pdf, $disk->path($f['path']), $f['ext']);
+            }
+            $tmp = tempnam(sys_get_temp_dir(), 'aip').'.pdf';
+            $pdf->Output('F', $tmp);
+            $name = is_string($key) && str_contains($key, '|') ? explode('|', $key, 2)[1] : ($key !== '' ? $key : pathinfo($fs[0]['name'], PATHINFO_FILENAME));
+            $out[] = ['name' => preg_replace('/\.pdf$/i', '', $name).'.pdf', 'ext' => 'pdf', 'file' => $tmp, 'tmp' => true];
+        }
+
+        return $out;
+    }
+
+    private static function addToPdf(Fpdi $pdf, string $src, string $ext): void
+    {
+        if ($ext === 'pdf') {
+            $n = $pdf->setSourceFile($src);
+            for ($p = 1; $p <= $n; $p++) {
+                $tpl = $pdf->importPage($p);
+                $s = $pdf->getTemplateSize($tpl);
+                $pdf->AddPage($s['width'] > $s['height'] ? 'L' : 'P', [$s['width'], $s['height']]);
+                $pdf->useTemplate($tpl);
+            }
+
+            return;
+        }
+        [$w, $h] = getimagesize($src) ?: [1, 1];
+        $pdf->AddPage('P', 'A4');
+        $k = min(210 / $w, 297 / $h);
+        $pdf->Image($src, (210 - $w * $k) / 2, (297 - $h * $k) / 2, $w * $k, $h * $k, $ext === 'png' ? 'PNG' : 'JPG');
+    }
+}
