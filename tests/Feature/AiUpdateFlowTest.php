@@ -203,4 +203,98 @@ class AiUpdateFlowTest extends TestCase
         $this->assertNotEmpty($a->employee_doc_1);
         $this->assertSame('MK000001', $b->fresh()->employeePassport);
     }
+
+    /** 2026-12-10 — เอกสารเล่มใหม่ (หมดอายุช้ากว่า) → เสนอแทนค่าเดิมทั้งชุด + แทนที่ไฟล์ · คนที่ไม่พบ → ส่งไปสร้างใหม่ได้ */
+    public function test_newer_documents_replace_and_not_found_go_to_create(): void
+    {
+        $er = Employer::factory()->create();
+        $a = Employee::factory()->create(['employer_id' => $er->id, 'employeeNameEn' => 'NAING LIN HTUT', 'employeePassport' => 'MA111111',
+            'passportExpiryDate' => '2024-01-01', 'employeeDob' => '2002-05-16', 'employee_id_number' => '6672400253646', 'employee_doc_1' => 'employee_files/old.jpg']);
+        Storage::disk('public')->put('employee_files/old.jpg', $this->jpg());
+        $page = fn ($n, $type, $extra = []) => $extra + ['page' => $n, 'image' => "pages/r-$n.jpg", 'type' => $type, 'source' => 'ai', 'confidence' => 1, 'crops' => []];
+        $doc = AiDocJob::create(['user_id' => $this->user->id, 'status' => 'done', 'purpose' => 'update', 'inputs' => [['name' => '1.pdf'], ['name' => '2.pdf']], 'result' => ['files' => [
+            ['file' => '1.pdf', 'owner' => 'NAING LIN HTUT', 'pages' => [
+                $page(1, 'passport', ['source' => 'mrz', 'crops' => [['file' => 'crops/r-1-passport-A4.jpg']],
+                    'fields' => ['doc' => 'PJ', 'country' => 'MMR', 'number' => 'MG943954', 'nationality' => 'MMR', 'dob' => '020516', 'sex' => 'M', 'expiry' => '311208', 'surname' => 'NAING LIN HTUT', 'given' => '', 'checks_ok' => true]]),
+                $page(2, 'work_permit_card', ['card_fields' => [['kind' => 'work_permit', 'foreign_id' => '6672400253646', 'wp_no' => '2400670025514', 'expiry' => '2027-03-02']]]),
+            ]],
+            ['file' => '2.pdf', 'owner' => 'NEW PERSON', 'pages' => [
+                $page(3, 'passport', ['source' => 'mrz', 'fields' => ['doc' => 'PJ', 'country' => 'MMR', 'number' => 'MZ999999', 'nationality' => 'MMR', 'dob' => '990101', 'sex' => 'F', 'expiry' => '300101', 'surname' => 'NEW PERSON', 'given' => '', 'checks_ok' => true]]),
+            ]],
+        ]]]);
+        foreach (['pages/r-1.jpg', 'pages/r-2.jpg', 'pages/r-3.jpg', 'crops/r-1-passport-A4.jpg'] as $f) {
+            Storage::disk('local')->put($doc->dir('out/'.$f), $this->jpg());
+        }
+        $job = AiUpdateJob::create(['user_id' => $this->user->id, 'kind' => 'people', 'status' => 'queued', 'ai_doc_job_id' => $doc->id, 'file_name' => '2 files']);
+        $this->actingAs($this->user)->get(route('ai-updates.show', $job))->assertOk()->assertSee(__('Newer document — replace'));
+
+        $l = $job->fresh()->plan['lines'][0];
+        $this->assertSame('certain', $l['level'], 'found by ID number although the passport changed');
+        $this->assertSame('renew', $l['changes']['passportExpiryDate']['kind'], 'expires later → new passport');
+        $this->assertSame('renew', $l['changes']['employeePassport']['kind'], 'new passport number goes with it');
+        $this->assertContains('employee_doc_1', $l['replace_slots']);
+        $this->assertSame('none', $job->fresh()->plan['lines'][1]['level']);
+
+        $this->post(route('ai-updates.apply-people', $job), ['line' => [0 => ['pick' => ['employeePassport' => 1, 'passportExpiryDate' => 1],
+            'attach' => ['employee_doc_1' => 1], 'mode' => ['employee_doc_1' => 'replace']]]])->assertRedirect();
+        $a->refresh();
+        $this->assertSame('MG943954', $a->employeePassport);
+        $this->assertSame('2031-12-08', $a->passportExpiryDate instanceof \DateTimeInterface ? $a->passportExpiryDate->format('Y-m-d') : (string) $a->passportExpiryDate);
+        $this->assertNotSame('employee_files/old.jpg', $a->employee_doc_1);
+
+        // คนที่ไม่พบ → ชุด "สร้างลูกจ้างจากเอกสาร" ใหม่ ใช้ผลอ่านเดิม
+        $this->post(route('ai-updates.people-to-create', $job))->assertRedirect();
+        $set = AiDocJob::where('purpose', 'create')->latest('id')->firstOrFail();
+        $this->assertSame(['2.pdf'], collect($set->result['files'])->pluck('file')->all());
+        Storage::disk('local')->assertExists($set->dir('out/pages/r-3.jpg'));
+
+        // อัปโหลดจากหน้าเว็บ (ไม่ต้องเลือกนายจ้าง)
+        $this->post(route('ai-updates.people'), ['files' => [\Illuminate\Http\UploadedFile::fake()->create('x.pdf', 10, 'application/pdf')]])->assertRedirect();
+        $this->assertSame('people', AiUpdateJob::latest('id')->first()->kind);
+    }
+
+    /** 2026-12-10 — คนแก้ค่า / กรอกช่องเพิ่ม / ย้ายไฟล์ไปช่องที่ถูก → บันทึกตามคน + AI จำไว้ใช้ครั้งหน้า */
+    public function test_people_edit_values_move_files_and_the_ai_learns(): void
+    {
+        $er = Employer::factory()->create();
+        $a = Employee::factory()->create(['employer_id' => $er->id, 'employeeNameEn' => 'KYU KYU', 'employeePassport' => 'MH111111', 'visaEndorsementNo' => null,
+            'employee_doc_3' => null, 'employee_doc_4' => null]);
+        $page = fn ($n, $type, $extra = []) => $extra + ['page' => $n, 'image' => "pages/k-$n.jpg", 'type' => $type, 'source' => 'ai', 'confidence' => 1, 'crops' => [], 'sig' => base64_encode(str_repeat(chr($n), 16))];
+        $doc = AiDocJob::create(['user_id' => $this->user->id, 'status' => 'done', 'purpose' => 'update', 'inputs' => [['name' => 'k.pdf']], 'result' => ['files' => [
+            ['file' => 'k.pdf', 'owner' => 'KYU KYU', 'pages' => [
+                $page(1, 'passport', ['source' => 'mrz', 'fields' => ['doc' => 'PJ', 'country' => 'MMR', 'number' => 'MH111111', 'nationality' => 'MMR', 'dob' => '950101', 'sex' => 'F', 'expiry' => '300101', 'surname' => 'KYU KYU', 'given' => '', 'checks_ok' => true]]),
+                $page(2, 'pink_card', ['ocr' => ['ใบอนุญาตทำงาน', 'เลขที่สลักหลัง ตม. TM 1234567', 'วันที่ออก 05/03/2569']]),
+            ]],
+        ]]]);
+        foreach (['pages/k-1.jpg', 'pages/k-2.jpg'] as $f) {
+            Storage::disk('local')->put($doc->dir('out/'.$f), $this->jpg());
+        }
+        $job = AiUpdateJob::create(['user_id' => $this->user->id, 'kind' => 'people', 'status' => 'queued', 'ai_doc_job_id' => $doc->id, 'file_name' => 'k.pdf']);
+        $this->actingAs($this->user)->get(route('ai-updates.show', $job))->assertOk()->assertSee('KYU KYU')->assertSee('data-aidv=', false)->assertSee('id="aidv"', false);
+        $l = $job->fresh()->plan['lines'][0];
+        $k = collect($l['images'])->search(fn ($im) => $im['img'] === 'pages/k-2.jpg');
+        $this->assertSame('employee_doc_4', $l['images'][$k]['slot'], 'the AI thought it was a pink card');
+        $place = collect($l['images'])->map(fn ($im) => $im['slot'] ?? '')->all();
+        $place[$k] = 'employee_doc_3';                                         // คนย้ายไปช่องใบเสร็จ Work Permit
+
+        $this->post(route('ai-updates.apply-people', $job), ['line' => [0 => [
+            'pick' => ['visaEndorsementNo' => 1], 'val' => ['visaEndorsementNo' => 'TM1234567'], 'place' => $place, 'seen' => ['visaEndorsementNo' => 'pages/k-2.jpg'],
+        ]]])->assertRedirect();
+        $a->refresh();
+        $this->assertSame('TM1234567', $a->visaEndorsementNo, 'a field the AI left empty, filled by a person');
+        $this->assertNotEmpty($a->employee_doc_3);
+        $this->assertEmpty($a->employee_doc_4, 'nothing went to the pink card slot');
+
+        $this->assertDatabaseHas('ai_doc_lessons', ['slot' => 'employee_doc_3', 'ai_type' => 'pink_card']);
+        $fl = \App\Models\AiFieldLesson::firstOrFail();
+        $this->assertSame(['visaEndorsementNo', 'pink_card', 'AA9999999'], [$fl->field, $fl->doc_type, $fl->shape]);
+        $this->assertStringContainsString('สลักหลัง', $fl->before);
+        $this->assertSame(['learned' => ['fields' => 1, 'slots' => 1]], array_intersect_key($job->fresh()->result, ['learned' => 1]));
+
+        // ครั้งหน้า: ตัวอ่านใช้บทเรียน → DocDraft เติมช่องให้ (ติดป้ายไม่แน่ใจ)
+        $d = \App\Services\AiAssistant\DocDraft::build(['file' => 'n.pdf', 'owner' => 'X', 'pages' => [
+            ['page' => 1, 'image' => 'pages/n-1.jpg', 'type' => 'pink_card', 'source' => 'ai', 'confidence' => 1, 'crops' => [], 'learned_fields' => ['visaEndorsementNo' => 'TM7654321']]]]);
+        $this->assertSame('TM7654321', $d['fields']['visaEndorsementNo']);
+        $this->assertContains('visaEndorsementNo', $d['unsure']);
+    }
 }

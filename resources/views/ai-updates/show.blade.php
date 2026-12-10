@@ -11,7 +11,7 @@
         'old_employer' => ['bg-dark', __('Document is under another (old) employer')],
         'other_request' => ['bg-success', __('Same person — card keeps its own request number')],
     ];
-    $kindBadge = ['fill' => ['bg-primary', __('Fill empty field')], 'conflict' => ['bg-danger', __('Different value')], 'same' => ['bg-light text-dark border', __('Already correct')], 'fix' => ['bg-info text-dark', __('B.E. → C.E.')], 'none' => ['bg-secondary', __('This work type has no such step')]];
+    $kindBadge = ['fill' => ['bg-primary', __('Fill empty field')], 'conflict' => ['bg-danger', __('Different value')], 'same' => ['bg-light text-dark border', __('Already correct')], 'fix' => ['bg-info text-dark', __('B.E. → C.E.')], 'renew' => ['bg-success', __('Newer document — replace')], 'older' => ['bg-secondary', __('Older than the one in the system')], 'none' => ['bg-secondary', __('This work type has no such step')]];
     $docKind = ['gov_receipt' => __('DOE receipt'), 'temp_permit' => __('Request form / temporary work permit (A4)'),
         'request_receipt' => __('Request acknowledgement'), 'bt52' => __('Form BT.52 (employer notification)'), 'bt55' => __('Form BT.55 (start-work notification)'),
         'bt_back' => __('Back of the form'), 'notice_receipt' => __('Form BT.56 (notification acknowledgement)'), 'appointment' => __('Appointment')];
@@ -292,7 +292,7 @@
         @csrf
         @foreach ($job->plan['lines'] as $i => $l)
             @php $p = $l['employee_id'] ? ($people[$l['employee_id']] ?? null) : null; $can = $p && in_array($l['level'], ['certain', 'probable'], true) && $job->status === 'planned'; @endphp
-            <div class="card mb-3 {{ $l['level'] === 'certain' ? 'border-success' : ($l['level'] === 'probable' ? 'border-warning' : '') }}">
+            <div class="card mb-3 {{ $l['level'] === 'certain' ? 'border-success' : ($l['level'] === 'probable' ? 'border-warning' : '') }}" data-aidv-scope="{{ $i }}">
                 <div class="card-header d-flex flex-wrap gap-2 align-items-center">
                     <b>{{ $l['file'] }}</b>
                     <span class="badge {{ $levelBadge[$l['level']][0] ?? 'bg-secondary' }}">{{ $l['level'] === 'probable' ? __('Same name only — please confirm the person') : ($levelBadge[$l['level']][1] ?? $l['level']) }}</span>
@@ -303,20 +303,66 @@
                     @if ($l['candidates'])
                         <div class="small">{{ __('Possible people') }}: {{ collect($l['candidates'])->map(fn ($id) => optional($people[$id] ?? null)->employeeNameEn)->filter()->implode(' / ') }}</div>
                     @elseif (! $p)
-                        <div class="small text-muted">{{ __('No employee with this passport, work permit, ID number or exact name was found. To create them, send the file again and ask to create.') }}</div>
+                        <div class="small text-muted">{{ __('No employee with this passport, work permit, ID number or exact name was found. You can create them with the button at the bottom of this page.') }}</div>
                     @endif
                     @if ($can && $l['level'] === 'probable')
                         <label class="d-block mb-2"><input type="checkbox" class="form-check-input me-1" name="line[{{ $i }}][person]" value="1"> <b>{{ __('Yes, this is the same person') }}</b></label>
                     @endif
-                    @if ($p && $l['changes'])
+                    @if ($p && isset($l['current']))
+                        {{-- 2026-12-10: ทุกช่อง แก้ได้ · ช่องที่ AI อ่านได้อยู่บน · ช่องอื่นกรอกเพิ่มเองได้ (AI จะจำว่าค่านั้นอยู่ตรงไหนในเอกสาร) --}}
+                        @php
+                            $isDate = fn ($f) => in_array($f, \App\Services\AiAssistant\AiFieldLearn::DATE_FIELDS, true);
+                            $aiRows = collect($l['changes'])->reject(fn ($c) => $c['kind'] === 'same')->keys()->all();
+                            $sameRows = collect($l['changes'])->where('kind', 'same')->keys()->all();
+                            $otherRows = collect(\App\Http\Controllers\AiUpdateController::PEOPLE_FIELDS)->reject(fn ($f) => isset($l['changes'][$f]))->values()->all();
+                            $row = function ($f, $c) use ($i, $l, $can, $isDate, $plabel, $kindBadge) {
+                                $val = $c['value'] ?? '';
+                                $cur = $l['current'][$f] ?? '';
+                                $checked = $c && in_array($c['kind'], ['fill', 'fix', 'renew'], true);
+                                return ['f' => $f, 'label' => $plabel[$f] ?? \App\Services\AiAssistant\AiAccuracy::label($f), 'cur' => $cur, 'val' => $val, 'c' => $c, 'checked' => $checked, 'date' => $isDate($f)];
+                            };
+                        @endphp
+                        <table class="table table-sm align-middle mb-1 ai-people-fields">
+                            <thead><tr><th style="width:2rem"></th><th>{{ __('Field') }}</th><th>{{ __('Now in system') }}</th><th>{{ __('Value to save (you can edit)') }}</th><th></th></tr></thead>
+                            <tbody>
+                            @foreach ($aiRows as $f)
+                                @php $r = $row($f, $l['changes'][$f]); @endphp
+                                <tr class="{{ $r['c']['kind'] === 'conflict' ? 'table-danger' : ($r['c']['kind'] === 'renew' ? 'table-success' : '') }}">
+                                    <td>@if ($can)<input type="checkbox" class="form-check-input ai-pick" name="line[{{ $i }}][pick][{{ $f }}]" value="1" @checked($r['checked'])>@endif</td>
+                                    <td>{{ $r['label'] }}</td>
+                                    <td class="text-muted">{{ $r['cur'] !== '' ? $r['cur'] : '—' }}</td>
+                                    <td>@if ($can)<input type="{{ $r['date'] ? 'date' : 'text' }}" data-aidv-field="{{ $f }}" class="form-control form-control-sm ai-val {{ ! empty($r['c']['unsure']) ? 'border-warning' : '' }}" name="line[{{ $i }}][val][{{ $f }}]" value="{{ $r['val'] }}">@else<b>{{ $r['c']['new'] }}</b>@endif</td>
+                                    <td><span class="badge {{ $kindBadge[$r['c']['kind']][0] }}">{{ $kindBadge[$r['c']['kind']][1] }}</span>@if (! empty($r['c']['unsure'])) <span class="badge bg-warning text-dark">{{ __('unsure') }}</span>@endif</td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                        @if ($sameRows)<div class="small text-muted mb-1">{{ __(':n field(s) already correct.', ['n' => count($sameRows)]) }}</div>@endif
+                        @if ($can)
+                            <details class="mb-2"><summary class="small text-primary">{{ __('Other fields you can fill in (:n) — the AI learns where the value is in the document', ['n' => count($otherRows) + count($sameRows)]) }}</summary>
+                                <table class="table table-sm align-middle mb-0 ai-people-fields"><tbody>
+                                @foreach (array_merge($sameRows, $otherRows) as $f)
+                                    @php $r = $row($f, null); @endphp
+                                    <tr>
+                                        <td style="width:2rem"><input type="checkbox" class="form-check-input ai-pick" name="line[{{ $i }}][pick][{{ $f }}]" value="1"></td>
+                                        <td>{{ $r['label'] }}</td>
+                                        <td class="text-muted">{{ $r['cur'] !== '' ? $r['cur'] : '—' }}</td>
+                                        <td><input type="{{ $r['date'] ? 'date' : 'text' }}" data-aidv-field="{{ $f }}" class="form-control form-control-sm ai-val" name="line[{{ $i }}][val][{{ $f }}]" value="" placeholder="{{ $r['cur'] !== '' ? __('Leave empty to keep') : '' }}"></td>
+                                        <td></td>
+                                    </tr>
+                                @endforeach
+                                </tbody></table>
+                            </details>
+                        @endif
+                    @elseif ($p && $l['changes'])
                         <table class="table table-sm align-middle mb-2">
                             <thead><tr><th></th><th>{{ __('Field') }}</th><th>{{ __('Now in system') }}</th><th>{{ __('From the document') }}</th><th></th></tr></thead>
                             <tbody>
                             @foreach ($l['changes'] as $f => $c)
                                 @continue($c['kind'] === 'same')
-                                <tr class="{{ $c['kind'] === 'conflict' ? 'table-danger' : '' }}">
-                                    <td>@if ($can)<input type="checkbox" class="form-check-input" name="line[{{ $i }}][pick][{{ $f }}]" value="1" @checked(in_array($c['kind'], ['fill', 'fix'], true))>@endif</td>
-                                    <td>{{ $plabel[$f] ?? $f }}</td>
+                                <tr class="{{ $c['kind'] === 'conflict' ? 'table-danger' : ($c['kind'] === 'renew' ? 'table-success' : '') }}">
+                                    <td>@if ($can)<input type="checkbox" class="form-check-input" name="line[{{ $i }}][pick][{{ $f }}]" value="1" @checked(in_array($c['kind'], ['fill', 'fix', 'renew'], true))>@endif</td>
+                                    <td>{{ $plabel[$f] ?? \App\Services\AiAssistant\AiAccuracy::label($f) }}</td>
                                     <td class="text-muted">{{ $c['old'] !== '' ? $c['old'] : '—' }}</td>
                                     <td class="fw-semibold {{ ! empty($c['unsure']) ? 'bg-warning-subtle' : '' }}">{{ $c['new'] }}</td>
                                     <td><span class="badge {{ $kindBadge[$c['kind']][0] }}">{{ $kindBadge[$c['kind']][1] }}</span></td>
@@ -327,21 +373,51 @@
                         @php $same = collect($l['changes'])->where('kind', 'same')->count(); @endphp
                         @if ($same)<div class="small text-muted mb-2">{{ __(':n field(s) already correct.', ['n' => $same]) }}</div>@endif
                     @endif
+                    @if ($p && isset($l['images']) && $l['images'])
+                        {{-- 2026-12-10: แต่ละรูปเลือกช่องเองได้ (ค่าเริ่มต้น = ช่องที่ AI วาง) · ย้ายช่อง = AI จำไว้ครั้งหน้า --}}
+                        <div class="small fw-semibold mt-2">{{ __('Files — check each page goes to the right slot') }}</div>
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                        @foreach ($l['images'] as $k => $im)
+                            <div class="border rounded p-1 text-center" style="width: 150px">
+                                <a href="{{ route('ai-updates.file', [$job, $im['img']]) }}" data-aidv="{{ route('ai-updates.file', [$job, $im['img']]) }}" data-aidv-key="{{ $im['img'] }}" data-aidv-label="{{ $l['file'] }} · {{ $im['slot'] ? ($slots[$im['slot']] ?? $im['slot']) : __('not placed') }}"><img src="{{ route('ai-updates.file', [$job, preg_replace('/\.jpg$/', '-t.jpg', $im['img'])]) }}" onerror="this.onerror=null;this.src=this.parentNode.href" style="height:90px;max-width:140px;object-fit:contain" class="d-block mx-auto"></a>
+                                @if ($can)
+                                    <select class="form-select form-select-sm mt-1" name="line[{{ $i }}][place][{{ $k }}]" style="font-size:11px">
+                                        <option value="">{{ __('— Do not attach —') }}</option>
+                                        @foreach ($slots as $sk => $sl)<option value="{{ $sk }}" @selected($im['slot'] === $sk)>{{ $sl }}</option>@endforeach
+                                    </select>
+                                @else <div class="small">{{ $im['slot'] ? ($slots[$im['slot']] ?? $im['slot']) : '—' }}</div> @endif
+                            </div>
+                        @endforeach
+                        </div>
+                        @if ($can && ! empty($l['filled_slots']))
+                            <div class="small text-muted mb-1">{{ __('If a page goes into a slot that already has a file:') }}</div>
+                            @foreach ($l['filled_slots'] as $fs)
+                                @php $rep = in_array($fs, $l['replace_slots'] ?? [], true); @endphp
+                                <div class="small d-flex gap-2 align-items-center"><span style="min-width: 14rem">{{ $slots[$fs] ?? $fs }}</span>
+                                    <label><input type="radio" name="line[{{ $i }}][mode][{{ $fs }}]" value="append" @checked(! $rep)> {{ __('Add to it') }}</label>
+                                    <label><input type="radio" name="line[{{ $i }}][mode][{{ $fs }}]" value="replace" @checked($rep)> {{ __('Replace') }}</label>
+                                    @if ($rep)<span class="badge bg-success">{{ __('Newer document') }}</span>@endif
+                                </div>
+                            @endforeach
+                        @endif
+                    @else
                     @if ($p && $l['slots'])
                         <div class="small fw-semibold">{{ __('Attach files') }}</div>
                         @foreach ($l['slots'] as $slot => $imgs)
                             @php $has = in_array($slot, $l['filled_slots'] ?? [], true); @endphp
                             <div class="d-flex flex-wrap gap-2 align-items-center small mb-1">
-                                @if ($can)<input type="checkbox" class="form-check-input" name="line[{{ $i }}][attach][{{ $slot }}]" value="1" @checked(! $has)>@endif
+                                @if ($can)<input type="checkbox" class="form-check-input" name="line[{{ $i }}][attach][{{ $slot }}]" value="1" @checked(! $has || in_array($slot, $l['replace_slots'] ?? [], true))>@endif
                                 <span>{{ $slots[$slot] ?? $slot }} ({{ count($imgs) }})</span>
                                 @foreach (array_slice($imgs, 0, 3) as $img)<a href="{{ route('ai-updates.file', [$job, $img]) }}" target="_blank"><img src="{{ route('ai-updates.file', [$job, preg_replace('/\.jpg$/', '-t.jpg', $img)]) }}" onerror="this.onerror=null;this.src=this.parentNode.href" style="height:40px" class="border rounded"></a>@endforeach
+                                @php $rep = in_array($slot, $l['replace_slots'] ?? [], true); @endphp
                                 @if ($has && $can)
-                                    <span class="text-danger">{{ __('This slot already has a file:') }}</span>
-                                    <label><input type="radio" name="line[{{ $i }}][mode][{{ $slot }}]" value="replace"> {{ __('Replace') }}</label>
+                                    <span class="{{ $rep ? 'text-success' : 'text-danger' }}">{{ $rep ? __('Newer document — replace the old file?') : __('This slot already has a file:') }}</span>
+                                    <label><input type="radio" name="line[{{ $i }}][mode][{{ $slot }}]" value="replace" @checked($rep)> {{ __('Replace') }}</label>
                                     <label><input type="radio" name="line[{{ $i }}][mode][{{ $slot }}]" value="append"> {{ __('Add to it') }}</label>
                                 @endif
                             </div>
                         @endforeach
+                    @endif
                     @endif
                 </div>
             </div>
@@ -350,6 +426,14 @@
             <button type="button" class="btn btn-success" id="aiPeopleSave"><i class="bi bi-save"></i> {{ __('Save ticked items') }}</button>
         @endif
     </form>
+    @php $notFound = $job->kind === 'people' ? collect($job->plan['lines'] ?? [])->where('level', 'none')->count() : 0; @endphp
+    @if ($notFound && \App\Services\AiAssistant\DocsHub::canCreate(auth()->user()))
+        {{-- คนที่ไม่พบในระบบ → ไปหน้าสร้างลูกจ้างจากเอกสาร (ใช้ผลอ่านเดิม) --}}
+        <form method="POST" action="{{ route('ai-updates.people-to-create', $job) }}" class="mt-3">@csrf
+            <button class="btn btn-outline-primary"><i class="bi bi-person-plus"></i> {{ __('Create the :n person(s) not found as new employees', ['n' => $notFound]) }}</button>
+            <span class="small text-muted ms-2">{{ __('Opens "Create employees from documents" with what the AI already read — no second reading.') }}</span>
+        </form>
+    @endif
 @endif
 
 {{-- ───────── ฝ่ายการเงิน: สลิป ↔ ใบเสร็จ (รายงานอย่างเดียว) ───────── --}}
@@ -414,6 +498,7 @@
         @if ($job->user_id === auth()->id() || auth()->user()->hasRole('super-admin'))<button type="button" class="btn btn-outline-danger btn-sm" id="aiUpdDelBtn"><i class="bi bi-trash"></i> {{ __('Delete this job') }}</button>@endif
     </form>
 </div>
+@include('partials._ai_doc_viewer')
 @endsection
 
 @push('scripts')
@@ -445,6 +530,24 @@ confirmSubmit('aiDocsSave', 'aiDocsApply', @json(__('Fill in the request numbers
     return true;
 });
 confirmSubmit('aiPeopleSave', 'aiPeopleApply', @json(__('Save the ticked items to the employees now?')));
+// แผงดูเอกสาร: ช่องที่กรอกตอนเปิดดูหน้าเอกสาร → ส่งไปกับฟอร์มว่าดูจากหน้าไหน (ให้ AI เรียนรู้ได้ตรงหน้า)
+document.addEventListener('input', () => {
+    const form = document.getElementById('aiPeopleApply'), seen = window.aiDocViewer?.seen || {};
+    if (!form) return;
+    for (const [scope, fields] of Object.entries(seen)) {
+        for (const [f, key] of Object.entries(fields)) {
+            const name = `line[${scope}][seen][${f}]`;
+            let h = form.querySelector(`input[type=hidden][name="${name}"]`);
+            if (!h) { h = document.createElement('input'); h.type = 'hidden'; h.name = name; form.appendChild(h); }
+            h.value = key;
+        }
+    }
+});
+// แก้ค่าในช่องกรอก = ติ๊กช่องนั้นให้อัตโนมัติ (ลบจนว่าง = เอาติ๊กออก)
+document.querySelectorAll('.ai-people-fields .ai-val').forEach(el => el.addEventListener('input', () => {
+    const cb = el.closest('tr')?.querySelector('.ai-pick');
+    if (cb) cb.checked = el.value.trim() !== '';
+}));
 confirmSubmit('aiWfSave', 'aiWfApply', @json(($job->options['action'] ?? '') === 'tick' ? __('Tick these steps on the Workflow cards now?') : __('Save the ticked appointments to the Workflow cards now?')));
 confirmSubmit('aiUpdDelBtn', 'aiUpdDel', @json(__('Delete this job? Data already saved to employees stays.')));
 </script>

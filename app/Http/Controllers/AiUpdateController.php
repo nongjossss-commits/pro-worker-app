@@ -12,6 +12,8 @@ use App\Models\Employer;
 use App\Models\ProductionItem;
 use App\Models\ResolutionTab;
 use App\Models\WorkType;
+use App\Services\AiAssistant\AiAccuracy;
+use App\Services\AiAssistant\AiFieldLearn;
 use App\Services\AiAssistant\CardMatcher;
 use App\Services\AiAssistant\ReceiptKind;
 use App\Services\AiAssistant\DocDraft;
@@ -116,7 +118,11 @@ class AiUpdateController extends Controller
     public function show(AiUpdateJob $job)
     {
         $this->mine($job);
-        if (in_array($job->kind, ['docs', 'people', 'finance'], true) && $job->status === 'queued') {
+        // ใบเสนอที่วางแผนไว้ก่อนมีหน้าแก้ได้ทุกช่อง (2026-12-10) → วางแผนใหม่จากผลอ่านเดิม ยังไม่มีอะไรถูกบันทึก
+        if ($job->kind === 'people' && $job->status === 'planned' && $job->docJob && ! array_key_exists('images', $job->plan['lines'][0] ?? ['images' => 1])) {
+            $this->planPeople($job, $job->docJob);
+        }
+                if (in_array($job->kind, ['docs', 'people', 'finance'], true) && $job->status === 'queued') {
             $doc = $job->docJob;
             if ($doc && $doc->status === 'done' && $job->kind === 'finance') {
                 // รายงานอย่างเดียว: จบที่ "done" ทันที (ไม่มีอะไรให้บันทึก)
@@ -410,7 +416,100 @@ class AiUpdateController extends Controller
 
     /** ช่องที่อัปเดตจากเอกสารของลูกจ้างได้ (อ่านจาก MRZ/บัตร/เอกสารราชการ) */
     public const PEOPLE_FIELDS = ['employeePassport', 'passportType', 'passportExpiryDate', 'employeeDob', 'employeeNationality', 'visaExpiryDate',
-        'employeeWorkPermit', 'workPermitExpiryDate', 'employee_id_number', 'pinkCardNo', 'name_list_number', 'employeeNameTh', 'job_title'];
+        'employeeWorkPermit', 'workPermitExpiryDate', 'employee_id_number', 'pinkCardNo', 'name_list_number', 'employeeNameTh', 'job_title',
+        // 2026-12-10: ทุกช่องที่ตัวอ่านเอกสารอ่านได้ (เอกสารมาเพิ่มทีหลัง → เติมได้ครบ)
+        'name_suffix', 'father_name', 'mother_name', 'height', 'weight', 'employeePhone', 'passport_issue_date', 'passport_issue_place',
+        'visaType', 'visa_issue_place', 'visaEndorsementNo', 'visaEndorsementDate', 'department', 'startDate', 'employer_employee_id',
+        'workPermitIssueDate', 'ninetyDayReportDate', 'tax_id_number', 'social_security_number'];
+
+    /**
+     * เอกสารชุดเดียวกัน (2026-12-10): ถ้าเอกสารที่ส่งมาใหม่ "หมดอายุช้ากว่า" ของในระบบ = เล่ม/ใบใหม่ (ต่ออายุแล้ว)
+     * → ช่องในชุดนั้นที่ต่างจากของเดิม เสนอ "แทนด้วยของใหม่" (ติ๊กไว้ให้) และไฟล์ช่องนั้นเสนอ "แทนที่"
+     * ถ้าหมดอายุก่อนของในระบบ = เอกสารเก่า → ไม่ติ๊ก
+     */
+    public const DOC_GROUPS = [
+        'passport' => ['expiry' => 'passportExpiryDate', 'slot' => 'employee_doc_1',
+            'fields' => ['employeePassport', 'passportExpiryDate', 'passport_issue_date', 'passport_issue_place', 'passportType']],
+        'visa' => ['expiry' => 'visaExpiryDate', 'slot' => 'employee_doc_2',
+            'fields' => ['visaExpiryDate', 'visaType', 'visa_issue_place', 'visaEndorsementNo', 'visaEndorsementDate']],
+        'work_permit' => ['expiry' => 'workPermitExpiryDate', 'slot' => 'employee_doc_4',
+            'fields' => ['employeeWorkPermit', 'workPermitExpiryDate', 'workPermitIssueDate', 'pinkCardNo']],
+        'ninety_day' => ['expiry' => 'ninetyDayReportDate', 'slot' => 'employee_doc_6', 'fields' => ['ninetyDayReportDate']],
+    ];
+
+    /** เทียบชุดเอกสาร: ใหม่กว่า → renew (ติ๊ก) · เก่ากว่า → older (ไม่ติ๊ก) · คืนช่องไฟล์ที่ควร "แทนที่" */
+    public static function renewals(array &$changes): array
+    {
+        $replace = [];
+        foreach (self::DOC_GROUPS as $g) {
+            $c = $changes[$g['expiry']] ?? null;
+            if (! $c || $c['kind'] !== 'conflict' || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $c['value'])) {
+                continue;
+            }
+            $old = SheetUpdatePlan::canon($g['expiry'], $c['old']);
+            if (! $old) {
+                continue;
+            }
+            $newer = $c['value'] > $old;
+            foreach ($g['fields'] as $f) {
+                if (isset($changes[$f]) && $changes[$f]['kind'] === 'conflict') {
+                    $changes[$f]['kind'] = $newer ? 'renew' : 'older';
+                }
+            }
+            if ($newer) {
+                $replace[] = $g['slot'] === 'employee_doc_4' ? (DocDraft::workPermitSlot() ?? 'employee_doc_4') : $g['slot'];   // ช่องบัตร/ใบอนุญาตที่ตั้งชื่อไว้
+            }
+        }
+
+        return $replace;
+    }
+
+    /** ส่งเอกสารเพิ่มเติมของลูกจ้างที่มีอยู่แล้ว (หน้า "อัปเดตข้อมูลด้วย AI") — ไม่ต้องเลือกนายจ้าง / เมนู */
+    public function storePeople(Request $request)
+    {
+        $data = $request->validate([
+            'files' => 'required|array|min:1|max:20',
+            'files.*' => 'file|mimes:pdf,jpg,jpeg,png|max:40960',
+            'employer_id' => 'nullable|integer',
+        ]);
+        if (! empty($data['employer_id'])) {
+            TenantGuard::employerOrAbort($data['employer_id']);
+        }
+        $doc = AiDocJob::create(['user_id' => Auth::id(), 'employer_id' => $data['employer_id'] ?? null, 'status' => 'uploading', 'purpose' => 'update', 'inputs' => []]);
+        $inputs = [];
+        foreach ($request->file('files') as $i => $f) {
+            $name = Str::limit(preg_replace('/[^\pL\pN ._\-()]+/u', '_', $f->getClientOriginalName()), 150, '');
+            $inputs[] = ['name' => $name, 'size' => $f->getSize(),
+                'path' => $f->storeAs($doc->dir('in'), $i.'-'.Str::random(6).'.'.strtolower($f->getClientOriginalExtension()), AiDocJob::DISK)];
+        }
+        $doc->update(['inputs' => $inputs, 'status' => 'queued']);
+        $job = AiUpdateJob::create(['user_id' => Auth::id(), 'employer_id' => $data['employer_id'] ?? null, 'kind' => 'people', 'status' => 'queued',
+            'file_name' => count($inputs) === 1 ? $inputs[0]['name'] : __(':n file(s)', ['n' => count($inputs)]), 'ai_doc_job_id' => $doc->id, 'options' => []]);
+        ActivityLogHelper::logAction('upload', 'ผู้ช่วย AI: ส่งเอกสารเพิ่มเติมของลูกจ้างที่มีอยู่ '.count($inputs).' ไฟล์', null, null, ['ai_update_job_id' => $job->id]);
+
+        return redirect()->route('ai-updates.show', $job);
+    }
+
+    /** คนที่หาไม่เจอในระบบ → ส่งไปหน้า "สร้างลูกจ้างจากเอกสาร" (ใช้ผลอ่านเดิม ไม่ต้องอ่านใหม่) */
+    public function peopleToCreate(AiUpdateJob $job)
+    {
+        $this->mine($job);
+        abort_unless($job->kind === 'people' && $job->docJob && $job->docJob->status === 'done', 409);
+        abort_unless(DocsHub::canCreate(Auth::user()), 403);
+        $files = collect($job->plan['lines'] ?? [])->where('level', 'none')->pluck('file')->all();
+        abort_if(! $files, 422, __('Everyone was found in the system.'));
+        $src = $job->docJob;
+        $set = AiDocJob::create(['user_id' => Auth::id(), 'employer_id' => $job->employer_id ?? $src->employer_id, 'status' => 'done', 'purpose' => 'create',
+            'inputs' => collect($src->inputs ?? [])->whereIn('name', $files)->values()->all(),
+            'result' => ['files' => collect($src->result['files'] ?? [])->whereIn('file', $files)->values()->all()] + array_diff_key($src->result ?? [], ['files' => 1])]);
+        $disk = Storage::disk(AiDocJob::DISK);
+        foreach ($disk->allFiles($src->dir('out')) as $f) {
+            $disk->copy($f, $set->dir('out').substr($f, strlen($src->dir('out'))));
+        }
+        ActivityLogHelper::logAction('create', 'ผู้ช่วย AI: ส่ง '.count($files).' คนที่ไม่พบในระบบไปสร้างเป็นลูกจ้างใหม่', null, null, ['ai_update_job_id' => $job->id, 'ai_doc_job_id' => $set->id]);
+
+        return redirect()->route('ai-docs.show', $set);
+    }
 
     private const PEOPLE_KEYS = ['employeePassport', 'employeeWorkPermit', 'employee_id_number', 'pinkCardNo', 'name_list_number'];
 
@@ -436,7 +535,14 @@ class AiUpdateController extends Controller
                         'unsure' => in_array($field, $d['unsure'], true)];
                 }
                 $line['filled_slots'] = collect(DocDraft::slots())->keys()->filter(fn ($k) => ! empty($e->{$k}))->values()->all();
+                $line['replace_slots'] = self::renewals($line['changes']);   // เอกสารเล่มใหม่ → ติ๊กแทนค่าเดิม + เสนอแทนที่ไฟล์
+                // 2026-12-10: ค่าทุกช่องตอนวางแผน (ให้คนกรอกช่องที่ AI ไม่ได้เติมได้ + ตรวจซ้ำตอนบันทึก) และค่าที่ AI อ่านได้ (ไว้เรียนรู้จากที่คนแก้)
+                $line['current'] = collect(self::PEOPLE_FIELDS)->mapWithKeys(fn ($f) => [$f => $e->{$f} instanceof \DateTimeInterface ? $e->{$f}->format('Y-m-d') : (string) ($e->{$f} ?? '')])->all();
             }
+            $line['ai'] = $x;
+            // ทุกรูปที่ใช้ได้ + ช่องที่ AI วาง (คนย้ายช่องได้ / ไม่แนบก็ได้) · หน้าที่ AI ไม่ได้วาง = ไม่แนบ แต่เลือกช่องเองได้
+            $line['images'] = collect($d['slots'])->flatMap(fn ($imgs, $slot) => collect($imgs)->map(fn ($img) => ['img' => $img, 'slot' => $slot]))
+                ->merge(collect($d['loose'] ?? [])->map(fn ($p) => ['img' => $p['image'], 'slot' => null, 'type' => $p['type'] ?? null]))->values()->all();
             $lines[] = $line;
         }
         $job->update(['status' => 'planned', 'plan' => ['lines' => $lines]]);
@@ -486,9 +592,12 @@ class AiUpdateController extends Controller
         abort_unless(in_array($job->kind, ['people', 'batch'], true) && $job->status === 'planned', 409);
         $in = (array) $request->input('line', []);
         $slots = DocDraft::slots();
+        $docFiles = collect($job->docJob->result['files'] ?? []);
         $done = [];
         $errors = [];
         $skipped = 0;
+        $learned = ['fields' => 0, 'slots' => 0];
+        $checks = [];
         foreach ($job->plan['lines'] as $i => $l) {
             $want = $in[$i] ?? [];
             if (! $l['employee_id'] || ! in_array($l['level'], ['certain', 'probable'], true)) {
@@ -501,26 +610,67 @@ class AiUpdateController extends Controller
             if (! $e) {
                 continue;
             }
+            // ── ช่องข้อมูล: ค่าที่คนเห็น/แก้ในช่องกรอก (ไม่มีช่องกรอก = ใช้ค่าที่ AI เสนอ) · ทุกช่องตรวจซ้ำว่าค่าในระบบยังเหมือนตอนวางแผน
             $changed = [];
-            foreach ($l['changes'] as $field => $c) {
-                if (empty($want['pick'][$field]) || ! in_array($c['kind'], ['fill', 'conflict', 'fix'], true)) {
+            $final = [];
+            $fieldsShown = array_unique(array_merge(array_keys($l['changes'] ?? []), $job->kind === 'people' ? self::PEOPLE_FIELDS : []));
+            foreach ($fieldsShown as $field) {
+                if (empty($want['pick'][$field])) {
                     continue;
                 }
-                $now = SheetUpdatePlan::canon($field, $e->{$field} ?? '');
-                if (($c['kind'] === 'fill' && $now !== '') || (in_array($c['kind'], ['conflict', 'fix'], true) && $now !== SheetUpdatePlan::canon($field, $c['old']))) {
-                    $skipped++;
+                $c = $l['changes'][$field] ?? null;
+                if ($c && ! in_array($c['kind'], ['fill', 'conflict', 'fix', 'renew', 'older'], true) && ! isset($want['val'][$field])) {
+                    continue;
+                }
+                $val = isset($want['val'][$field]) ? trim((string) $want['val'][$field]) : (string) ($c['value'] ?? '');
+                if ($val === '') {
+                    continue;                                          // ไม่ลบข้อมูลเดิม
+                }
+                if (in_array($field, AiFieldLearn::DATE_FIELDS, true)) {
+                    $val = SheetMapper::date($val) ?? '';
+                    if ($val === '') {
+                        $errors[] = $e->employeeNameEn.': '.AiAccuracy::label($field).' — '.__('date not understood');
+
+                        continue;
+                    }
+                }
+                $before = array_key_exists($field, $l['current'] ?? []) ? $l['current'][$field] : ($c['old'] ?? '');
+                $now = SheetUpdatePlan::canon($field, $e->{$field} instanceof \DateTimeInterface ? $e->{$field}->format('Y-m-d') : ($e->{$field} ?? ''));
+                if ($now !== SheetUpdatePlan::canon($field, $before)) {
+                    $skipped++;                                        // มีคนแก้ช่องนี้ไปแล้วหลังวางแผน → ไม่ทับ
 
                     continue;
                 }
-                $changed[$field] = ['old' => $e->{$field} instanceof \DateTimeInterface ? $e->{$field}->format('Y-m-d') : $e->{$field}, 'new' => $c['value']];
-                $e->{$field} = $c['value'];
+                $raw = $e->{$field} instanceof \DateTimeInterface ? $e->{$field}->format('Y-m-d') : (string) ($e->{$field} ?? '');
+                if ($raw === $val || (($c['kind'] ?? '') !== 'fix' && $now === SheetUpdatePlan::canon($field, $val))) {
+                    continue;                                          // ตรงอยู่แล้ว (ยกเว้นแปลง พ.ศ. → ค.ศ. ที่ค่าเทียบเท่ากันแต่เก็บต่างกัน)
+                }
+                $changed[$field] = ['old' => $e->{$field} instanceof \DateTimeInterface ? $e->{$field}->format('Y-m-d') : $e->{$field}, 'new' => $val];
+                $e->{$field} = $val;
+                $final[$field] = $val;
             }
             if ($changed) {
                 $e->save();
             }
+            // ── ไฟล์: แต่ละรูปไปช่องที่คนเลือก (ค่าเริ่มต้น = ช่องที่ AI วาง) · ช่องที่มีไฟล์แล้ว: แทนที่ / เพิ่มเข้าไป
+            $place = [];
+            if (isset($want['place']) && is_array($want['place'])) {
+                foreach ($l['images'] ?? [] as $k => $im) {
+                    $to = (string) ($want['place'][$k] ?? '');
+                    if ($to !== '' && isset($slots[$to])) {
+                        $place[$to][] = $im['img'];
+                    }
+                }
+            } else {
+                foreach ($l['slots'] as $slot => $images) {
+                    if (! empty($want['attach'][$slot])) {
+                        $place[$slot] = $images;
+                    }
+                }
+            }
             $attached = [];
-            foreach ($l['slots'] as $slot => $images) {
-                if (empty($want['attach'][$slot]) || ! isset($slots[$slot]) || ! $images) {
+            foreach ($place as $slot => $images) {
+                if (! isset($slots[$slot]) || ! $images) {
                     continue;
                 }
                 $mode = $want['mode'][$slot] ?? '';
@@ -533,16 +683,45 @@ class AiUpdateController extends Controller
                     $attached[$slot] = $mode ?: 'new';
                 }
             }
+            // ── เรียนรู้จากที่คนแก้ (เฉพาะงานจากเอกสาร)
+            $file = $docFiles->firstWhere('file', $l['file']);
+            if ($job->kind === 'people' && $file) {
+                foreach ($final as $field => $val) {
+                    $ai = (string) ($l['ai'][$field] ?? '');
+                    $seenImg = is_string($want['seen'][$field] ?? null) ? $want['seen'][$field] : null;   // หน้าที่เปิดดูอยู่ตอนกรอก (แผงดูเอกสาร)
+                    if (SheetUpdatePlan::canon($field, $ai) !== SheetUpdatePlan::canon($field, $val) && AiFieldLearn::learnField($job->docJob, $file, $field, $val, $seenImg)) {
+                        $learned['fields']++;
+                    }
+                }
+                if (isset($want['place']) && is_array($want['place'])) {
+                    foreach ($l['images'] ?? [] as $k => $im) {
+                        $to = (string) ($want['place'][$k] ?? '');
+                        if ($to !== (string) ($im['slot'] ?? '') && AiFieldLearn::learnSlot($job->docJob, $file, $im['img'], $to !== '' ? $to : 'loose')) {
+                            $learned['slots']++;
+                        }
+                    }
+                }
+                // ความแม่นของ AI: เฉพาะช่องที่คนติ๊กบันทึก — ค่าที่ AI เสนอ เทียบกับค่าที่คนบันทึกจริง
+                $keys = array_keys(array_filter((array) ($want['pick'] ?? [])));
+                $aiV = collect($keys)->mapWithKeys(fn ($k) => [$k => (string) ($l['ai'][$k] ?? '')])->all();
+                $finV = collect($keys)->mapWithKeys(fn ($k) => [$k => (string) ($final[$k] ?? ($l['ai'][$k] ?? ''))])->all();
+                $checks[$l['file']] = AiAccuracy::compare($aiV, $finV);
+            }
             if ($changed || $attached) {
                 ActivityLogHelper::logAction('update', ($job->kind === 'batch' ? 'ผู้ช่วย AI: แก้ข้อมูลเป็นชุด (สั่งผ่านแชท) ' : 'ผู้ช่วย AI: อัปเดตจากเอกสารของลูกจ้าง ('.$l['file'].') ').$e->employeeNameEn, Employee::class, $e->id,
                     ['ai_update_job_id' => $job->id, 'changes' => $changed, 'attached' => $attached, 'match' => $l['level']]);
                 $done[] = ['employee_id' => $e->id, 'changes' => $changed, 'attached' => $attached];
             }
         }
-        $job->update(['status' => 'done', 'applied_at' => now(), 'applied_by' => Auth::id(), 'result' => ['updated' => $done, 'skipped' => $skipped, 'errors' => $errors]]);
+        $job->update(['status' => 'done', 'applied_at' => now(), 'applied_by' => Auth::id(),
+            'result' => ['updated' => $done, 'skipped' => $skipped, 'errors' => $errors, 'learned' => $learned, 'checks' => $checks]]);
         DocsHub::forget();
+        $msg = __(':n employee(s) updated.', ['n' => count($done)]);
+        if ($learned['fields'] || $learned['slots']) {
+            $msg .= ' '.__('The AI learned from your corrections: :f field(s), :s file placement(s).', ['f' => $learned['fields'], 's' => $learned['slots']]);
+        }
 
-        return redirect()->route('ai-updates.show', $job)->with('success', __(':n employee(s) updated.', ['n' => count($done)]));
+        return redirect()->route('ai-updates.show', $job)->with('success', $msg);
     }
 
     /** วันนัดในการ์ด Workflow ที่สั่งผ่านแชท — บันทึกเฉพาะที่ติ๊ก และเฉพาะการ์ดที่ค่ายังเหมือนตอนเสนอ (2026-12-10) */

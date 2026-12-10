@@ -169,6 +169,8 @@ class AiDocController extends Controller
             'destination' => 'nullable|in:employees,workflow,pre_production,registration,renewal',
             'work_type_id' => 'nullable|integer|exists:work_types,id',
             'tab_id' => 'nullable|integer|exists:resolution_tabs,id',
+            'seen' => 'nullable|array',                                    // ช่อง → หน้าเอกสารที่เปิดดูอยู่ตอนกรอก (แผงดูเอกสาร)
+            'seen.*' => 'nullable|string|max:200',
         ]);
         // ปลายทาง (2026-12-09): ค่าจากหน้าการ์ดร่าง หรือที่สั่งไว้ตอนส่งไฟล์ (แชท) · ไม่ระบุ = ข้อมูลลูกจ้างอย่างเดียว
         $dest = $in['destination'] ?? ($job->options['destination'] ?? 'employees');
@@ -276,6 +278,19 @@ class AiDocController extends Controller
         $done[$in['file']] = $created->id;
         $approvals = $job->approvals ?? [];
         $approvals[$in['file']] = ['by' => Auth::id(), 'name' => Auth::user()->name, 'at' => now()->toDateTimeString(), 'destination' => $dest, 'placed' => $placed];
+        // ความแม่นของ AI: ค่าที่ AI อ่านได้ เทียบกับค่าที่คนกดยืนยันจริง ทีละช่อง
+        $srcFile = collect($job->result['files'] ?? [])->firstWhere('file', $in['file']);
+        if ($srcFile) {
+            $aiFields = array_intersect_key(DocDraft::build($srcFile)['fields'] ?? [], array_flip($allowed));
+            $approvals[$in['file']]['check'] = \App\Services\AiAssistant\AiAccuracy::compare($aiFields, $fields);
+            $approvals[$in['file']]['pages'] = count($srcFile['pages'] ?? []);
+            // ช่องที่คนกรอก/แก้เอง → AI จำว่าค่านั้นอยู่ตรงไหนในเอกสาร (2026-12-10)
+            foreach ($fields as $f => $v) {
+                if (is_scalar($v) && \App\Services\AiAssistant\SheetUpdatePlan::canon($f, $aiFields[$f] ?? '') !== \App\Services\AiAssistant\SheetUpdatePlan::canon($f, $v)) {
+                    \App\Services\AiAssistant\AiFieldLearn::learnField($job, $srcFile, $f, (string) $v, $in['seen'][$f] ?? null);
+                }
+            }
+        }
         $all = count($done) >= count($job->inputs ?? []);
         $job->update(['created_employees' => $done, 'approvals' => $approvals] + ($all ? ['closed_at' => now(), 'closed_by' => Auth::id()] : []));
         DocsHub::forget();

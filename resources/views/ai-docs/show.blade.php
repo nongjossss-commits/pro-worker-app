@@ -75,7 +75,7 @@
 
         @foreach ($drafts as $i => $d)
             @php $done = ($job->created_employees ?? [])[$d['file']] ?? null; @endphp
-            <div class="card mb-4 ai-draft {{ $done ? 'border-success' : '' }}" data-index="{{ $i }}">
+            <div class="card mb-4 ai-draft {{ $done ? 'border-success' : '' }}" data-index="{{ $i }}" data-aidv-scope="{{ $i }}">
                 <div class="card-header d-flex flex-wrap gap-2 align-items-center">
                     <strong class="me-2">{{ $i + 1 }}. {{ $d['file'] }}</strong>
                     @if ($d['has_mrz'])
@@ -222,6 +222,7 @@
         @endforeach
     @endif
 </div>
+@include('partials._ai_doc_viewer')
 @endsection
 
 @push('scripts')
@@ -293,13 +294,14 @@
         const pageOf = {};
         d.pages.forEach(p => { pageOf[p.image] = p; (p.crops || []).forEach(c => pageOf[c.file] = p); });
         const state = { slots: JSON.parse(JSON.stringify(d.slots || {})), loose: d.loose.map(p => p.image) };
+        card.querySelectorAll('[data-f]').forEach(el => el.dataset.aidvField = el.dataset.f);   // แผงดูเอกสาร: จำว่ากรอกช่องไหนตอนดูหน้าไหน
         const slotBox = card.querySelector('.ai-slots'), looseBox = card.querySelector('.ai-loose');
 
         const tile = (path, where) => {
             const p = pageOf[path] || {}, type = p.type ? (LABEL[p.type] || p.type) : '';
             const opts = Object.entries(SLOTS).map(([k, l]) => `<option value="${k}" ${k === where ? 'disabled' : ''}>${esc(l)}</option>`).join('');
             return `<div class="border rounded p-1 bg-white ${p.warning ? 'border-danger' : ''}" style="width:150px">
-                <a href="${FILE_URL + path}" target="_blank"><img src="${FILE_URL + thumbOf(path)}" class="w-100" style="height:110px;object-fit:contain;background:#f1f3f5" loading="lazy"
+                <a href="${FILE_URL + path}" data-aidv="${FILE_URL + path}" data-aidv-key="${esc(path)}" data-aidv-label="${esc(d.file)} · ${T.page} ${p.page ?? '?'} · ${esc(type)}"><img src="${FILE_URL + thumbOf(path)}" class="w-100" style="height:110px;object-fit:contain;background:#f1f3f5" loading="lazy"
                     onerror="this.onerror=null;this.src='${FILE_URL + path}'"></a>
                 <div class="small text-truncate" title="${esc(type)}">${T.page} ${p.page ?? '?'} · ${esc(type)}</div>
                 ${p.learned_slot ? `<div class="small text-success" title="${esc(T.learnedTip)}"><i class="bi bi-mortarboard"></i> ${T.learned}</div>` : ''}
@@ -347,7 +349,7 @@
             btn.disabled = true; const old = btn.innerHTML; btn.innerHTML = `<span class="spinner-border spinner-border-sm"></span> ${T.saving}`;
             try {
                 const r = await fetch(CONFIRM_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': CSRF },
-                    body: JSON.stringify({ file: d.file, employer_id: +employer, fields, slots: state.slots, force, photo, ...destination() }) });
+                    body: JSON.stringify({ file: d.file, employer_id: +employer, fields, slots: state.slots, force, photo, ...destination(), seen: (window.aiDocViewer?.seen || {})[card.dataset.aidvScope] || {} }) });
                 const res = await r.json().catch(() => ({ message: r.statusText }));
                 if (res.ok) {
                     if (res.warning) appAlert(res.warning);
