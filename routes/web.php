@@ -135,6 +135,10 @@ Route::get('/dashboard', [App\Http\Controllers\DashboardController::class, 'inde
 Route::middleware('auth')->group(function () {
     Route::get('/preview', [PreviewController::class, 'show'])->name('global.preview');
     Route::post('/api/image-enhance', [\App\Http\Controllers\ImageEnhanceController::class, 'enhance'])->name('api.image-enhance');
+    // AI Enhance ผ่านการ์ดจอของเครื่อง AI ในออฟฟิศ (2026-12-10)
+    Route::post('/api/image-enhance/queue', [\App\Http\Controllers\ImageEnhanceController::class, 'queue'])->middleware('throttle:30,1')->name('api.image-enhance.queue');
+    Route::get('/api/image-enhance/{job}', [\App\Http\Controllers\ImageEnhanceController::class, 'status'])->whereNumber('job')->name('api.image-enhance.status');
+    Route::delete('/api/image-enhance/{job}', [\App\Http\Controllers\ImageEnhanceController::class, 'cancel'])->whereNumber('job')->name('api.image-enhance.cancel');
     // Profile routes from Breeze
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
@@ -1058,6 +1062,8 @@ Route::middleware(['auth', 'can:use-ai-assistant', 'permission:edit-employees'])
     Route::post('/excel', [$c, 'storeExcel'])->middleware('throttle:20,1')->name('excel');
     Route::post('/docs', [$c, 'storeDocs'])->middleware('throttle:20,1')->name('docs');
     Route::post('/slips', [$c, 'storeSlips'])->middleware('throttle:20,1')->name('slips');
+    Route::post('/people', [$c, 'storePeople'])->middleware('throttle:20,1')->name('people');
+    Route::post('/{job}/people-to-create', [$c, 'peopleToCreate'])->whereNumber('job')->middleware('throttle:20,1')->name('people-to-create');
     Route::get('/{job}', [$c, 'show'])->whereNumber('job')->name('show');
     Route::post('/{job}/sheet', [$c, 'sheetSwitch'])->whereNumber('job')->name('sheet');
     Route::post('/{job}/mapping', [$c, 'mapping'])->whereNumber('job')->name('mapping');
@@ -1074,6 +1080,7 @@ Route::middleware(['auth', 'can:use-ai-assistant', 'permission:edit-employees'])
     $c = \App\Http\Controllers\AiLearningController::class;
     Route::get('/', [$c, 'index'])->name('index');
     Route::post('/run', [$c, 'run'])->middleware('throttle:6,1')->name('run');
+    Route::post('/morning', [$c, 'morning'])->middleware('throttle:6,1')->name('morning');
     Route::post('/questions/{question}/answer', [$c, 'answer'])->whereNumber('question')->name('answer');
     Route::post('/questions/{question}/dismiss', [$c, 'dismiss'])->whereNumber('question')->name('dismiss');
     Route::post('/questions/{question}/reopen', [$c, 'reopen'])->whereNumber('question')->name('reopen');

@@ -712,18 +712,52 @@
 
                     const blob = await new Promise(resolve => tempCanvas.toBlob(resolve, 'image/jpeg', 0.95));
 
-                    // Send to AI endpoint
+                    // ส่งให้การ์ดจอของเครื่อง AI ในออฟฟิศก่อน (2026-12-10) — ไม่ออนไลน์/ไม่ทัน/พัง → ใช้วิธีเดิมบนเซิร์ฟเวอร์
+                    const ET = {{ \Illuminate\Support\Js::from(['sending' => __('Sending to the office AI computer (graphics card)...'), 'queue' => __('Waiting in line — the AI computer is busy reading other documents...'), 'working' => __('The graphics card is sharpening the photo...'), 'fallback' => __('The office AI computer is not available — using the server instead (may take 1-3 minutes)...'), 'cancelled' => __('Cancelled')]) }};
+                    const csrf = document.querySelector('meta[name="csrf-token"]').content;
+                    const sleep = ms => new Promise(r => setTimeout(r, ms));
+                    const token = currentCancellationToken = { cancelled: false, onCancel: null };
+                    let resultImage = null, hubDevice = null;
+                    try {
+                        const qf = new FormData();
+                        qf.append('image', blob, 'enhance.jpg');
+                        qf.append('upscale', '2');
+                        if (loadingText) loadingText.textContent = ET.sending;
+                        const qr = await fetch('/api/image-enhance/queue', { method: 'POST', headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' }, body: qf });
+                        const q = qr.ok ? await qr.json() : {};
+                        if (q.queued) {
+                            token.onCancel = () => fetch(q.status_url, { method: 'DELETE', headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' } });
+                            const until = Date.now() + (q.wait + 200) * 1000;
+                            while (!token.cancelled && Date.now() < until) {
+                                await sleep(1200);
+                                if (token.cancelled) break;
+                                const st = await fetch(q.status_url, { headers: { 'Accept': 'application/json' } }).then(r => r.json()).catch(() => ({}));
+                                if (st.status === 'done') { resultImage = st.image; hubDevice = st.device; break; }
+                                if (['timeout', 'failed', 'cancelled', 'delivered'].includes(st.status)) break;
+                                if (loadingText) loadingText.textContent = st.status === 'working' ? ET.working : (st.busy_docs || st.ahead ? ET.queue : ET.sending);
+                            }
+                        }
+                    } catch (e) {
+                        console.warn('AI hub enhance unavailable', e);
+                    }
+                    if (token.cancelled) throw new Error(ET.cancelled);
+
+                    if (!resultImage) {
+                    // วิธีเดิม: ทำบนเซิร์ฟเวอร์ (CPU)
+                    const ctrl = new AbortController();
+                    token.onCancel = () => ctrl.abort();
                     const formData = new FormData();
                     formData.append('image', blob, 'enhance.jpg');
                     formData.append('mode', 'auto');
                     formData.append('upscale', '2');
 
-                    if (loadingText) loadingText.textContent = 'AI กำลังประมวลผล... (อาจใช้เวลา 1-3 นาที)';
+                    if (loadingText) loadingText.textContent = ET.fallback;
 
                     const response = await fetch('/api/image-enhance', {
                         method: 'POST',
+                        signal: ctrl.signal,
                         headers: {
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                            'X-CSRF-TOKEN': csrf,
                             'Accept': 'application/json'
                         },
                         body: formData
@@ -734,18 +768,26 @@
                     if (!result.success) {
                         throw new Error(result.message + (result.details ? '\n' + result.details : ''));
                     }
+                    resultImage = result.image;
+                    }
+                    if (hubDevice) console.info('AI Enhance via', hubDevice);
 
                     // Apply AI result directly
-                    reviewImage.src = result.image;
+                    reviewImage.src = resultImage;
 
                     // Update mimeType
                     window.cropperManager.mimeType = 'image/jpeg';
 
                 } catch (err) {
-                    console.error("Enhancement Error:", err);
-                    alert("การปรับความชัดล้มเหลว: " + err.message);
+                    if (err.name === 'AbortError' || (currentCancellationToken && currentCancellationToken.cancelled)) {
+                        console.log('Enhancement cancelled');
+                    } else {
+                        console.error("Enhancement Error:", err);
+                        alert("การปรับความชัดล้มเหลว: " + err.message);
+                    }
                 } finally {
                     if (loadingOverlay) loadingOverlay.classList.add('d-none');
+                    currentCancellationToken = null;
                 }
             });
         }

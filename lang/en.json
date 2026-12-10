@@ -4381,5 +4381,9 @@
     "Zoom in": "Zoom in",
     "Rotate": "Rotate",
     "Fill in the form on the left while looking at the document. The AI notes which page you were looking at for each field, to learn where the values come from.": "Fill in the form on the left while looking at the document. The AI notes which page you were looking at for each field, to learn where the values come from.",
-    "not placed": "not placed"
+    "not placed": "not placed",
+    "Sending to the office AI computer (graphics card)...": "Sending to the office AI computer (graphics card)...",
+    "Waiting in line — the AI computer is busy reading other documents...": "Waiting in line — the AI computer is busy reading other documents...",
+    "The graphics card is sharpening the photo...": "The graphics card is sharpening the photo...",
+    "The office AI computer is not available — using the server instead (may take 1-3 minutes)...": "The office AI computer is not available — using the server instead (may take 1-3 minutes)..."
 }

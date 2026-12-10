@@ -3339,5 +3339,9 @@
     "Zoom in": "ချဲ့",
     "Rotate": "လှည့်",
     "Fill in the form on the left while looking at the document. The AI notes which page you were looking at for each field, to learn where the values come from.": "စာရွက်ကြည့်ရင်း ဘယ်ဘက်ဖောင်ကို ဖြည့်ပါ — AI က အကွက်တိုင်းအတွက် သင်ကြည့်နေသောစာမျက်နှာကို မှတ်ထားမည်",
-    "not placed": "မနေရာချရသေး"
+    "not placed": "မနေရာချရသေး",
+    "Sending to the office AI computer (graphics card)...": "ရုံးရှိ AI ကွန်ပျူတာ (ဂရပ်ဖစ်ကတ်) သို့ ပို့နေသည်...",
+    "Waiting in line — the AI computer is busy reading other documents...": "တန်းစီစောင့်နေသည် — AI ကွန်ပျူတာ အခြားစာရွက်များ ဖတ်နေသည်...",
+    "The graphics card is sharpening the photo...": "ဂရပ်ဖစ်ကတ်က ဓာတ်ပုံကို ကြည်လင်အောင် လုပ်နေသည်...",
+    "The office AI computer is not available — using the server instead (may take 1-3 minutes)...": "ရုံးရှိ AI ကွန်ပျူတာ မရနိုင်ပါ — ဆာဗာဖြင့် လုပ်နေသည် (၁-၃ မိနစ်)..."
 }

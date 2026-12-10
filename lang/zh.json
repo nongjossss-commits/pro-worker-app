@@ -3339,5 +3339,9 @@
     "Zoom in": "放大",
     "Rotate": "旋转",
     "Fill in the form on the left while looking at the document. The AI notes which page you were looking at for each field, to learn where the values come from.": "一边看文件一边填写左侧表单 — AI 会记录你填写每个字段时正在看哪一页，以学习数值的来源 · 再次点击图片或 ✕ 关闭 · Ctrl+滚轮 = 缩放",
-    "not placed": "未放置"
+    "not placed": "未放置",
+    "Sending to the office AI computer (graphics card)...": "正在发送到办公室 AI 电脑（显卡）...",
+    "Waiting in line — the AI computer is busy reading other documents...": "排队中 — AI 电脑正在读取其他文件...",
+    "The graphics card is sharpening the photo...": "显卡正在锐化照片...",
+    "The office AI computer is not available — using the server instead (may take 1-3 minutes)...": "办公室 AI 电脑不可用 — 改用服务器处理（可能需要 1-3 分钟）..."
 }

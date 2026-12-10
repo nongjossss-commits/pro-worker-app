@@ -23,3 +23,8 @@ Route::get('/doc-jobs/{job}/input/{n}', [\App\Http\Controllers\AiHubDocControlle
 Route::post('/doc-jobs/{job}/output', [\App\Http\Controllers\AiHubDocController::class, 'output'])->whereNumber('job')->name('doc-jobs.output');
 Route::post('/doc-jobs/{job}/result', [\App\Http\Controllers\AiHubDocController::class, 'result'])->whereNumber('job')->name('doc-jobs.result');
 Route::post('/doc-jobs/{job}/fail', [\App\Http\Controllers\AiHubDocController::class, 'fail'])->whereNumber('job')->name('doc-jobs.fail');
+// ปุ่ม AI Enhance รูปพนักงาน (2026-12-10) — ทำรูปให้ชัดด้วยการ์ดจอของเครื่อง AI ในออฟฟิศ
+Route::post('/image-jobs/claim', [\App\Http\Controllers\AiHubImageController::class, 'claim'])->name('image-jobs.claim');
+Route::get('/image-jobs/{job}/input', [\App\Http\Controllers\AiHubImageController::class, 'input'])->whereNumber('job')->name('image-jobs.input');
+Route::post('/image-jobs/{job}/result', [\App\Http\Controllers\AiHubImageController::class, 'result'])->whereNumber('job')->name('image-jobs.result');
+Route::post('/image-jobs/{job}/fail', [\App\Http\Controllers\AiHubImageController::class, 'fail'])->whereNumber('job')->name('image-jobs.fail');

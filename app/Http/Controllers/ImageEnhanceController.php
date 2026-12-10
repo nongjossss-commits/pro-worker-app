@@ -106,6 +106,93 @@ class ImageEnhanceController extends Controller
         ]);
     }
 
+    /**
+     * ส่งรูปให้การ์ดจอของเครื่อง AI ในออฟฟิศ (AI Team Hub) ทำ — 2026-12-10
+     * เครื่อง AI ไม่ออนไลน์ → ตอบ queued=false ให้หน้าเว็บกลับไปใช้วิธีเดิม (enhance)
+     */
+    public function queue(Request $request)
+    {
+        $request->validate([
+            'image' => 'required|file|mimes:jpg,jpeg,png,webp|max:10240',
+            'upscale' => 'nullable|in:2,4',
+        ]);
+        if (! self::hubReady()) {
+            return response()->json(['success' => true, 'queued' => false]);
+        }
+        $job = \App\Models\AiImageJob::create([
+            'user_id' => $request->user()?->id,
+            'status' => 'uploading',
+            'upscale' => (int) $request->input('upscale', 2),
+        ]);
+        $disk = Storage::disk(\App\Models\AiImageJob::DISK);
+        $disk->put($job->dir('in.jpg'), file_get_contents($request->file('image')->getRealPath()));
+        $full = $disk->path($job->dir('in.jpg'));
+        $this->resizeIfNeeded($full, 800, true);
+        $job->update(['status' => 'queued']);
+
+        return response()->json(['success' => true, 'queued' => true, 'id' => $job->id,
+            'status_url' => route('api.image-enhance.status', $job), 'wait' => \App\Models\AiImageJob::QUEUE_WAIT_SECONDS]);
+    }
+
+    /** หน้าเว็บถามผลทุก 1-2 วินาที · เสร็จ = ส่งรูปกลับ (base64) แล้วลบไฟล์ทิ้ง */
+    public function status(Request $request, \App\Models\AiImageJob $job)
+    {
+        abort_unless((int) $job->user_id === (int) $request->user()->id, 403);
+        if ($job->status === 'done') {
+            $disk = Storage::disk(\App\Models\AiImageJob::DISK);
+            if (! $disk->exists($job->dir('out.jpg'))) {
+                return response()->json(['status' => 'failed', 'message' => __('Enhancement failed.')]);
+            }
+            $image = 'data:image/jpeg;base64,'.base64_encode($disk->get($job->dir('out.jpg')));
+            $job->removeFiles();
+            $job->update(['status' => 'delivered']);
+
+            return response()->json(['status' => 'done', 'image' => $image, 'device' => $job->device,
+                'time' => $job->claimed_at && $job->finished_at ? $job->claimed_at->diffInSeconds($job->finished_at).'s' : null]);
+        }
+        if ($job->status === 'queued' && $job->created_at->lt(now()->subSeconds(\App\Models\AiImageJob::QUEUE_WAIT_SECONDS))) {
+            $job->update(['status' => 'cancelled', 'error' => 'no hub']);
+            $job->removeFiles();
+
+            return response()->json(['status' => 'timeout']);
+        }
+        if (in_array($job->status, ['failed', 'cancelled', 'delivered'], true)) {
+            $job->removeFiles();
+
+            return response()->json(['status' => $job->status, 'message' => $job->error ?: __('Enhancement failed.')]);
+        }
+        $ahead = $job->status === 'queued' ? \App\Models\AiImageJob::where('status', 'queued')->where('id', '<', $job->id)->count() : 0;
+
+        return response()->json(['status' => $job->status, 'ahead' => $ahead, 'busy_docs' => self::docsBusy()]);
+    }
+
+    /** ผู้ใช้กดยกเลิก → เอาออกจากคิว (ถ้าเครื่องรับไปแล้ว ผลที่ได้จะไม่ถูกใช้) */
+    public function cancel(Request $request, \App\Models\AiImageJob $job)
+    {
+        abort_unless((int) $job->user_id === (int) $request->user()->id, 403);
+        if (in_array($job->status, ['queued', 'uploading', 'working', 'done'], true)) {
+            $job->update(['status' => 'cancelled', 'error' => 'cancelled by user']);
+        }
+        $job->removeFiles();
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** เครื่อง AI ในออฟฟิศพร้อมรับงานรูปไหม: เพิ่งมารับงานรูป หรือกำลังอ่านเอกสารชุดอื่นอยู่ (ว่างแล้วจะมารับต่อ) */
+    public static function hubReady(): bool
+    {
+        if (! config('services.ai_hub.key')) {
+            return false;
+        }
+
+        return \Illuminate\Support\Facades\Cache::has(AiHubImageController::SEEN_KEY) || self::docsBusy();
+    }
+
+    private static function docsBusy(): bool
+    {
+        return \App\Models\AiDocJob::where('status', 'working')->where('claimed_at', '>', now()->subMinutes(10))->exists();
+    }
+
     private function findPython(): ?string
     {
         // Try common Python paths
@@ -142,15 +229,15 @@ class ImageEnhanceController extends Controller
         return null;
     }
 
-    private function resizeIfNeeded(string $filePath, int $maxSide): void
+    private function resizeIfNeeded(string $filePath, int $maxSide, bool $alwaysJpeg = false): void
     {
         $info = getimagesize($filePath);
         if (!$info) return;
 
         [$w, $h] = $info;
-        if ($w <= $maxSide && $h <= $maxSide) return;
+        if ($w <= $maxSide && $h <= $maxSide && (! $alwaysJpeg || $info[2] === IMAGETYPE_JPEG)) return;
 
-        $scale = $maxSide / max($w, $h);
+        $scale = min(1, $maxSide / max($w, $h));
         $newW = (int) round($w * $scale);
         $newH = (int) round($h * $scale);
 
