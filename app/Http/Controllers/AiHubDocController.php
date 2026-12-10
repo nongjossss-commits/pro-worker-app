@@ -19,6 +19,7 @@ class AiHubDocController extends Controller
     public function claim(): JsonResponse
     {
         Cache::put(AiHubController::ONLINE_CACHE_KEY, now()->timestamp, 120);
+        Cache::put(AiHubController::SEEN_DOCS_KEY, now()->timestamp, 120);
 
         AiDocJob::where('status', 'working')
             ->where('claimed_at', '<', now()->subMinutes(AiDocJob::WORK_TIMEOUT_MINUTES))
@@ -37,6 +38,8 @@ class AiHubDocController extends Controller
                     'files' => collect($next->inputs ?? [])->values()->map(fn ($f, $i) => ['n' => $i, 'name' => $f['name'], 'size' => $f['size'] ?? null])->all(),
                     // บทเรียนจากคน (ล่าสุดก่อน — ถ้าลายนิ้วมือซ้ำ ใช้ของใหม่สุด)
                     'lessons' => \App\Models\AiDocLesson::latest('id')->limit(\App\Models\AiDocLesson::SEND_LIMIT)->get(['sig', 'slot'])->toArray(),
+                    // บทเรียนช่องข้อมูลจากคน (2026-12-10): ช่องไหนอยู่หลังคำไหนในเอกสารแบบไหน (ไม่มีค่าจริงของลูกจ้าง)
+                    'field_lessons' => \App\Models\AiFieldLesson::latest('id')->limit(\App\Models\AiFieldLesson::SEND_LIMIT)->get(['field', 'doc_type', 'before', 'shape'])->toArray(),
                 ]]);
             }
         }

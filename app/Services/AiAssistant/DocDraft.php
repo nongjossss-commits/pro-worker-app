@@ -286,6 +286,18 @@ class DocDraft
             }
         }
         $fields += $extra;
+        // บทเรียนช่องข้อมูลจากคน (2026-12-10): ตัวอ่านหาค่าตามที่คนเคยสอน (ช่องนี้อยู่หลังคำนี้ในเอกสารแบบนี้) — ใช้เฉพาะช่องที่ยังว่าง และติดป้ายไม่แน่ใจ
+        foreach ($pages as $p) {
+            if (! empty($p['warning'])) {
+                continue;
+            }
+            foreach ((array) ($p['learned_fields'] ?? []) as $f => $v) {
+                if (array_key_exists($f, $fields) && ($fields[$f] === null || $fields[$f] === '') && is_scalar($v) && $v !== '') {
+                    $fields[$f] = (string) $v;
+                    $unsure[] = $f;
+                }
+            }
+        }
 
         return ['fields' => $fields, 'unsure' => array_values(array_unique($unsure)), 'slots' => $slots, 'loose' => $loose, 'mrz' => $m, 'has_mrz' => (bool) $mrz, 'photo' => $photo, 'photo_sharp' => $photoSharp];
     }

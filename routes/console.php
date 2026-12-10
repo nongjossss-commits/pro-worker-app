@@ -54,3 +54,9 @@ Schedule::command('app:prune-attachment-archive')->dailyAt('03:45');
 
 // ผู้ช่วย AI "นักเรียนช่างถาม": ทุกคืนอ่านประวัติการแก้ลูกจ้าง แล้วตั้งคำถามเรื่องที่สงสัย (หน้า "AI อยากถาม") — ไม่แก้ข้อมูลเอง
 Schedule::call(fn () => \App\Services\AiAssistant\AiObserver::run())->name('ai-observer')->dailyAt('02:30')->withoutOverlapping();
+// เครื่อง AI ในออฟฟิศไม่มารับงานที่รออยู่ → แจ้ง Super Admin ทางแอปมือถือ (2026-12-10)
+Schedule::command('app:ai-hub-watch')->everyFiveMinutes()->withoutOverlapping();
+// รายงานตอนเช้าจาก AI: ตรวจเรื่องที่ควรทำ + เตรียมใบเสนอแก้ไขให้คนอนุมัติ + ส่งสรุปเข้ามือถือ Super Admin (2026-12-10)
+Schedule::call(function () {
+    \App\Services\AiAssistant\AiMorningReport::push(\App\Services\AiAssistant\AiMorningReport::build());
+})->name('ai-morning-report')->dailyAt('06:20')->withoutOverlapping();

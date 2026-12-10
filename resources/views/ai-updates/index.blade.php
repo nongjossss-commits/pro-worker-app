@@ -11,6 +11,23 @@
     @if ($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
 
     <div class="row g-3 mb-4">
+        {{-- 2026-12-10: เอกสารที่มาเพิ่มทีหลังของลูกจ้างที่มีอยู่แล้ว — ไม่ต้องเลือกเมนู / ประเภทงาน --}}
+        <div class="col-12">
+            <form method="POST" action="{{ route('ai-updates.people') }}" enctype="multipart/form-data" class="card card-body border-primary">
+                @csrf
+                <h5><i class="bi bi-person-lines-fill text-primary"></i> {{ __('More documents for employees already in the system') }}</h5>
+                <p class="small text-muted mb-2">{{ __('Passport, visa, pink card, work permit, receipts — any mix, one or many people. The AI finds each person (passport / work permit / ID no., or name + date of birth), fills empty fields, puts files into empty slots, and when a document is a newer one (expires later) it proposes replacing the old value and file. People not found can be sent on to "create new employees" with one click. Nothing is saved until you approve.') }}</p>
+                <div class="d-flex flex-wrap gap-2 align-items-end">
+                    <div><label class="form-label small mb-0">{{ __('Employer (optional — helps find the person)') }}</label>
+                        <select name="employer_id" class="form-select form-select-sm" style="min-width: 16rem">
+                            <option value="">{{ __('All employers') }}</option>
+                            @foreach ($employers as $e)<option value="{{ $e->id }}">{{ $e->employerNameTh ?: $e->employerNameEn }}</option>@endforeach
+                        </select></div>
+                    <input type="file" name="files[]" class="form-control form-control-sm" style="max-width: 30rem" multiple required accept=".pdf,.jpg,.jpeg,.png">
+                    <button class="btn btn-primary btn-sm"><i class="bi bi-upload"></i> {{ __('Send to AI') }}</button>
+                </div>
+            </form>
+        </div>
         <div class="col-lg-6">
             <form method="POST" action="{{ route('ai-updates.excel') }}" enctype="multipart/form-data" class="card card-body h-100">
                 @csrf

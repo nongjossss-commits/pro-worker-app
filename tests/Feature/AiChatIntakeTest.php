@@ -167,4 +167,74 @@ class AiChatIntakeTest extends TestCase
         $this->assertSame('sent', $item['data']['intake']['status']);
         $this->assertSame($this->aaa->id, AiDocJob::where('purpose', 'create')->firstOrFail()->employer_id);
     }
+
+    /** 2026-12-10 — "มีในโปรแกรมแล้วหรือยัง" + ไฟล์ → ไม่ถามกลับ · อ่านเสร็จแล้วแชทตอบผลเอง */
+    public function test_check_exists_answers_in_chat_without_asking_back(): void
+    {
+        $u = $this->staff();
+        $e = \App\Models\Employee::factory()->create(['employer_id' => $this->aaa->id, 'employeeNameEn' => 'DAO QUANG HUAN', 'employeePassport' => 'C1234567']);
+        $item = $this->actingAs($u)->post(route('ai-assistant.intake'), [
+            'message' => 'ลูกจ้างรายนี้มีอยู่ในโปรแกรมแล้วหรือยัง', 'files' => [$this->pdf('6. Mr__DAO_QUANG_HUAN_6063.pdf')],
+        ], ['Accept' => 'application/json'])->assertOk()->json('item');
+        $this->assertSame('reading', $item['status'], 'no question back — it waits for the reading');
+        $job = AiUpdateJob::firstOrFail();
+        $this->assertSame('people', $job->kind);
+
+        // ยังอ่านไม่เสร็จ → ยังรอ
+        $this->assertSame('reading', $this->getJson(route('ai-assistant.show', $item['id']))->json('item.status'));
+
+        // อ่านเสร็จ (จำลองผลจากเครื่อง AI)
+        $job->docJob->update(['status' => 'done', 'result' => ['files' => [['file' => '6. Mr__DAO_QUANG_HUAN_6063.pdf', 'owner' => 'DAO QUANG HUAN', 'pages' => [
+            ['page' => 1, 'image' => 'pages/d-1.jpg', 'type' => 'passport', 'source' => 'mrz', 'confidence' => 1, 'crops' => [],
+                'fields' => ['doc' => 'P', 'country' => 'VNM', 'number' => 'C1234567', 'nationality' => 'VNM', 'dob' => '900101', 'sex' => 'M', 'expiry' => '300101', 'surname' => 'DAO QUANG HUAN', 'given' => '', 'checks_ok' => true]],
+        ]]]]]);
+        $done = $this->getJson(route('ai-assistant.state'))->json('items');
+        $last = end($done);
+        $this->assertSame('done', $last['status']);
+        $this->assertStringContainsString('DAO QUANG HUAN', $last['reply']);
+        $this->assertStringContainsString('✅', $last['reply']);
+        $this->assertSame('C1234567', $e->fresh()->employeePassport, 'nothing changed');
+
+        // ไม่บอกว่าจะทำอะไร → ตรวจให้ก่อน (ไม่ถามกลับ)
+        $item = $this->post(route('ai-assistant.intake'), ['message' => '', 'files' => [$this->pdf('x.pdf')]], ['Accept' => 'application/json'])->json('item');
+        $this->assertSame('reading', $item['status']);
+    }
+
+    /** 2026-12-10 — กฎจับคำไม่แน่ใจ → สมอง AI ตีความ (ผ่านประตูเครื่อง AI) → แชททำงานต่อเองในข้อความเดิม */
+    public function test_unclear_command_goes_to_the_ai_brain_and_continues(): void
+    {
+        $key = str_repeat('k', 40);
+        config(['services.ai_hub.key' => $key]);
+        \Illuminate\Support\Facades\Cache::put(\App\Http\Controllers\AiHubController::SEEN_CHAT_KEY, now()->timestamp, 120);   // เครื่อง AI ออนไลน์
+        \Illuminate\Support\Facades\Cache::put(\App\Http\Controllers\AiHubController::ONLINE_CACHE_KEY, now()->timestamp, 120);
+        $u = $this->staff();
+        $item = $this->actingAs($u)->post(route('ai-assistant.intake'), [
+            'message' => 'คนนี้เพิ่งย้ายมาจากบริษัทอื่น ฝากจัดการให้ด้วยนะ', 'files' => [$this->pdf('1. Mr_AUNG.pdf')],
+        ], ['Accept' => 'application/json'])->assertOk()->json('item');
+        $this->assertSame('queued', $item['status'], 'rules unsure → asks the AI brain, not the user');
+        $this->assertArrayNotHasKey('intent_req', $item['data'], 'employer list is not sent to the browser');
+        $this->assertSame(0, AiDocJob::count(), 'nothing sent yet');
+
+        $hub = fn ($m, $uri, $d = []) => $this->withHeaders(['X-AI-Hub-Key' => $key])->json($m, '/ai-hub'.$uri, $d);
+        $req = $hub('POST', '/claim')->assertOk()->json('request');
+        $this->assertSame($item['id'], $req['id']);
+        $this->assertSame('คนนี้เพิ่งย้ายมาจากบริษัทอื่น ฝากจัดการให้ด้วยนะ', $req['intent']['text']);
+        $this->assertContains('create', collect($req['intent']['choices'])->pluck('value')->all());
+        $hub('POST', "/requests/{$req['id']}/reply", ['reply' => 'ย้ายมาใหม่', 'data' => ['intent' => [
+            'action' => 'create', 'employer' => 'ทดสอบเอเอ', 'destination' => 'employees', 'reason' => 'ย้ายมาจากบริษัทอื่น = ลูกจ้างใหม่ของนายจ้างนี้', 'evil' => 'x']]])->assertOk();
+
+        $items = $this->actingAs($u)->getJson(route('ai-assistant.state'))->json('items');
+        $last = end($items);
+        $this->assertSame('done', $last['status']);
+        $this->assertSame('sent', $last['data']['intake']['status']);
+        $this->assertStringContainsString('💡', $last['reply']);
+        $doc = AiDocJob::firstOrFail();
+        $this->assertSame('create', $doc->purpose);
+        $this->assertSame($this->aaa->id, $doc->employer_id, 'employer name from the AI is checked against real employers');
+
+        // เครื่อง AI ปิด → ใช้ค่าเดาเดิม (ตรวจว่ามีในระบบหรือยัง) ไม่ค้าง
+        \Illuminate\Support\Facades\Cache::flush();
+        $item = $this->post(route('ai-assistant.intake'), ['message' => 'ฝากด้วย', 'files' => [$this->pdf('y.pdf')]], ['Accept' => 'application/json'])->json('item');
+        $this->assertSame('reading', $item['status']);
+    }
 }

@@ -184,8 +184,13 @@ class AiDocTest extends TestCase
         $slots['employee_doc_2'][] = 'pages/k-5.jpg'; // คนย้ายหน้าที่ไม่รู้จักไปช่องวีซ่า → 2 รูป = PDF
         $res = $this->actingAs($u)->postJson(route('ai-docs.confirm', $job), [
             'file' => $d['file'] ?? '1. Mr__NAING_LIN_HTUT_1234.pdf', 'employer_id' => $emp->id,
-            'fields' => $d['fields'], 'slots' => $slots, 'photo' => $d['photo_sharp'], // คนเลือกรูปที่การ์ดจอทำให้ชัด
+            'fields' => ['employeeDob' => '1990-01-02'] + $d['fields'], 'slots' => $slots, 'photo' => $d['photo_sharp'], // คนเลือกรูปที่การ์ดจอทำให้ชัด
         ])->assertOk()->json();
+
+        // ความแม่นของ AI: เก็บผลเทียบทีละช่องไว้ตอนยืนยัน (คนแก้วันเกิด)
+        $check = $job->fresh()->approvals['1. Mr__NAING_LIN_HTUT_1234.pdf']['check'];
+        $this->assertSame('same', $check['employeePassport']);
+        $this->assertContains($check['employeeDob'], ['fixed', 'missed']);
 
         $e = Employee::find($res['employee_id']);
         $this->assertSame('NAING LIN HTUT', $e->employeeNameEn);

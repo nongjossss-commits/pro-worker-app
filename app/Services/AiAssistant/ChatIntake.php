@@ -123,19 +123,29 @@ class ChatIntake
         $sheets = collect($files)->whereIn('ext', self::SHEET_EXT)->count();
         $docs = collect($files)->whereIn('ext', self::DOC_EXT)->count();
 
-        $wantUpdate = self::has($t, ['แนบ', 'อัปเดต', 'อัพเดท', 'อัพเดต', 'ใบเสร็จ', 'เลขคำขอ', 'เลขที่คำขอ', 'ใบรับคำขอ', 'บต.', 'บต ', 'ใบนัด', 'เติม', 'attach', 'update', 'receipt']);
-        $wantCreate = self::has($t, ['สร้าง', 'เพิ่มลูกจ้าง', 'ลูกจ้างใหม่', 'คนใหม่', 'create', 'new employee', 'add employee']);
+        $wantUpdate = self::has($t, ['แนบ', 'อัปเดต', 'อัพเดท', 'อัพเดต', 'อัปเดท', 'ใบเสร็จ', 'เลขคำขอ', 'เลขที่คำขอ', 'ใบรับคำขอ', 'บต.', 'บต ', 'ใบนัด', 'เติม',
+            'เพิ่มเติม', 'เอกสารเพิ่ม', 'ข้อมูลเพิ่ม', 'เล่มใหม่', 'ต่ออายุแล้ว', 'แก้ข้อมูล', 'ใส่ข้อมูล', 'attach', 'update', 'receipt']);
+        $wantCreate = self::has($t, ['สร้าง', 'เพิ่มลูกจ้าง', 'ลูกจ้างใหม่', 'คนใหม่', 'บันทึกลูกจ้างใหม่', 'ลงลูกจ้างใหม่', 'เพิ่มคน', 'create', 'new employee', 'add employee']);
+        // ถามว่า "มีในระบบแล้วหรือยัง" → ตรวจอย่างเดียว แล้วตอบในแชท (2026-12-10)
+        $wantCheck = (bool) preg_match('/มี(อยู่)?(ใน(โปรแกรม|ระบบ|pro ?worker))?(แล้ว)?(หรือยัง|หรือเปล่า|ไหม|มั้ย|รึยัง|ยัง)|เคย(บันทึก|ลง|มี)|ซ้ำ(ไหม|มั้ย|หรือเปล่า|รึเปล่า)?|เช็ค(ว่า|ให้|ดู)|เช็ก(ว่า|ให้|ดู)|ตรวจ(ว่า|ดูว่า)|หาให้หน่อย|หาดูว่า|already in|exists?|is (he|she|this person) in/u', $t)
+            && ! self::has($t, ['สลิป', 'slip']);
         // แนบเข้าการ์ดงาน (ใบเสร็จ/บต./ใบนัด) ต่างจาก อัปเดตข้อมูลลูกจ้างเดิมจากเอกสารของเขา (พาสปอร์ต/บัตร)
         $cardWords = self::has($t, ['ใบเสร็จ', 'เลขคำขอ', 'เลขที่คำขอ', 'ใบรับคำขอ', 'บต.', 'บต ', 'ใบนัด', 'การ์ด', 'workflow', 'เวิร์ก', 'เวิร์ค', 'pre-production', 'มติ', 'receipt']);
         if ($docs && self::has($t, ['สลิป', 'slip'])) {
             $st['action'] = 'check_slips';                       // ฝ่ายการเงิน: จับคู่สลิปกับใบเสร็จ (รายงานอย่างเดียว)
             $st['grouping'] = 'per_file';
+        } elseif ($docs && ! $sheets && $wantCheck && ! $wantCreate && ! $wantUpdate) {
+            $st['action'] = 'check_exists';
         } elseif ($sheets && ! $docs) {
             $st['action'] = 'update_excel';
         } elseif ($docs && ! $sheets && $wantCreate && ! $wantUpdate) {
             $st['action'] = 'create';
         } elseif ($docs && ! $sheets && $wantUpdate && ! $wantCreate) {
             $st['action'] = $cardWords ? 'update_docs' : 'update_people';
+        } elseif ($docs && ! $sheets && ! $wantCreate && ! $wantUpdate) {
+            // ไม่ได้บอกชัดว่าจะทำอะไร → ไม่ถามกลับ: ตรวจให้ก่อนว่าแต่ละคนมีในระบบหรือยัง แล้วเสนอ อัปเดต / สร้างใหม่ ในคำตอบ
+            $st['action'] = 'check_exists';
+            $st['auto'] = true;
         }
 
         // นายจ้าง: ชื่อนายจ้าง (ที่ผู้ใช้มองเห็น) ที่อยู่ในข้อความ
@@ -207,6 +217,29 @@ class ChatIntake
 
     // ───────── ถามกลับ ─────────
 
+    /** งานที่ผู้ใช้คนนี้ทำกับไฟล์ชุดนี้ได้ (ใช้ทั้งปุ่มถามกลับ และรายการให้สมอง AI เลือก) */
+    public static function actionChoices(User $u, array $files): array
+    {
+        $files = collect($files);
+        $docs = $files->whereIn('ext', self::DOC_EXT);
+        $sheets = $files->whereIn('ext', self::SHEET_EXT);
+        $choices = [];
+        if ($docs->isNotEmpty() && DocsHub::canCreate($u)) {
+            $choices[] = ['value' => 'create', 'label' => __('Create new employees from these documents')];
+        }
+        if ($docs->isNotEmpty() && DocsHub::canUpdate($u)) {
+            $choices[] = ['value' => 'check_exists', 'label' => __('Check whether these people are already in the system')];
+            $choices[] = ['value' => 'update_people', 'label' => __('Update existing employees from their own documents (passport, cards)')];
+            $choices[] = ['value' => 'update_docs', 'label' => __('Attach to existing employees / job cards (receipts, forms)')];
+            $choices[] = ['value' => 'check_slips', 'label' => __('Check payment slips against DOE receipts (report only)')];
+        }
+        if ($sheets->isNotEmpty() && DocsHub::canUpdate($u)) {
+            $choices[] = ['value' => 'update_excel', 'label' => __('Update existing employees from this Excel')];
+        }
+
+        return $choices;
+    }
+
     /** คำถามข้อถัดไป หรือ null ถ้าครบแล้ว */
     public static function next(AiChatIntake $in, User $u): ?array
     {
@@ -225,30 +258,26 @@ class ChatIntake
                 : __('I could not find one set that matches exactly. Which set should I update?'),
                 'choices' => $sets->map(fn ($j) => ['value' => $j->id, 'label' => BatchEdit::label($j)])->values()->all()];
         }
-        if (empty($st['action'])) {
-            $choices = [];
-            if ($docs->isNotEmpty() && DocsHub::canCreate($u)) {
-                $choices[] = ['value' => 'create', 'label' => __('Create new employees from these documents')];
+        // เดาเองว่า "ตรวจก่อน" แต่บัญชีนี้อัปเดตไม่ได้ → สร้างได้อย่างเดียวก็ไปทางสร้าง / ไม่ได้ทั้งคู่ค่อยถาม
+        if (($st['action'] ?? '') === 'check_exists' && ! DocsHub::canUpdate($u)) {
+            if (! empty($st['auto']) && DocsHub::canCreate($u)) {
+                $st['action'] = 'create';
+            } else {
+                unset($st['action']);
             }
-            if ($docs->isNotEmpty() && DocsHub::canUpdate($u)) {
-                $choices[] = ['value' => 'update_people', 'label' => __('Update existing employees from their own documents (passport, cards)')];
-                $choices[] = ['value' => 'update_docs', 'label' => __('Attach to existing employees / job cards (receipts, forms)')];
-                $choices[] = ['value' => 'check_slips', 'label' => __('Check payment slips against DOE receipts (report only)')];
-            }
-            if ($sheets->isNotEmpty() && DocsHub::canUpdate($u)) {
-                $choices[] = ['value' => 'update_excel', 'label' => __('Update existing employees from this Excel')];
-            }
-
-            return ['key' => 'action', 'question' => __('What should I do with these :n file(s)?', ['n' => $files->count()]), 'choices' => $choices];
+            $in->state = $st;
         }
-        if (empty($st['employer_id']) && ! in_array($st['action'], ['update_people', 'check_slips'], true)) {      // อัปเดตคนเดิม: หาเองจากทุกนายจ้างที่มองเห็น
+        if (empty($st['action'])) {
+            return ['key' => 'action', 'question' => $st['ai_question'] ?? __('What should I do with these :n file(s)?', ['n' => $files->count()]), 'choices' => self::actionChoices($u, $files->all())];
+        }
+        if (empty($st['employer_id']) && ! in_array($st['action'], ['update_people', 'check_slips', 'check_exists'], true)) {      // อัปเดตคนเดิม: หาเองจากทุกนายจ้างที่มองเห็น
             $ids = $st['employer_choices'] ?? [];
             $list = Employer::query()->when($ids, fn ($q) => $q->whereIn('id', $ids))->orderBy('employerNameTh')->get(['id', 'employerNameTh', 'employerNameEn']);
 
             return ['key' => 'employer_id', 'question' => $ids ? __('I found several employers in your message. Which one?') : __('Which employer is this for?'),
                 ($ids ? 'choices' : 'select') => $list->map(fn ($e) => ['value' => $e->id, 'label' => $e->employerNameTh ?: $e->employerNameEn])->values()->all()];
         }
-        if (in_array($st['action'], ['create', 'update_people'], true) && empty($st['grouping']) && $docs->count() > 1
+        if (in_array($st['action'], ['create', 'update_people', 'check_exists'], true) && empty($st['grouping']) && $docs->count() > 1
             && $docs->whereNotNull('group')->isEmpty() && $docs->where('ext', 'pdf')->count() < $docs->count()) {
             return ['key' => 'grouping', 'question' => __('Are these :n pictures all of one employee?', ['n' => $docs->count()]), 'choices' => [
                 ['value' => 'one', 'label' => __('Yes — one employee')],
@@ -289,7 +318,7 @@ class ChatIntake
         $st = $in->state ?? [];
         switch ($key) {
             case 'action':
-                abort_unless(in_array($value, ['create', 'update_docs', 'update_excel', 'update_people', 'check_slips'], true), 422);
+                abort_unless(in_array($value, ['create', 'update_docs', 'update_excel', 'update_people', 'check_slips', 'check_exists'], true), 422);
                 $st['action'] = $value;
                 break;
             case 'employer_id':
@@ -339,6 +368,7 @@ class ChatIntake
             'update_excel' => __('Update existing employees from Excel'),
             'update_people' => __('Update existing employees from their documents'),
             'check_slips' => __('Check payment slips against DOE receipts (report only)'),
+            'check_exists' => __('Check whether these people are already in the system'),
             'batch_edit' => __('Update a set of employees'),
             default => '—',
         };
@@ -421,6 +451,9 @@ class ChatIntake
 
             return [['type' => 'update', 'id' => $job->id, 'url' => route('ai-updates.show', $job), 'label' => $job->file_name]];
         }
+        if ($st['action'] === 'check_exists') {
+            abort_unless(DocsHub::canUpdate($u), 403);              // ตรวจ = งานอัปเดตคนเดิม (ยังไม่บันทึกอะไร) แล้วสรุปผลในแชท
+        }
         if ($st['action'] === 'update_excel') {
             abort_unless(DocsHub::canUpdate($u), 403);
             foreach ($files->whereIn('ext', self::SHEET_EXT) as $f) {
@@ -460,7 +493,7 @@ class ChatIntake
             return [['type' => 'docs', 'id' => $doc->id, 'url' => route('ai-docs.show', $doc), 'label' => __(':n file(s)', ['n' => count($inputs)])]];
         }
         $job = AiUpdateJob::create(['user_id' => $u->id, 'employer_id' => $st['employer_id'] ?? null,
-            'kind' => ['update_people' => 'people', 'check_slips' => 'finance'][$st['action']] ?? 'docs', 'status' => 'queued',
+            'kind' => ['update_people' => 'people', 'check_exists' => 'people', 'check_slips' => 'finance'][$st['action']] ?? 'docs', 'status' => 'queued',
             'file_name' => count($inputs) === 1 ? $inputs[0]['name'] : __(':n file(s)', ['n' => count($inputs)]), 'ai_doc_job_id' => $doc->id,
             'options' => array_intersect_key(['menu' => $st['destination'] ?? null] + $st, array_flip(['menu', 'work_type_id', 'tab_id'])) + ['from_chat' => $in->id]]);
 

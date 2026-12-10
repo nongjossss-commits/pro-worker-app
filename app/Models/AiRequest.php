@@ -26,7 +26,7 @@ class AiRequest extends Model
             'message' => $this->message,
             'status' => $this->status,
             'reply' => $this->reply,
-            'data' => $this->data,
+            'data' => is_array($this->data) ? array_diff_key($this->data, ['intent_req' => 1]) : $this->data,   // รายการนายจ้างที่ส่งให้สมอง AI ไม่ต้องส่งให้หน้าเว็บ
             'error' => $this->error,
             'at' => $this->created_at?->format('d/m H:i'),
         ];

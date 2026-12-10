@@ -11,9 +11,12 @@
     #aiaFab:hover { transform: translateY(-2px) scale(1.04); }
     .aia-files { display: flex; flex-wrap: wrap; gap: 6px; }
     .aia-files:empty { display: none; }
-    .aia-files .aia-fchip { font-size: 12px; background: var(--bs-secondary-bg); border: 1px solid var(--bs-border-color); border-radius: 12px; padding: 2px 8px; max-width: 220px;
-        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .aia-files .aia-fchip button { border: 0; background: none; padding: 0 0 0 4px; color: var(--bs-danger); }
+    .aia-files .aia-fchip { font-size: 12px; background: var(--bs-secondary-bg); border: 1px solid var(--bs-border-color); border-radius: 12px; padding: 2px 4px 2px 8px; max-width: 240px;
+        display: inline-flex; align-items: center; gap: 4px; }
+    .aia-files .aia-fchip .aia-fname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .aia-files .aia-fchip button { flex: 0 0 auto; border: 0; background: none; padding: 0 4px; line-height: 1; font-size: 16px; color: var(--bs-danger); cursor: pointer; }
+    .aia-files .aia-fchip button:hover { background: rgba(220, 53, 69, .12); border-radius: 50%; }
+    .aia-files .aia-fclear { font-size: 12px; border: 0; background: none; color: var(--bs-danger); text-decoration: underline; padding: 2px 4px; }
     #aiaPanel.drop { outline: 3px dashed var(--bs-primary); outline-offset: -6px; }
     .aia-ask { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .aia-ask .btn { font-size: 13px; }
@@ -183,6 +186,10 @@
         'choose' => __('-- Choose --'),
         'dropHere' => __('Drop files here'),
         'tooMany' => __('At most 30 files at a time (a ZIP counts as one).'),
+        'removeFile' => __('Remove this file'),
+        'reading' => __('The AI computer is reading the documents — I will answer here when it is done…'),
+        'orType' => __('Or just type what you want me to do.'),
+        'removeAll' => __('Remove all files'),
         'micDenied' => __('The microphone is blocked. Allow the microphone for this site (lock icon in the address bar), then try again.'),
     ], JSON_UNESCAPED_UNICODE) !!};
     const URL_STATE = @json(route('ai-assistant.state')), URL_ASK = @json(route('ai-assistant.ask')),
@@ -241,7 +248,8 @@
                         for (const c of (k.ask.choices || [])) h += `<button type="button" class="btn btn-outline-primary btn-sm" data-aia-ans="${k.id}" data-key="${esc(k.ask.key)}" data-value="${esc(c.value)}" data-label="${esc(c.label)}">${esc(c.label)}</button>`;
                         if (k.ask.select) h += `<select class="form-select form-select-sm w-auto" id="aiaSel${k.id}"><option value="">${esc(T.choose)}</option>${k.ask.select.map(c => `<option value="${esc(c.value)}">${esc(c.label)}</option>`).join('')}</select>`
                             + `<button type="button" class="btn btn-primary btn-sm" data-aia-ans="${k.id}" data-key="${esc(k.ask.key)}" data-sel="aiaSel${k.id}">${esc(T.ok)}</button>`;
-                        h += `<button type="button" class="btn btn-link btn-sm text-danger" data-aia-ans="${k.id}" data-key="cancel" data-value="1" data-label="${esc(T.cancel)}">${esc(T.cancel)}</button></div>`;
+                        h += `<button type="button" class="btn btn-link btn-sm text-danger" data-aia-ans="${k.id}" data-key="cancel" data-value="1" data-label="${esc(T.cancel)}">${esc(T.cancel)}</button>`
+                           + `<div class="w-100 small text-muted"><i class="bi bi-keyboard me-1"></i>${esc(T.orType)}</div></div>`;
                     }
                     if (k.links) h += `<div class="aia-ask">${k.links.map(l => `<a class="btn btn-success btn-sm" href="${esc(l.url)}"><i class="bi bi-box-arrow-up-right me-1"></i>${esc(T.open)}: ${esc(l.label)}</a>`).join('')}</div>`;
                 }
@@ -253,7 +261,7 @@
             } else if (it.status === 'failed') {
                 h += `<div class="aia-name"><b>${esc(T.botName)}</b></div><div class="aia-card err"><i class="bi bi-exclamation-triangle me-1"></i>${esc(T.failed)}: ${esc(it.error || '')}</div>`;
             } else {
-                h += `<div class="aia-name"><b>${esc(T.botName)}</b></div><div class="aia-card"><span class="aia-typing"><i></i><i></i><i></i></span><span class="aia-wait">${esc(it.status === 'working' ? T.thinking : T.queued)}</span></div>`;
+                h += `<div class="aia-name"><b>${esc(T.botName)}</b></div><div class="aia-card"><span class="aia-typing"><i></i><i></i><i></i></span><span class="aia-wait">${esc(it.status === 'reading' ? T.reading : (it.status === 'working' ? T.thinking : T.queued))}</span></div>`;
             }
             h += `</div></div></div>`;
         }
@@ -285,13 +293,13 @@
 
     function schedule() {
         clearTimeout(timer);
-        const waiting = items.some(i => i.status === 'queued' || i.status === 'working');
+        const waiting = items.some(i => i.status === 'queued' || i.status === 'working' || i.status === 'reading');
         if (waiting) timer = setTimeout(poll, 2000);
         else if ($('aiaPanel').classList.contains('open')) timer = setTimeout(refresh, 20000);
     }
 
     async function poll() {
-        const pending = items.filter(i => i.status === 'queued' || i.status === 'working');
+        const pending = items.filter(i => i.status === 'queued' || i.status === 'working' || i.status === 'reading');
         for (const p of pending) {
             try {
                 const d = await api(`${URL_ITEM}/${p.id}`);
@@ -339,6 +347,8 @@
         e.preventDefault();
         const msg = $('aiaInput').value.trim();
         if (!msg && !pendingFiles.length) return;
+        stopMic();
+        $('aiaInput').value = ''; grow();
         $('aiaSend').disabled = true;
         try {
             let d;
@@ -354,10 +364,11 @@
             } else {
                 d = await api(URL_ASK, { method: 'POST', body: JSON.stringify({ message: msg }) });
             }
-            items.push(d.item); online = d.online; $('aiaInput').value = ''; grow(); render(); schedule();
+            items.push(d.item); online = d.online; render(); schedule();
         } catch (err) {
+            if (!$('aiaInput').value.trim()) { $('aiaInput').value = msg; grow(); }   // ส่งไม่สำเร็จ → คืนข้อความให้แก้แล้วส่งใหม่
             (window.appToast ? window.appToast(err.message, 'error') : window.appAlert?.(err.message));
-        } finally { $('aiaSend').disabled = false; }
+        } finally { $('aiaSend').disabled = false; $('aiaInput').focus(); }
     });
     $('aiaClear').addEventListener('click', async () => {
         const go = window.appConfirm ? await window.appConfirm(T.clearConfirm) : true;
@@ -435,6 +446,13 @@
     // พูดแทนพิมพ์ (ระบบรู้จำเสียงของเบราว์เซอร์ Chrome/Edge) — กดเริ่ม กดอีกครั้งเพื่อหยุด แล้วตรวจข้อความก่อนกดส่ง
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     let rec = null, base = '';
+    // หยุดฟังทันที และไม่เอาผลที่ยังค้างมาใส่ช่องอีก (ใช้ตอนกดส่ง)
+    function stopMic() {
+        if (!rec) return;
+        rec.onresult = null;
+        try { rec.abort(); } catch (e) {}
+        base = '';
+    }
     $('aiaMic').addEventListener('click', () => {
         if (!SR) { (window.appToast ? window.appToast(T.noMic, 'info') : alert(T.noMic)); return; }
         if (rec) { rec.stop(); return; }
@@ -460,7 +478,8 @@
 
     // แนบไฟล์: ปุ่มคลิปหนีบ / ลากมาวางในหน้าต่าง / วางรูปจากคลิปบอร์ด (Ctrl+V)
     function drawFiles() {
-        $('aiaFiles').innerHTML = pendingFiles.map((f, i) => `<span class="aia-fchip" title="${esc(f.name)}"><i class="bi bi-file-earmark"></i> ${esc(f.name)}<button type="button" data-aia-rm="${i}">&times;</button></span>`).join('');
+        $('aiaFiles').innerHTML = pendingFiles.map((f, i) => `<span class="aia-fchip" title="${esc(f.name)}"><i class="bi bi-file-earmark"></i><span class="aia-fname">${esc(f.name)}</span><button type="button" data-aia-rm="${i}" title="${esc(T.removeFile)}" aria-label="${esc(T.removeFile)}">&times;</button></span>`).join('')
+            + (pendingFiles.length > 1 ? `<button type="button" class="aia-fclear" data-aia-rmall="1">${esc(T.removeAll)}</button>` : '');
     }
     function addFiles(list) {
         for (const f of list) {
@@ -471,7 +490,11 @@
     }
     $('aiaAttach').addEventListener('click', () => $('aiaFileInput').click());
     $('aiaFileInput').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
-    $('aiaFiles').addEventListener('click', e => { const b = e.target.closest('[data-aia-rm]'); if (b) { pendingFiles.splice(+b.dataset.aiaRm, 1); drawFiles(); } });
+    $('aiaFiles').addEventListener('click', e => {
+        if (e.target.closest('[data-aia-rmall]')) { pendingFiles = []; drawFiles(); $('aiaInput').focus(); return; }
+        const b = e.target.closest('[data-aia-rm]');
+        if (b) { pendingFiles.splice(+b.dataset.aiaRm, 1); drawFiles(); $('aiaInput').focus(); }
+    });
     const panel = $('aiaPanel');
     ['dragenter', 'dragover'].forEach(ev => panel.addEventListener(ev, e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); panel.classList.add('drop'); } }));
     ['dragleave', 'drop'].forEach(ev => panel.addEventListener(ev, e => { if (ev === 'dragleave' && panel.contains(e.relatedTarget)) return; panel.classList.remove('drop'); }));

@@ -26,10 +26,15 @@ class AiHubController extends Controller
 {
     public const ONLINE_CACHE_KEY = 'ai_hub_last_seen';
 
+    public const SEEN_CHAT_KEY = 'ai_hub_seen_chat';
+
+    public const SEEN_DOCS_KEY = 'ai_hub_seen_docs';
+
     /** รับงานถัดไปในคิว (เรียกทุก 2–3 วินาที — ใช้เป็นสัญญาณว่าเครื่อง AI ออนไลน์ด้วย) */
     public function claim(): JsonResponse
     {
         Cache::put(self::ONLINE_CACHE_KEY, now()->timestamp, 120);
+        Cache::put(self::SEEN_CHAT_KEY, now()->timestamp, 120);   // แยกตัวตอบแชท / ตัวอ่านเอกสาร ให้ตัวเฝ้าระบบรู้ว่าตัวไหนหยุด
 
         // งานที่เครื่อง AI รับไปแล้วเงียบหาย (เครื่องดับ/เน็ตหลุด) → แจ้งพนักงานว่าไม่สำเร็จ
         AiRequest::where('status', 'working')
@@ -59,10 +64,14 @@ class AiHubController extends Controller
             'reply' => 'required|string|max:20000',
             'data' => 'nullable|array',
         ]);
+        $clean = $this->cleanData($data['data'] ?? null);
+        if (! empty($aiRequest->data['intent_req'])) {                    // งานตีความ: เก็บคำขอเดิมไว้ให้ ChatIntent ใช้ต่อ
+            $clean = ($clean ?? []) + ['intent_req' => $aiRequest->data['intent_req'], 'intake' => $aiRequest->data['intake'] ?? null];
+        }
         $aiRequest->update([
             'status' => 'done',
             'reply' => $data['reply'],
-            'data' => $this->cleanData($data['data'] ?? null),
+            'data' => $clean,
             'finished_at' => now(),
         ]);
 
@@ -300,6 +309,7 @@ class AiHubController extends Controller
             ],
             'history' => $history,
             'knowledge' => \App\Models\AiKnowledge::forPrompt(),     // สมุดความรู้ที่ทีมยืนยัน (หน้า "AI อยากถาม")
+            'intent' => $r->data['intent_req'] ?? null,                  // งานตีความคำสั่งที่แนบไฟล์ (ChatIntent) — ไม่ใช่คำถามทั่วไป
         ];
     }
 
@@ -332,6 +342,11 @@ class AiHubController extends Controller
             return null;
         }
         $out = [];
+        // ผลตีความคำสั่ง (IntentBrain) — เก็บเฉพาะช่องที่รู้จัก เป็นข้อความสั้น
+        if (isset($d['intent']) && is_array($d['intent'])) {
+            $out['intent'] = collect($d['intent'])->only(['action', 'employer', 'grouping', 'destination', 'work_type', 'start_date', 'question', 'reason'])
+                ->filter(fn ($v) => is_string($v) && $v !== '')->map(fn ($v) => Str::limit($v, 300))->all();
+        }
         if (! empty($d['table']['columns']) && is_array($d['table']['rows'] ?? null)) {
             $cols = array_slice(array_map(fn ($c) => Str::limit((string) $c, 60), (array) $d['table']['columns']), 0, 10);
             $out['table'] = [

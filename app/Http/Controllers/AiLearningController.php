@@ -16,7 +16,7 @@ class AiLearningController extends Controller
 {
     public function index(Request $request)
     {
-        $tab = in_array($request->query('tab'), ['open', 'done', 'knowledge', 'week'], true) ? $request->query('tab') : 'open';
+        $tab = in_array($request->query('tab'), ['open', 'done', 'knowledge', 'week', 'accuracy', 'changes', 'morning'], true) ? $request->query('tab') : 'open';
 
         return view('ai-learning.index', [
             'tab' => $tab,
@@ -24,6 +24,9 @@ class AiLearningController extends Controller
             'done' => $tab === 'done' ? AiQuestion::with('answerer:id,name')->where('status', '!=', 'open')->latest('updated_at')->limit(100)->get() : collect(),
             'knowledge' => $tab === 'knowledge' ? AiKnowledge::with('creator:id,name')->latest('id')->get() : collect(),
             'week' => $tab === 'week' ? AiObserver::weekly() : null,
+            'morning' => \App\Services\AiAssistant\AiMorningReport::latest(),
+            'accuracy' => $tab === 'accuracy' ? \App\Services\AiAssistant\AiAccuracy::report() : null,
+            'changes' => $tab === 'changes' ? \App\Services\AiAssistant\AiAccuracy::changes() : collect(),
             'counts' => ['open' => AiQuestion::where('status', 'open')->count(), 'knowledge' => AiKnowledge::where('active', true)->count()],
         ]);
     }
@@ -35,6 +38,15 @@ class AiLearningController extends Controller
         ActivityLogHelper::logAction('create', 'ผู้ช่วย AI: ทบทวนการใช้งาน (ตั้งคำถามใหม่ '.$r['questions'].' ข้อ)', null, null, $r);
 
         return back()->with('success', __('The AI reviewed :n history entries and asked :q new questions.', ['n' => $r['logs'], 'q' => $r['questions']]));
+    }
+
+    /** ตรวจรายงานตอนเช้าตอนนี้เลย (ปกติทำเองทุกเช้า 06:20) */
+    public function morning()
+    {
+        $r = \App\Services\AiAssistant\AiMorningReport::build(auth()->user());
+        ActivityLogHelper::logAction('create', 'ผู้ช่วย AI: ตรวจรายงานตอนเช้า ('.count($r['items']).' เรื่อง)', null, null, ['items' => count($r['items'])]);
+
+        return redirect()->route('ai-learning.index', ['tab' => 'morning'])->with('success', __('The AI checked again: :n things to look at.', ['n' => count($r['items'])]));
     }
 
     public function answer(Request $request, AiQuestion $question)

@@ -32,7 +32,8 @@ class AiAssistantController extends Controller
     /** สถานะเครื่อง AI + ประวัติล่าสุดของผู้ใช้คนนี้ */
     public function state(Request $request): JsonResponse
     {
-        $items = AiRequest::where('user_id', $request->user()->id)->latest('id')->limit(20)->get()->reverse()->values();
+        $items = AiRequest::where('user_id', $request->user()->id)->latest('id')->limit(20)->get()->reverse()->values()
+            ->map(fn ($r) => \App\Services\AiAssistant\ChatFollowup::resolve(\App\Services\AiAssistant\ChatIntent::resolve($r)));
 
         return response()->json([
             'online' => self::online(),
@@ -76,6 +77,18 @@ class AiAssistantController extends Controller
                 return response()->json(['item' => $this->step($open, $user, $text)->toClient(), 'online' => self::online()]);
             }
             $more = ($st['action'] ?? '') === 'batch_edit' ? [] : ChatIntake::parse($text, $open->files);
+            if (! empty($more['auto'])) {
+                unset($more['action'], $more['auto']);                      // ค่าเดา "ตรวจก่อน" ไม่ทับสิ่งที่ผู้ใช้สั่งไว้แล้ว
+            }
+            // กำลังถามว่า "จะให้ทำอะไร" แล้วผู้ใช้พิมพ์ตอบแบบที่กฎจับคำไม่เข้าใจ → ให้สมอง AI ตีความ
+            if ($pending === 'action' && empty($more['action'])) {
+                $open->command = trim(($open->command ?? '')."\n".$text);
+                $open->state = array_merge($open->state ?? [], $more);
+                $open->save();
+                if ($q = \App\Services\AiAssistant\ChatIntent::queue($open, $user, $text, $text)) {
+                    return response()->json(['item' => $q->toClient(), 'online' => self::online()]);
+                }
+            }
             if ($more) {
                 $open->state = array_merge($open->state ?? [], $more);
                 $open->command = trim(($open->command ?? '')."\n".$text);
@@ -181,6 +194,10 @@ class AiAssistantController extends Controller
         $in->update(['files' => $files, 'state' => ChatIntake::parse($text, $files)]);
         ActivityLogHelper::logAction('upload', 'ผู้ช่วย AI: ส่งไฟล์ '.count($files).' ไฟล์ในแชท', null, null, ['ai_chat_intake_id' => $in->id, 'command' => Str::limit($text, 300)]);
         $label = ($text !== '' ? $text."\n" : '').'📎 '.__(':n file(s)', ['n' => count($files)]).': '.Str::limit(collect($files)->pluck('name')->implode(', '), 200);
+        // กฎจับคำไม่แน่ใจ (ค่าเดา) แต่ผู้ใช้พิมพ์อะไรมา → ให้สมอง AI ช่วยตีความก่อน (เครื่อง AI ปิด = ใช้ค่าเดาเดิม)
+        if (! empty($in->state['auto']) && ($q = \App\Services\AiAssistant\ChatIntent::queue($in, $u, $text, $label))) {
+            return response()->json(['item' => $q->toClient(), 'online' => self::online()]);
+        }
 
         return response()->json(['item' => $this->step($in, $u, $label)->toClient(), 'online' => self::online()]);
     }
@@ -207,7 +224,8 @@ class AiAssistantController extends Controller
     }
 
     /** ถามข้อถัดไป หรือส่งงานเข้าฮับ → บันทึกเป็นข้อความในแชท */
-    private function step(AiChatIntake $in, $u, string $message): AiRequest
+    /** @param  AiRequest|null  $into  ข้อความเดิมที่จะเติมคำตอบลงไป (ตอนสมอง AI ตีความคำสั่งเสร็จ) แทนการสร้างข้อความใหม่ */
+    public function step(AiChatIntake $in, $u, string $message, ?AiRequest $into = null): AiRequest
     {
         $q = ChatIntake::next($in, $u);
         $in->save();
@@ -215,12 +233,12 @@ class AiAssistantController extends Controller
             if (empty($q['choices']) && empty($q['select'])) {
                 $in->update(['status' => 'cancelled']);
 
-                return AiRequest::create(['user_id' => $u->id, 'message' => $message, 'status' => 'done',
+                return $this->make($into, ['user_id' => $u->id, 'message' => $message, 'status' => 'done',
                     'reply' => __('Your account cannot do this with these files.'), 'data' => ['intake' => ['id' => $in->id, 'status' => 'cancelled']]]);
             }
             $known = ! empty($in->state['action']) ? __('So far I understand:')."\n".ChatIntake::summary($in)."\n\n" : '';
 
-            return AiRequest::create(['user_id' => $u->id, 'message' => $message, 'status' => 'done',
+            return $this->make($into, ['user_id' => $u->id, 'message' => $message, 'status' => 'done',
                 'reply' => $known.$q['question'], 'data' => ['intake' => ['id' => $in->id, 'status' => 'asking', 'ask' => $q]]]);
         }
         try {
@@ -228,7 +246,7 @@ class AiAssistantController extends Controller
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
             $in->update(['status' => 'cancelled']);
 
-            return AiRequest::create(['user_id' => $u->id, 'message' => $message, 'status' => 'done', 'reply' => $e->getMessage() ?: __('Something went wrong, please try again.'),
+            return $this->make($into, ['user_id' => $u->id, 'message' => $message, 'status' => 'done', 'reply' => $e->getMessage() ?: __('Something went wrong, please try again.'),
                 'data' => ['intake' => ['id' => $in->id, 'status' => 'cancelled']]]);
         }
         $in->update(['status' => 'sent', 'result' => ['jobs' => $jobs]]);
@@ -241,15 +259,33 @@ class AiAssistantController extends Controller
             default => __('The AI computer is reading the documents now. When it is done, open it to check and approve.'),
         };
         $note = '';
+        // ตรวจ / อัปเดตคนเดิมจากเอกสาร: ไม่ต้องให้ผู้ใช้กดเปิดเอง — แชทรออ่านเสร็จแล้วตอบผลให้ (ChatFollowup)
+        $act = $in->state['action'] ?? '';
+        if (in_array($act, ['check_exists', 'update_people'], true) && ($j = collect($jobs)->firstWhere('type', 'update'))) {
+            return $this->make($into, ['user_id' => $u->id, 'message' => $message, 'status' => \App\Services\AiAssistant\ChatFollowup::STATUS,
+                'data' => ['intake' => ['id' => $in->id, 'status' => 'sent', 'links' => $jobs], 'follow' => ['job' => $j['id'], 'mode' => $act === 'check_exists' ? 'check' : 'update']]]);
+        }
 
-        return AiRequest::create(['user_id' => $u->id, 'message' => $message, 'status' => 'done',
+        return $this->make($into, ['user_id' => $u->id, 'message' => $message, 'status' => 'done',
             'reply' => __('Sent to the AI document hub:')."\n".ChatIntake::summary($in)."\n\n".$wait.$note,
             'data' => ['intake' => ['id' => $in->id, 'status' => 'sent', 'links' => $jobs]]]);
+    }
+
+    private function make(?AiRequest $into, array $a): AiRequest
+    {
+        if (! $into) {
+            return AiRequest::create($a);
+        }
+        unset($a['user_id'], $a['message']);
+        $into->update($a + ['reply' => null, 'error' => null, 'finished_at' => ($a['status'] ?? '') === 'done' ? now() : null]);
+
+        return $into;
     }
 
     public function show(Request $request, AiRequest $aiRequest): JsonResponse
     {
         abort_unless($aiRequest->user_id === $request->user()->id, 404);
+        \App\Services\AiAssistant\ChatFollowup::resolve(\App\Services\AiAssistant\ChatIntent::resolve($aiRequest));
 
         return response()->json(['item' => $aiRequest->toClient(), 'online' => self::online()]);
     }
@@ -321,7 +357,8 @@ class AiAssistantController extends Controller
 
     public static function online(): bool
     {
-        $seen = Cache::get(AiHubController::ONLINE_CACHE_KEY);
+        // ตัวตอบแชทเท่านั้น (ตัวอ่านเอกสารทำงานอยู่ไม่ได้แปลว่าแชทตอบได้)
+        $seen = Cache::get(AiHubController::SEEN_CHAT_KEY);
 
         return $seen && (now()->timestamp - (int) $seen) < 30;
     }
