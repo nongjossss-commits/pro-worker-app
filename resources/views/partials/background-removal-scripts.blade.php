@@ -6,6 +6,51 @@
 </script>
 
 <script>
+    /**
+     * งานรูปพนักงานที่ส่งให้การ์ดจอของเครื่อง AI ในออฟฟิศ (AI Team Hub) — 2026-12-16
+     * task: enhance (ซ่อมหน้าให้ชัด) · cutout (ตัดพื้นหลังแบบรู้ว่าเป็นคน → PNG โปร่งใส) · idphoto (จัดวางเป็นรูปติดบัตร)
+     * คืน {blob, info, device} · เครื่อง AI ไม่ออนไลน์/ไม่มีใครรับ = null (ให้ผู้เรียกใช้วิธีเดิม) · ทำไม่สำเร็จ = throw
+     */
+    window.aiHubImage = {
+        T: {{ \Illuminate\Support\Js::from(['sending' => __('Sending to the office AI computer (graphics card)...'), 'queue' => __('Waiting in line — the AI computer is busy reading other documents...'), 'working' => __('The graphics card is working on the photo...'), 'server' => __('The website could not accept the photo job (the database may not be updated yet — run migrate). Details:')]) }},
+        async run(blob, task, options, token, onText) {
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+            const say = (t) => { if (onText) onText(t); };
+            const cancelled = () => token && token.cancelled;
+            const fd = new FormData();
+            fd.append('image', blob, blob.type === 'image/png' ? 'photo.png' : 'photo.jpg');
+            fd.append('task', task);
+            fd.append('upscale', '2');
+            fd.append('options', JSON.stringify(options || {}));
+            say(this.T.sending);
+            // เครื่อง AI ไม่ออนไลน์ = queued:false (คืน null) · เว็บรับงานไม่ได้ (เช่น ยังไม่ได้ migrate) = แจ้งสาเหตุจริง ไม่ใช่ "เครื่อง AI ปิด"
+            const qr = await fetch('/api/image-enhance/queue', { method: 'POST', headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' }, body: fd });
+            const q = await qr.json().catch(() => ({}));
+            if (!qr.ok) throw new Error(this.T.server + ' ' + (q.message || ('HTTP ' + qr.status)));
+            if (!q.queued) return null;
+            const drop = () => fetch(q.status_url, { method: 'DELETE', headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' } }).catch(() => {});
+            if (token) {
+                const prev = token.onCancel;
+                token.onCancel = () => { drop(); if (prev) prev(); };
+            }
+            const until = Date.now() + ((q.wait || 120) + 240) * 1000;
+            while (Date.now() < until) {
+                await new Promise(r => setTimeout(r, 1200));
+                if (cancelled()) { drop(); throw new Error('Cancelled by user'); }
+                const st = await fetch(q.status_url, { headers: { 'Accept': 'application/json' } }).then(r => r.json()).catch(() => ({}));
+                if (st.status === 'done') {
+                    const out = await fetch(st.image).then(r => r.blob());
+                    return { blob: out, info: st.info || {}, device: st.device };
+                }
+                if (st.status === 'failed') throw new Error(st.message || 'AI failed');
+                if (['timeout', 'cancelled', 'delivered'].includes(st.status)) return null;
+                say(st.status === 'working' ? this.T.working : (st.busy_docs || st.ahead ? this.T.queue : this.T.sending));
+            }
+            drop();
+            return null;
+        },
+    };
+
     window.backgroundRemoval = {
         cache: {
             originalFile: null,
@@ -24,6 +69,7 @@
             if (this.cache.originalFile !== file) {
                 this.cache.originalFile = file;
                 this.cache.transparentBlob = null;
+                this.cache.fromHub = false;
             }
 
             // 2. Handle 'original'
@@ -38,6 +84,22 @@
             if (skipAi && !transparentBlob) {
                 transparentBlob = file;
                 this.cache.transparentBlob = file;
+            }
+
+            // 2026-12-16: ให้เครื่อง AI ในออฟฟิศตัดก่อน (โมเดลที่รู้ว่าเป็นคน + เติมไหล่/แขนที่สีกลืนพื้นหลัง)
+            // เครื่อง AI ไม่ออนไลน์ → ใช้ตัวตัดในเบราว์เซอร์แบบเดิม
+            if (!transparentBlob && window.aiHubImage) {
+                try {
+                    const r = await window.aiHubImage.run(file, 'cutout', {}, cancellationToken, (t) => { if (onProgress) onProgress(true, t); });
+                    if (r && r.blob) {
+                        transparentBlob = r.blob;
+                        this.cache.transparentBlob = r.blob;
+                        this.cache.fromHub = true;
+                    }
+                } catch (e) {
+                    if (e.message === 'Cancelled by user') { if (onProgress) onProgress(false); throw e; }
+                    console.warn('AI hub cutout failed — using the in-browser model', e);
+                }
             }
 
             if (!transparentBlob) {
@@ -152,7 +214,7 @@
                 if (onProgress) onProgress(true, 'Refining edges...');
                 try {
                     if (cancellationToken && cancellationToken.cancelled) throw new Error('Cancelled by user');
-                    return await this.refineTransparent(transparentBlob);
+                    return this.cache.fromHub ? transparentBlob : await this.refineTransparent(transparentBlob);
                 } finally {
                     if (onProgress) onProgress(false);
                 }
@@ -165,7 +227,7 @@
                 if (cancellationToken && cancellationToken.cancelled) throw new Error('Cancelled by user');
 
                 const color = this.colors[colorType] || '#FFFFFF';
-                return await this.compositeBackground(transparentBlob, color);
+                return await this.compositeBackground(transparentBlob, color, this.cache.fromHub ? { raw: true } : {});
             } finally {
                 if (onProgress) onProgress(false);
             }
@@ -290,6 +352,7 @@
                 transparentCutoff = 190,
                 erode = 1,
                 feather = true,
+                raw = false,          // รูปตัดจากเครื่อง AI ในออฟฟิศ: ขอบสะอาดแล้ว ไม่ต้องตัด/กัดขอบซ้ำ (2026-12-16)
             } = opts;
 
             return new Promise((resolve, reject) => {
@@ -305,10 +368,12 @@
                     const fgData = fgCtx.getImageData(0, 0, w, h);
 
                     // 2) Refine mask (threshold + erosion)
-                    const refined = this._refineMask(fgData, {
-                        opaqueCutoff, transparentCutoff, erode, feather,
-                    });
-                    fgCtx.putImageData(refined, 0, 0);
+                    if (!raw) {
+                        const refined = this._refineMask(fgData, {
+                            opaqueCutoff, transparentCutoff, erode, feather,
+                        });
+                        fgCtx.putImageData(refined, 0, 0);
+                    }
 
                     // 3) Composite: paint bg color, then draw refined fg over it
                     const outCanvas = document.createElement('canvas');

@@ -549,6 +549,26 @@
             });
         }
 
+        // AI จัดรูปติดบัตร (2026-12-16): เครื่อง AI ในออฟฟิศหมุนให้ตาตรง จัดขนาดหัว/ตำแหน่งหน้า ใส่พื้นหลังสีเดียว (ไม่แก้หน้าตา)
+        const aiIdPhotoBtn = document.getElementById('aiIdPhotoBtn');
+        if (aiIdPhotoBtn) {
+            aiIdPhotoBtn.classList.remove('d-none');   // แสดงเฉพาะหน้าที่ต่อปุ่มนี้แล้ว
+            const IT = {{ \Illuminate\Support\Js::from(['working' => __('AI is laying out the ID photo...'), 'offline' => __('The office AI computer is not on — this tool needs it. Turn the computer on and try again.'), 'missing' => __('The photo shows only the head — the body below the neck is missing, so that area is plain background. Retake the photo if possible.')]) }};
+            aiIdPhotoBtn.addEventListener('click', async function() {
+                let warn = null;
+                await transformCropperImage(async (file) => {
+                    const bg = window.cropperManager.bgAction === 'blue' ? 'blue' : 'white';
+                    const r = await window.aiHubImage.run(file, 'idphoto', { bg, ratio: 150 / 180 }, null, (t) => { if (loadingText) loadingText.textContent = t; });
+                    if (!r) throw new Error(IT.offline);
+                    if (r.info && r.info.missing_body) warn = IT.missing;
+                    return new File([r.blob], 'id-photo.jpg', { type: 'image/jpeg', lastModified: Date.now() });
+                }, IT.working);
+                if (warn) {
+                    if (window.appAlert) window.appAlert(warn); else alert(warn);
+                }
+            });
+        }
+
         // Also reset the fine-rotation slider whenever we destroy+re-init the cropper
         // (rotation is baked into the exported canvas, so slider should be 0 again).
         const _originalInitCropper = initCropperInstance;
@@ -725,6 +745,7 @@
                         if (loadingText) loadingText.textContent = ET.sending;
                         const qr = await fetch('/api/image-enhance/queue', { method: 'POST', headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' }, body: qf });
                         const q = qr.ok ? await qr.json() : {};
+                        if (!qr.ok) console.warn('AI hub queue refused (HTTP ' + qr.status + ') — using the server method');
                         if (q.queued) {
                             token.onCancel = () => fetch(q.status_url, { method: 'DELETE', headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' } });
                             const until = Date.now() + (q.wait + 200) * 1000;

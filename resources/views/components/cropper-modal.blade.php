@@ -270,6 +270,9 @@
                         <button type="button" class="btn btn-outline-info btn-sm" id="autoFaceCropBtn" title="{{ __('Frame the photo so the face is centred (finds the face automatically — the first use may take a few seconds)') }}">
                             📐 Auto Face Center Crop
                         </button>
+                        <button type="button" class="btn btn-outline-primary btn-sm d-none" id="aiIdPhotoBtn" title="{{ __('The office AI computer straightens the photo, centres the face at the standard ID-photo size and puts a plain background behind — the face itself is not changed') }}">
+                            🪪 {{ __('AI ID photo layout') }}
+                        </button>
                         <small class="text-muted ms-2">
                             <i class="bi bi-info-circle"></i> {{ __('Finds the face automatically in every browser') }}
                         </small>

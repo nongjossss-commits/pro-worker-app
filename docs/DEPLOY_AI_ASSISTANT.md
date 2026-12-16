@@ -20,7 +20,7 @@ npm ci && npm run build                            # ถ้าเซิร์ฟ
 php artisan migrate --force
 ```
 ตารางใหม่ที่จะถูกสร้าง: `personal_access_tokens`, `push_tokens`, `ai_requests`, `ai_doc_jobs`,
-`ai_doc_lessons`, `ai_update_jobs`, `ai_chat_intakes`, `ai_questions`, `ai_knowledge`, `ai_field_lessons`, `ai_image_jobs`
+`ai_doc_lessons`, `ai_update_jobs`, `ai_chat_intakes`, `ai_questions`, `ai_knowledge`, `ai_field_lessons`, `ai_image_jobs` (+ คอลัมน์ task/options/info 2026-12-16)
 (+ คอลัมน์ใหม่ใน ai jobs) — เป็นการเพิ่มอย่างเดียว ไม่แก้/ลบข้อมูลเดิม
 
 ## 4. ค่าใน `.env` ของเว็บจริง

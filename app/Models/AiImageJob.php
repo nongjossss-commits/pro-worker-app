@@ -11,9 +11,31 @@ use Illuminate\Support\Facades\Storage;
  */
 class AiImageJob extends Model
 {
-    protected $fillable = ['user_id', 'status', 'upscale', 'error', 'device', 'claimed_at', 'finished_at'];
+    protected $fillable = ['user_id', 'status', 'task', 'upscale', 'options', 'info', 'error', 'device', 'claimed_at', 'finished_at'];
 
-    protected $casts = ['claimed_at' => 'datetime', 'finished_at' => 'datetime'];
+    protected $casts = ['claimed_at' => 'datetime', 'finished_at' => 'datetime', 'options' => 'array', 'info' => 'array'];
+
+    /** enhance = ซ่อมหน้าให้ชัด · cutout = ตัดพื้นหลัง (ได้ PNG โปร่งใส) · idphoto = จัดวางเป็นรูปติดบัตร (2026-12-16) */
+    public const TASKS = ['enhance', 'cutout', 'idphoto'];
+
+    /** ขนาดรูปที่ส่งให้เครื่อง AI (ด้านยาวสุด) — ซ่อมหน้าไม่ต้องใหญ่ · ตัดพื้นหลัง/จัดรูปต้องเห็นขอบละเอียด */
+    public function maxSide(): int
+    {
+        return $this->task === 'enhance' ? 800 : 1600;
+    }
+
+    /** ชนิดไฟล์ผลลัพธ์ดูจากหัวไฟล์ (cutout = PNG โปร่งใส, อื่นๆ = JPEG) */
+    public static function mimeOf(string $bytes): ?string
+    {
+        if (str_starts_with($bytes, "\xFF\xD8")) {
+            return 'image/jpeg';
+        }
+        if (str_starts_with($bytes, "\x89PNG")) {
+            return 'image/png';
+        }
+
+        return null;
+    }
 
     public const DISK = 'local';
 

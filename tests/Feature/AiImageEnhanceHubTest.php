@@ -123,4 +123,35 @@ class AiImageEnhanceHubTest extends TestCase
         $this->withHeaders(['X-AI-Hub-Key' => $this->key])->postJson('/ai-hub/image-jobs/'.$r->json('id').'/fail', ['error' => 'cuda oom'])->assertOk();
         $this->actingAs($this->user)->getJson($r->json('status_url'))->assertJson(['status' => 'failed', 'message' => 'cuda oom']);
     }
+
+    /** 2026-12-16 — ตัดพื้นหลัง/จัดรูปติดบัตร: ส่ง task + ตัวเลือกที่กรองแล้ว · ผล PNG โปร่งใสกลับมาเป็น PNG */
+    public function test_cutout_and_idphoto_tasks(): void
+    {
+        Cache::put(AiHubImageController::SEEN_KEY, now()->timestamp, 120);
+        $r = $this->actingAs($this->user)->post('/api/image-enhance/queue', ['image' => $this->photo(2400, 1800), 'task' => 'idphoto',
+            'options' => json_encode(['bg' => 'blue', 'ratio' => 0.8333, 'evil' => 'x'])], ['Accept' => 'application/json'])->assertOk();
+        $job = AiImageJob::findOrFail($r->json('id'));
+        $this->assertSame(['bg' => 'blue', 'ratio' => 0.8333], $job->options);
+        [$w] = getimagesize(Storage::disk('local')->path($job->dir('in.jpg')));
+        $this->assertSame(1600, $w);                                   // ตัด/จัดรูปใช้รูปใหญ่กว่าซ่อมหน้า
+        $this->hub('POST', '/image-jobs/claim')->assertJson(['job' => ['id' => $job->id, 'task' => 'idphoto', 'options' => ['bg' => 'blue']]]);
+        $this->call('POST', "/ai-hub/image-jobs/{$job->id}/result?".http_build_query(['device' => 'RTX', 'info' => json_encode(['missing_body' => true, 'secret' => 1])]), [], [], [],
+            ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_X_AI_HUB_KEY' => $this->key, 'HTTP_ACCEPT' => 'application/json'], $this->jpeg())->assertOk();
+        $this->actingAs($this->user)->getJson($r->json('status_url'))->assertJson(['status' => 'done', 'task' => 'idphoto', 'info' => ['missing_body' => true]])
+            ->assertJsonMissingPath('info.secret');
+
+        $c = $this->actingAs($this->user)->post('/api/image-enhance/queue', ['image' => $this->photo(300, 300), 'task' => 'cutout'], ['Accept' => 'application/json']);
+        $this->hub('POST', '/image-jobs/claim')->assertJson(['job' => ['task' => 'cutout']]);
+        $im = imagecreatetruecolor(40, 40);
+        imagesavealpha($im, true);
+        ob_start();
+        imagepng($im);
+        $png = ob_get_clean();
+        $this->call('POST', '/ai-hub/image-jobs/'.$c->json('id').'/result', [], [], [],
+            ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_X_AI_HUB_KEY' => $this->key, 'HTTP_ACCEPT' => 'application/json'], $png)->assertOk();
+        $this->assertStringStartsWith('data:image/png;base64,', $this->actingAs($this->user)->getJson($c->json('status_url'))->json('image'));
+
+        $this->actingAs($this->user)->post('/api/image-enhance/queue', ['image' => $this->photo(300, 300), 'task' => 'paint'], ['Accept' => 'application/json'])
+            ->assertStatus(422);
+    }
 }

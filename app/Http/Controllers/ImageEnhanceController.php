@@ -115,6 +115,8 @@ class ImageEnhanceController extends Controller
         $request->validate([
             'image' => 'required|file|mimes:jpg,jpeg,png,webp|max:10240',
             'upscale' => 'nullable|in:2,4',
+            'task' => 'nullable|in:'.implode(',', \App\Models\AiImageJob::TASKS),
+            'options' => 'nullable|json|max:500',
         ]);
         if (! self::hubReady()) {
             return response()->json(['success' => true, 'queued' => false]);
@@ -122,12 +124,14 @@ class ImageEnhanceController extends Controller
         $job = \App\Models\AiImageJob::create([
             'user_id' => $request->user()?->id,
             'status' => 'uploading',
+            'task' => $request->input('task', 'enhance'),
             'upscale' => (int) $request->input('upscale', 2),
+            'options' => self::cleanOptions(json_decode((string) $request->input('options', '{}'), true)),
         ]);
         $disk = Storage::disk(\App\Models\AiImageJob::DISK);
         $disk->put($job->dir('in.jpg'), file_get_contents($request->file('image')->getRealPath()));
         $full = $disk->path($job->dir('in.jpg'));
-        $this->resizeIfNeeded($full, 800, true);
+        $this->resizeIfNeeded($full, $job->maxSide(), true);
         $job->update(['status' => 'queued']);
 
         return response()->json(['success' => true, 'queued' => true, 'id' => $job->id,
@@ -143,11 +147,12 @@ class ImageEnhanceController extends Controller
             if (! $disk->exists($job->dir('out.jpg'))) {
                 return response()->json(['status' => 'failed', 'message' => __('Enhancement failed.')]);
             }
-            $image = 'data:image/jpeg;base64,'.base64_encode($disk->get($job->dir('out.jpg')));
+            $bytes = $disk->get($job->dir('out.jpg'));
+            $image = 'data:'.(\App\Models\AiImageJob::mimeOf($bytes) ?? 'image/jpeg').';base64,'.base64_encode($bytes);
             $job->removeFiles();
             $job->update(['status' => 'delivered']);
 
-            return response()->json(['status' => 'done', 'image' => $image, 'device' => $job->device,
+            return response()->json(['status' => 'done', 'image' => $image, 'device' => $job->device, 'task' => $job->task, 'info' => $job->info,
                 'time' => $job->claimed_at && $job->finished_at ? $job->claimed_at->diffInSeconds($job->finished_at).'s' : null]);
         }
         if ($job->status === 'queued' && $job->created_at->lt(now()->subSeconds(\App\Models\AiImageJob::QUEUE_WAIT_SECONDS))) {
@@ -176,6 +181,21 @@ class ImageEnhanceController extends Controller
         $job->removeFiles();
 
         return response()->json(['ok' => true]);
+    }
+
+    /** ตัวเลือกที่เครื่อง AI รับได้ (กันค่าแปลกๆ ไปถึงเครื่อง): สีพื้นหลัง · สัดส่วนรูป (กว้าง/สูง) */
+    private static function cleanOptions($o): array
+    {
+        $o = is_array($o) ? $o : [];
+        $out = [];
+        if (in_array($o['bg'] ?? null, ['white', 'blue'], true)) {
+            $out['bg'] = $o['bg'];
+        }
+        if (is_numeric($o['ratio'] ?? null) && $o['ratio'] >= 0.5 && $o['ratio'] <= 1.5) {
+            $out['ratio'] = round((float) $o['ratio'], 4);
+        }
+
+        return $out;
     }
 
     /** เครื่อง AI ในออฟฟิศพร้อมรับงานรูปไหม: เพิ่งมารับงานรูป หรือกำลังอ่านเอกสารชุดอื่นอยู่ (ว่างแล้วจะมารับต่อ) */

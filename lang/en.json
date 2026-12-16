@@ -4385,5 +4385,12 @@
     "Sending to the office AI computer (graphics card)...": "Sending to the office AI computer (graphics card)...",
     "Waiting in line — the AI computer is busy reading other documents...": "Waiting in line — the AI computer is busy reading other documents...",
     "The graphics card is sharpening the photo...": "The graphics card is sharpening the photo...",
-    "The office AI computer is not available — using the server instead (may take 1-3 minutes)...": "The office AI computer is not available — using the server instead (may take 1-3 minutes)..."
+    "The office AI computer is not available — using the server instead (may take 1-3 minutes)...": "The office AI computer is not available — using the server instead (may take 1-3 minutes)...",
+    "The graphics card is working on the photo...": "The graphics card is working on the photo...",
+    "The office AI computer straightens the photo, centres the face at the standard ID-photo size and puts a plain background behind — the face itself is not changed": "The office AI computer straightens the photo, centres the face at the standard ID-photo size and puts a plain background behind — the face itself is not changed",
+    "AI ID photo layout": "AI ID photo layout",
+    "AI is laying out the ID photo...": "AI is laying out the ID photo...",
+    "The office AI computer is not on — this tool needs it. Turn the computer on and try again.": "The office AI computer is not on — this tool needs it. Turn the computer on and try again.",
+    "The photo shows only the head — the body below the neck is missing, so that area is plain background. Retake the photo if possible.": "The photo shows only the head — the body below the neck is missing, so that area is plain background. Retake the photo if possible.",
+    "The website could not accept the photo job (the database may not be updated yet — run migrate). Details:": "The website could not accept the photo job (the database may not be updated yet — run migrate). Details:"
 }

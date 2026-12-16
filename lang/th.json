@@ -4435,5 +4435,12 @@
     "Sending to the office AI computer (graphics card)...": "กำลังส่งรูปให้เครื่อง AI ในออฟฟิศ (การ์ดจอ)...",
     "Waiting in line — the AI computer is busy reading other documents...": "รอคิว — เครื่อง AI กำลังอ่านเอกสารชุดอื่นอยู่...",
     "The graphics card is sharpening the photo...": "การ์ดจอกำลังทำรูปให้ชัด...",
-    "The office AI computer is not available — using the server instead (may take 1-3 minutes)...": "เครื่อง AI ในออฟฟิศไม่ว่าง/ไม่ได้เปิด — ใช้เซิร์ฟเวอร์ทำแทน (อาจใช้เวลา 1-3 นาที)..."
+    "The office AI computer is not available — using the server instead (may take 1-3 minutes)...": "เครื่อง AI ในออฟฟิศไม่ว่าง/ไม่ได้เปิด — ใช้เซิร์ฟเวอร์ทำแทน (อาจใช้เวลา 1-3 นาที)...",
+    "The graphics card is working on the photo...": "การ์ดจอกำลังทำรูปให้...",
+    "The office AI computer straightens the photo, centres the face at the standard ID-photo size and puts a plain background behind — the face itself is not changed": "เครื่อง AI ในออฟฟิศหมุนรูปให้ตรง จัดหน้าให้อยู่กลางตามขนาดรูปติดบัตร และใส่พื้นหลังสีเดียว — ไม่แก้หน้าตา",
+    "AI ID photo layout": "AI จัดรูปติดบัตร",
+    "AI is laying out the ID photo...": "AI กำลังจัดรูปติดบัตร...",
+    "The office AI computer is not on — this tool needs it. Turn the computer on and try again.": "เครื่อง AI ในออฟฟิศไม่ได้เปิด — เครื่องมือนี้ต้องใช้เครื่อง AI เปิดเครื่องแล้วลองใหม่",
+    "The photo shows only the head — the body below the neck is missing, so that area is plain background. Retake the photo if possible.": "รูปนี้มีแต่หัว — ส่วนตัวใต้คอไม่มีในรูป บริเวณนั้นจึงเป็นพื้นหลังเปล่า ถ้าเป็นไปได้ให้ถ่ายรูปใหม่",
+    "The website could not accept the photo job (the database may not be updated yet — run migrate). Details:": "เว็บรับงานรูปไม่ได้ (ฐานข้อมูลอาจยังไม่ได้อัปเดต — ต้องรัน migrate) รายละเอียด:"
 }

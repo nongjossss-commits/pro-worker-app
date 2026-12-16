@@ -33,7 +33,7 @@ class AiHubImageController extends Controller
                 return response()->json(['job' => null]);
             }
             if (AiImageJob::where('id', $next->id)->where('status', 'queued')->update(['status' => 'working', 'claimed_at' => now()])) {
-                return response()->json(['job' => ['id' => $next->id, 'upscale' => $next->upscale]]);
+                return response()->json(['job' => ['id' => $next->id, 'task' => $next->task ?: 'enhance', 'upscale' => $next->upscale, 'options' => $next->options ?: (object) []]]);
             }
         }
 
@@ -51,14 +51,16 @@ class AiHubImageController extends Controller
         return Storage::disk(AiImageJob::DISK)->download($job->dir('in.jpg'), 'in.jpg');
     }
 
-    /** body = ไฟล์ JPEG ดิบ · ?device=ชื่อการ์ดจอ */
+    /** body = ไฟล์ JPEG/PNG ดิบ · ?device=ชื่อการ์ดจอ · ?info=JSON สั้นๆ (เช่น รูปมีแต่หัว) */
     public function result(Request $request, AiImageJob $job): JsonResponse
     {
         $this->mustBeWorking($job);
         $body = $request->getContent();
-        abort_if(strlen($body) < 100 || strlen($body) > 20 * 1024 * 1024 || ! str_starts_with($body, "\xFF\xD8"), 422);
+        abort_if(strlen($body) < 100 || strlen($body) > 20 * 1024 * 1024 || ! AiImageJob::mimeOf($body), 422);
         Storage::disk(AiImageJob::DISK)->put($job->dir('out.jpg'), $body);
-        $job->update(['status' => 'done', 'device' => Str::limit((string) $request->query('device'), 110), 'finished_at' => now()]);
+        $info = json_decode(mb_substr((string) $request->query('info', ''), 0, 1000), true);
+        $job->update(['status' => 'done', 'device' => Str::limit((string) $request->query('device'), 110), 'finished_at' => now(),
+            'info' => is_array($info) ? array_intersect_key($info, array_flip(['faces', 'missing_body', 'tilt', 'size'])) : null]);
 
         return response()->json(['ok' => true]);
     }
