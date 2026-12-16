@@ -60,7 +60,7 @@ class AiHubImageController extends Controller
         Storage::disk(AiImageJob::DISK)->put($job->dir('out.jpg'), $body);
         $info = json_decode(mb_substr((string) $request->query('info', ''), 0, 1000), true);
         $job->update(['status' => 'done', 'device' => Str::limit((string) $request->query('device'), 110), 'finished_at' => now(),
-            'info' => is_array($info) ? array_intersect_key($info, array_flip(['faces', 'missing_body', 'tilt', 'size'])) : null]);
+            'info' => is_array($info) ? array_intersect_key($info, array_flip(['faces', 'missing_body', 'tilt', 'size', 'ai_painted', 'outfit'])) : null]);
 
         return response()->json(['ok' => true]);
     }

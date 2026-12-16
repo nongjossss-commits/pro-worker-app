@@ -191,6 +191,12 @@ class ImageEnhanceController extends Controller
         if (in_array($o['bg'] ?? null, ['white', 'blue'], true)) {
             $out['bg'] = $o['bg'];
         }
+        if (in_array($o['body'] ?? null, ['fill', 'none'], true)) {
+            $out['body'] = $o['body'];                       // fill = ตัวขาด → AI วาดช่วงตัวต่อ (2026-12-16)
+        }
+        if (in_array($o['outfit'] ?? null, ['keep', 'shirt', 'suit'], true)) {
+            $out['outfit'] = $o['outfit'];                   // shirt/suit = AI วาดชุดใหม่ใต้คอ
+        }
         if (is_numeric($o['ratio'] ?? null) && $o['ratio'] >= 0.5 && $o['ratio'] <= 1.5) {
             $out['ratio'] = round((float) $o['ratio'], 4);
         }

@@ -129,15 +129,15 @@ class AiImageEnhanceHubTest extends TestCase
     {
         Cache::put(AiHubImageController::SEEN_KEY, now()->timestamp, 120);
         $r = $this->actingAs($this->user)->post('/api/image-enhance/queue', ['image' => $this->photo(2400, 1800), 'task' => 'idphoto',
-            'options' => json_encode(['bg' => 'blue', 'ratio' => 0.8333, 'evil' => 'x'])], ['Accept' => 'application/json'])->assertOk();
+            'options' => json_encode(['bg' => 'blue', 'ratio' => 0.8333, 'body' => 'fill', 'outfit' => 'suit', 'evil' => 'x'])], ['Accept' => 'application/json'])->assertOk();
         $job = AiImageJob::findOrFail($r->json('id'));
-        $this->assertSame(['bg' => 'blue', 'ratio' => 0.8333], $job->options);
+        $this->assertSame(['bg' => 'blue', 'body' => 'fill', 'outfit' => 'suit', 'ratio' => 0.8333], $job->options);
         [$w] = getimagesize(Storage::disk('local')->path($job->dir('in.jpg')));
         $this->assertSame(1600, $w);                                   // ตัด/จัดรูปใช้รูปใหญ่กว่าซ่อมหน้า
         $this->hub('POST', '/image-jobs/claim')->assertJson(['job' => ['id' => $job->id, 'task' => 'idphoto', 'options' => ['bg' => 'blue']]]);
-        $this->call('POST', "/ai-hub/image-jobs/{$job->id}/result?".http_build_query(['device' => 'RTX', 'info' => json_encode(['missing_body' => true, 'secret' => 1])]), [], [], [],
+        $this->call('POST', "/ai-hub/image-jobs/{$job->id}/result?".http_build_query(['device' => 'RTX', 'info' => json_encode(['missing_body' => false, 'ai_painted' => true, 'outfit' => 'suit', 'secret' => 1])]), [], [], [],
             ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_X_AI_HUB_KEY' => $this->key, 'HTTP_ACCEPT' => 'application/json'], $this->jpeg())->assertOk();
-        $this->actingAs($this->user)->getJson($r->json('status_url'))->assertJson(['status' => 'done', 'task' => 'idphoto', 'info' => ['missing_body' => true]])
+        $this->actingAs($this->user)->getJson($r->json('status_url'))->assertJson(['status' => 'done', 'task' => 'idphoto', 'info' => ['ai_painted' => true, 'outfit' => 'suit']])
             ->assertJsonMissingPath('info.secret');
 
         $c = $this->actingAs($this->user)->post('/api/image-enhance/queue', ['image' => $this->photo(300, 300), 'task' => 'cutout'], ['Accept' => 'application/json']);

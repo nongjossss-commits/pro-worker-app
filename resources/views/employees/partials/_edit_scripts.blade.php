@@ -550,22 +550,29 @@
         }
 
         // AI จัดรูปติดบัตร (2026-12-16): เครื่อง AI ในออฟฟิศหมุนให้ตาตรง จัดขนาดหัว/ตำแหน่งหน้า ใส่พื้นหลังสีเดียว (ไม่แก้หน้าตา)
-        const aiIdPhotoBtn = document.getElementById('aiIdPhotoBtn');
-        if (aiIdPhotoBtn) {
-            aiIdPhotoBtn.classList.remove('d-none');   // แสดงเฉพาะหน้าที่ต่อปุ่มนี้แล้ว
-            const IT = {{ \Illuminate\Support\Js::from(['working' => __('AI is laying out the ID photo...'), 'offline' => __('The office AI computer is not on — this tool needs it. Turn the computer on and try again.'), 'missing' => __('The photo shows only the head — the body below the neck is missing, so that area is plain background. Retake the photo if possible.')]) }};
-            aiIdPhotoBtn.addEventListener('click', async function() {
-                let warn = null;
+        const aiIdPhotoGroup = document.getElementById('aiIdPhotoGroup');
+        if (aiIdPhotoGroup) {
+            aiIdPhotoGroup.classList.remove('d-none');   // แสดงเฉพาะหน้าที่ต่อปุ่มนี้แล้ว
+            const IT = {{ \Illuminate\Support\Js::from(['working' => __('AI is laying out the ID photo...'), 'painting' => __('AI is drawing the body — about 10-40 seconds (the first time takes longer)...'), 'offline' => __('The office AI computer is not on — this tool needs it. Turn the computer on and try again.'), 'missing' => __('The photo shows only the head — the body below the neck is missing, so that area is plain background. Retake the photo if possible.'), 'painted' => __('AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).')]) }};
+            const runIdPhoto = async (body, outfit) => {
+                let note = null;
                 await transformCropperImage(async (file) => {
                     const bg = window.cropperManager.bgAction === 'blue' ? 'blue' : 'white';
-                    const r = await window.aiHubImage.run(file, 'idphoto', { bg, ratio: 150 / 180 }, null, (t) => { if (loadingText) loadingText.textContent = t; });
+                    const r = await window.aiHubImage.run(file, 'idphoto', { bg, ratio: 150 / 180, body, outfit }, null, (t) => {
+                        if (loadingText) loadingText.textContent = (t && body === 'fill') ? (t + ' ' + IT.painting) : t;
+                    });
                     if (!r) throw new Error(IT.offline);
-                    if (r.info && r.info.missing_body) warn = IT.missing;
+                    if (r.info && r.info.ai_painted) note = IT.painted;
+                    else if (r.info && r.info.missing_body) note = IT.missing;
                     return new File([r.blob], 'id-photo.jpg', { type: 'image/jpeg', lastModified: Date.now() });
-                }, IT.working);
-                if (warn) {
-                    if (window.appAlert) window.appAlert(warn); else alert(warn);
+                }, body === 'fill' ? IT.painting : IT.working);
+                if (note) {
+                    if (window.appAlert) window.appAlert(note); else alert(note);
                 }
+            };
+            aiIdPhotoGroup.addEventListener('click', (e) => {
+                const b = e.target.closest('#aiIdPhotoBtn, [data-ai-idphoto]');
+                if (b) runIdPhoto(b.dataset.body || 'fill', b.dataset.outfit || 'keep');
             });
         }
 

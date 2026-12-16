@@ -270,9 +270,21 @@
                         <button type="button" class="btn btn-outline-info btn-sm" id="autoFaceCropBtn" title="{{ __('Frame the photo so the face is centred (finds the face automatically — the first use may take a few seconds)') }}">
                             📐 Auto Face Center Crop
                         </button>
-                        <button type="button" class="btn btn-outline-primary btn-sm d-none" id="aiIdPhotoBtn" title="{{ __('The office AI computer straightens the photo, centres the face at the standard ID-photo size and puts a plain background behind — the face itself is not changed') }}">
-                            🪪 {{ __('AI ID photo layout') }}
-                        </button>
+                        <div class="btn-group d-none" id="aiIdPhotoGroup">
+                            <button type="button" class="btn btn-outline-primary btn-sm" id="aiIdPhotoBtn" data-body="fill" data-outfit="keep" title="{{ __('The office AI computer straightens the photo, centres the face at the standard ID-photo size and puts a plain background behind — if the body is cut off, AI draws the shoulders. The face is never changed.') }}">
+                                🪪 {{ __('AI ID photo layout') }}
+                            </button>
+                            <button type="button" class="btn btn-outline-primary btn-sm dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false">
+                                <span class="visually-hidden">{{ __('More options') }}</span>
+                            </button>
+                            <ul class="dropdown-menu">
+                                <li><button type="button" class="dropdown-item" data-ai-idphoto data-body="fill" data-outfit="keep">🪪 {{ __('Lay out + AI draws the missing body (same clothes)') }}</button></li>
+                                <li><button type="button" class="dropdown-item" data-ai-idphoto data-body="fill" data-outfit="shirt">👔 {{ __('Lay out + AI dresses in a white collared shirt') }}</button></li>
+                                <li><button type="button" class="dropdown-item" data-ai-idphoto data-body="fill" data-outfit="suit">🤵 {{ __('Lay out + AI dresses in a business suit') }}</button></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><button type="button" class="dropdown-item" data-ai-idphoto data-body="none" data-outfit="keep">📐 {{ __('Lay out only (AI draws nothing)') }}</button></li>
+                            </ul>
+                        </div>
                         <small class="text-muted ms-2">
                             <i class="bi bi-info-circle"></i> {{ __('Finds the face automatically in every browser') }}
                         </small>

@@ -4442,5 +4442,13 @@
     "AI is laying out the ID photo...": "AI กำลังจัดรูปติดบัตร...",
     "The office AI computer is not on — this tool needs it. Turn the computer on and try again.": "เครื่อง AI ในออฟฟิศไม่ได้เปิด — เครื่องมือนี้ต้องใช้เครื่อง AI เปิดเครื่องแล้วลองใหม่",
     "The photo shows only the head — the body below the neck is missing, so that area is plain background. Retake the photo if possible.": "รูปนี้มีแต่หัว — ส่วนตัวใต้คอไม่มีในรูป บริเวณนั้นจึงเป็นพื้นหลังเปล่า ถ้าเป็นไปได้ให้ถ่ายรูปใหม่",
-    "The website could not accept the photo job (the database may not be updated yet — run migrate). Details:": "เว็บรับงานรูปไม่ได้ (ฐานข้อมูลอาจยังไม่ได้อัปเดต — ต้องรัน migrate) รายละเอียด:"
+    "The website could not accept the photo job (the database may not be updated yet — run migrate). Details:": "เว็บรับงานรูปไม่ได้ (ฐานข้อมูลอาจยังไม่ได้อัปเดต — ต้องรัน migrate) รายละเอียด:",
+    "The office AI computer straightens the photo, centres the face at the standard ID-photo size and puts a plain background behind — if the body is cut off, AI draws the shoulders. The face is never changed.": "เครื่อง AI ในออฟฟิศหมุนรูปให้ตรง จัดหน้าให้อยู่กลางตามขนาดรูปติดบัตร ใส่พื้นหลังสีเดียว — ถ้าตัวขาด AI จะวาดไหล่ให้ · ไม่แก้หน้าตา",
+    "More options": "ตัวเลือกเพิ่ม",
+    "Lay out + AI draws the missing body (same clothes)": "จัดรูป + AI วาดช่วงตัวที่ขาด (ชุดเดิม)",
+    "Lay out + AI dresses in a white collared shirt": "จัดรูป + AI แต่งเสื้อเชิ้ตขาว",
+    "Lay out + AI dresses in a business suit": "จัดรูป + AI แต่งชุดสูท",
+    "Lay out only (AI draws nothing)": "จัดตำแหน่งอย่างเดียว (AI ไม่วาดอะไรเพิ่ม)",
+    "AI is drawing the body — about 10-40 seconds (the first time takes longer)...": "AI กำลังวาดช่วงตัว — ประมาณ 10-40 วินาที (ครั้งแรกนานกว่านี้)...",
+    "AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).": "AI วาดช่วงตัว/ชุดใต้คอให้ — ส่วนหน้าเป็นรูปจริง ตรวจดูก่อนบันทึก (กดย้อนกลับได้)"
 }

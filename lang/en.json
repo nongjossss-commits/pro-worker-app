@@ -4392,5 +4392,13 @@
     "AI is laying out the ID photo...": "AI is laying out the ID photo...",
     "The office AI computer is not on — this tool needs it. Turn the computer on and try again.": "The office AI computer is not on — this tool needs it. Turn the computer on and try again.",
     "The photo shows only the head — the body below the neck is missing, so that area is plain background. Retake the photo if possible.": "The photo shows only the head — the body below the neck is missing, so that area is plain background. Retake the photo if possible.",
-    "The website could not accept the photo job (the database may not be updated yet — run migrate). Details:": "The website could not accept the photo job (the database may not be updated yet — run migrate). Details:"
+    "The website could not accept the photo job (the database may not be updated yet — run migrate). Details:": "The website could not accept the photo job (the database may not be updated yet — run migrate). Details:",
+    "The office AI computer straightens the photo, centres the face at the standard ID-photo size and puts a plain background behind — if the body is cut off, AI draws the shoulders. The face is never changed.": "The office AI computer straightens the photo, centres the face at the standard ID-photo size and puts a plain background behind — if the body is cut off, AI draws the shoulders. The face is never changed.",
+    "More options": "More options",
+    "Lay out + AI draws the missing body (same clothes)": "Lay out + AI draws the missing body (same clothes)",
+    "Lay out + AI dresses in a white collared shirt": "Lay out + AI dresses in a white collared shirt",
+    "Lay out + AI dresses in a business suit": "Lay out + AI dresses in a business suit",
+    "Lay out only (AI draws nothing)": "Lay out only (AI draws nothing)",
+    "AI is drawing the body — about 10-40 seconds (the first time takes longer)...": "AI is drawing the body — about 10-40 seconds (the first time takes longer)...",
+    "AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).": "AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available)."
 }

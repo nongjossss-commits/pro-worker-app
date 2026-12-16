@@ -3350,5 +3350,13 @@
     "AI is laying out the ID photo...": "AI က ကတ်ပြားဓာတ်ပုံကို စီစဉ်နေသည်...",
     "The office AI computer is not on — this tool needs it. Turn the computer on and try again.": "ရုံးရှိ AI ကွန်ပျူတာ ဖွင့်မထားပါ — ကွန်ပျူတာကိုဖွင့်ပြီး ထပ်စမ်းပါ",
     "The photo shows only the head — the body below the neck is missing, so that area is plain background. Retake the photo if possible.": "ဤဓာတ်ပုံတွင် ခေါင်းသာပါသည် — လည်ပင်းအောက် ကိုယ်ခန္ဓာမပါ၍ ထိုနေရာသည် နောက်ခံသာဖြစ်သည်။ ဖြစ်နိုင်လျှင် ပြန်ရိုက်ပါ",
-    "The website could not accept the photo job (the database may not be updated yet — run migrate). Details:": "ဝဘ်ဆိုက်က ဓာတ်ပုံအလုပ်ကို လက်မခံနိုင်ပါ (ဒေတာဘေ့စ် မအပ်ဒိတ်ရသေး — migrate လုပ်ပါ)။ အသေးစိတ်:"
+    "The website could not accept the photo job (the database may not be updated yet — run migrate). Details:": "ဝဘ်ဆိုက်က ဓာတ်ပုံအလုပ်ကို လက်မခံနိုင်ပါ (ဒေတာဘေ့စ် မအပ်ဒိတ်ရသေး — migrate လုပ်ပါ)။ အသေးစိတ်:",
+    "The office AI computer straightens the photo, centres the face at the standard ID-photo size and puts a plain background behind — if the body is cut off, AI draws the shoulders. The face is never changed.": "ရုံးရှိ AI ကွန်ပျူတာက ဓာတ်ပုံကို တည့်အောင်လုပ်ပြီး မျက်နှာကို အလယ်ထား၊ နောက်ခံတစ်ရောင်တည်းထည့်သည် — ကိုယ်ခန္ဓာပြတ်နေလျှင် AI က ပခုံးကို ဆွဲပေးသည် · မျက်နှာကို မပြင်ပါ",
+    "More options": "နောက်ထပ်ရွေးချယ်စရာ",
+    "Lay out + AI draws the missing body (same clothes)": "စီစဉ် + AI က ပျောက်နေသော ကိုယ်ခန္ဓာကို ဆွဲ (အဝတ်မူလ)",
+    "Lay out + AI dresses in a white collared shirt": "စီစဉ် + AI က ရှပ်အင်္ကျီအဖြူ ဝတ်ပေး",
+    "Lay out + AI dresses in a business suit": "စီစဉ် + AI က ဝတ်စုံ (suit) ဝတ်ပေး",
+    "Lay out only (AI draws nothing)": "နေရာချခြင်းသာ (AI ဘာမှမဆွဲ)",
+    "AI is drawing the body — about 10-40 seconds (the first time takes longer)...": "AI က ကိုယ်ခန္ဓာကို ဆွဲနေသည် — ၁၀-၄၀ စက္ကန့်ခန့် (ပထမအကြိမ် ပိုကြာ)...",
+    "AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).": "AI က လည်ပင်းအောက် ကိုယ်ခန္ဓာ/အဝတ်ကို ဆွဲပေးထားသည် — မျက်နှာသည် ဓာတ်ပုံအစစ်ဖြစ်သည်။ မသိမ်းမီ စစ်ဆေးပါ (Undo လုပ်နိုင်)"
 }

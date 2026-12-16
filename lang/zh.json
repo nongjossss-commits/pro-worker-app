@@ -3350,5 +3350,13 @@
     "AI is laying out the ID photo...": "AI 正在排版证件照...",
     "The office AI computer is not on — this tool needs it. Turn the computer on and try again.": "办公室 AI 电脑未开机 — 此工具需要它。请开机后重试。",
     "The photo shows only the head — the body below the neck is missing, so that area is plain background. Retake the photo if possible.": "照片只有头部 — 脖子以下缺失，该区域为纯色背景。如可能请重拍。",
-    "The website could not accept the photo job (the database may not be updated yet — run migrate). Details:": "网站无法接收照片任务（数据库可能尚未更新 — 请运行 migrate）。详情："
+    "The website could not accept the photo job (the database may not be updated yet — run migrate). Details:": "网站无法接收照片任务（数据库可能尚未更新 — 请运行 migrate）。详情：",
+    "The office AI computer straightens the photo, centres the face at the standard ID-photo size and puts a plain background behind — if the body is cut off, AI draws the shoulders. The face is never changed.": "办公室 AI 电脑把照片摆正、让脸按证件照尺寸居中并换纯色背景 — 身体被裁掉时由 AI 补画肩膀 · 不修改面部",
+    "More options": "更多选项",
+    "Lay out + AI draws the missing body (same clothes)": "排版 + AI 补画缺失的身体（原衣服）",
+    "Lay out + AI dresses in a white collared shirt": "排版 + AI 换白色衬衫",
+    "Lay out + AI dresses in a business suit": "排版 + AI 换西装",
+    "Lay out only (AI draws nothing)": "仅排版（AI 不补画）",
+    "AI is drawing the body — about 10-40 seconds (the first time takes longer)...": "AI 正在补画身体 — 约 10-40 秒（第一次较久）...",
+    "AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).": "AI 补画了脖子以下的身体/衣服 — 面部是真实照片。保存前请检查（可撤销）"
 }
