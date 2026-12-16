@@ -4450,5 +4450,10 @@
     "Lay out + AI dresses in a business suit": "จัดรูป + AI แต่งชุดสูท",
     "Lay out only (AI draws nothing)": "จัดตำแหน่งอย่างเดียว (AI ไม่วาดอะไรเพิ่ม)",
     "AI is drawing the body — about 10-40 seconds (the first time takes longer)...": "AI กำลังวาดช่วงตัว — ประมาณ 10-40 วินาที (ครั้งแรกนานกว่านี้)...",
-    "AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).": "AI วาดช่วงตัว/ชุดใต้คอให้ — ส่วนหน้าเป็นรูปจริง ตรวจดูก่อนบันทึก (กดย้อนกลับได้)"
+    "AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).": "AI วาดช่วงตัว/ชุดใต้คอให้ — ส่วนหน้าเป็นรูปจริง ตรวจดูก่อนบันทึก (กดย้อนกลับได้)",
+    "Person in the photo (tell AI, no guessing)": "คนในรูป (บอก AI ไม่ต้องเดา)",
+    "From employee data (title/gender)": "ตามข้อมูลพนักงาน (คำนำหน้า/เพศ)",
+    "Woman": "ผู้หญิง",
+    "Man": "ผู้ชาย",
+    "Person in the photo": "คนในรูป"
 }

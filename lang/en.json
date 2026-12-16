@@ -4400,5 +4400,10 @@
     "Lay out + AI dresses in a business suit": "Lay out + AI dresses in a business suit",
     "Lay out only (AI draws nothing)": "Lay out only (AI draws nothing)",
     "AI is drawing the body — about 10-40 seconds (the first time takes longer)...": "AI is drawing the body — about 10-40 seconds (the first time takes longer)...",
-    "AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).": "AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available)."
+    "AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).": "AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).",
+    "Person in the photo (tell AI, no guessing)": "Person in the photo (tell AI, no guessing)",
+    "From employee data (title/gender)": "From employee data (title/gender)",
+    "Woman": "Woman",
+    "Man": "Man",
+    "Person in the photo": "Person in the photo"
 }

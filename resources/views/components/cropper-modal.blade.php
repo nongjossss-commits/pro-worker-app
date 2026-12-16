@@ -282,6 +282,11 @@
                                 <li><button type="button" class="dropdown-item" data-ai-idphoto data-body="fill" data-outfit="shirt">👔 {{ __('Lay out + AI dresses in a white collared shirt') }}</button></li>
                                 <li><button type="button" class="dropdown-item" data-ai-idphoto data-body="fill" data-outfit="suit">🤵 {{ __('Lay out + AI dresses in a business suit') }}</button></li>
                                 <li><hr class="dropdown-divider"></li>
+                                <li><h6 class="dropdown-header">{{ __('Person in the photo (tell AI, no guessing)') }}</h6></li>
+                                <li><button type="button" class="dropdown-item active" data-ai-gender="auto">✓ {{ __('From employee data (title/gender)') }}</button></li>
+                                <li><button type="button" class="dropdown-item" data-ai-gender="female">{{ __('Woman') }}</button></li>
+                                <li><button type="button" class="dropdown-item" data-ai-gender="male">{{ __('Man') }}</button></li>
+                                <li><hr class="dropdown-divider"></li>
                                 <li><button type="button" class="dropdown-item" data-ai-idphoto data-body="none" data-outfit="keep">📐 {{ __('Lay out only (AI draws nothing)') }}</button></li>
                             </ul>
                         </div>

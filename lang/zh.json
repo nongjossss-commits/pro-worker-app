@@ -3358,5 +3358,10 @@
     "Lay out + AI dresses in a business suit": "排版 + AI 换西装",
     "Lay out only (AI draws nothing)": "仅排版（AI 不补画）",
     "AI is drawing the body — about 10-40 seconds (the first time takes longer)...": "AI 正在补画身体 — 约 10-40 秒（第一次较久）...",
-    "AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).": "AI 补画了脖子以下的身体/衣服 — 面部是真实照片。保存前请检查（可撤销）"
+    "AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).": "AI 补画了脖子以下的身体/衣服 — 面部是真实照片。保存前请检查（可撤销）",
+    "Person in the photo (tell AI, no guessing)": "照片中的人（告诉 AI，不用猜）",
+    "From employee data (title/gender)": "按员工资料（称谓/性别）",
+    "Woman": "女",
+    "Man": "男",
+    "Person in the photo": "照片中的人"
 }

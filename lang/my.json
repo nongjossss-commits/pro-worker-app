@@ -3358,5 +3358,10 @@
     "Lay out + AI dresses in a business suit": "စီစဉ် + AI က ဝတ်စုံ (suit) ဝတ်ပေး",
     "Lay out only (AI draws nothing)": "နေရာချခြင်းသာ (AI ဘာမှမဆွဲ)",
     "AI is drawing the body — about 10-40 seconds (the first time takes longer)...": "AI က ကိုယ်ခန္ဓာကို ဆွဲနေသည် — ၁၀-၄၀ စက္ကန့်ခန့် (ပထမအကြိမ် ပိုကြာ)...",
-    "AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).": "AI က လည်ပင်းအောက် ကိုယ်ခန္ဓာ/အဝတ်ကို ဆွဲပေးထားသည် — မျက်နှာသည် ဓာတ်ပုံအစစ်ဖြစ်သည်။ မသိမ်းမီ စစ်ဆေးပါ (Undo လုပ်နိုင်)"
+    "AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).": "AI က လည်ပင်းအောက် ကိုယ်ခန္ဓာ/အဝတ်ကို ဆွဲပေးထားသည် — မျက်နှာသည် ဓာတ်ပုံအစစ်ဖြစ်သည်။ မသိမ်းမီ စစ်ဆေးပါ (Undo လုပ်နိုင်)",
+    "Person in the photo (tell AI, no guessing)": "ဓာတ်ပုံထဲက လူ (AI ကို ပြောပြပါ၊ မခန့်မှန်းစေနှင့်)",
+    "From employee data (title/gender)": "ဝန်ထမ်းအချက်အလက်အတိုင်း (ခေါင်းစဉ်/ကျား-မ)",
+    "Woman": "အမျိုးသမီး",
+    "Man": "အမျိုးသား",
+    "Person in the photo": "ဓာတ်ပုံထဲက လူ"
 }

@@ -553,12 +553,26 @@
         const aiIdPhotoGroup = document.getElementById('aiIdPhotoGroup');
         if (aiIdPhotoGroup) {
             aiIdPhotoGroup.classList.remove('d-none');   // แสดงเฉพาะหน้าที่ต่อปุ่มนี้แล้ว
-            const IT = {{ \Illuminate\Support\Js::from(['working' => __('AI is laying out the ID photo...'), 'painting' => __('AI is drawing the body — about 10-40 seconds (the first time takes longer)...'), 'offline' => __('The office AI computer is not on — this tool needs it. Turn the computer on and try again.'), 'missing' => __('The photo shows only the head — the body below the neck is missing, so that area is plain background. Retake the photo if possible.'), 'painted' => __('AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).')]) }};
+            const IT = {{ \Illuminate\Support\Js::from(['working' => __('AI is laying out the ID photo...'), 'painting' => __('AI is drawing the body — about 10-40 seconds (the first time takes longer)...'), 'offline' => __('The office AI computer is not on — this tool needs it. Turn the computer on and try again.'), 'missing' => __('The photo shows only the head — the body below the neck is missing, so that area is plain background. Retake the photo if possible.'), 'painted' => __('AI drew the body/clothes below the neck — the face is the real photo. Check it before saving (Undo is available).'), 'gender' => __('Person in the photo')]) }};
+            // เพศในรูป (2026-12-16): ค่าเริ่ม = ตามข้อมูลพนักงาน (คำนำหน้า/เพศในฟอร์ม) · เลือกเองได้ หญิง/ชาย
+            let idGender = 'auto';
+            const genderForAi = () => {
+                if (idGender !== 'auto') return idGender;
+                const g = document.querySelector('[id$="employeeGender"]');
+                const v = g ? String(g.value || '').trim() : '';
+                return v === 'หญิง' ? 'female' : (v === 'ชาย' ? 'male' : 'auto');
+            };
+            aiIdPhotoGroup.querySelectorAll('[data-ai-gender]').forEach((el) => {
+                el.dataset.label = el.textContent.replace(/^✓\s*/, '').trim();
+            });
             const runIdPhoto = async (body, outfit) => {
                 let note = null;
                 await transformCropperImage(async (file) => {
                     const bg = window.cropperManager.bgAction === 'blue' ? 'blue' : 'white';
-                    const r = await window.aiHubImage.run(file, 'idphoto', { bg, ratio: 150 / 180, body, outfit }, null, (t) => {
+                    const opts = { bg, ratio: 150 / 180, body, outfit };
+                    const gender = genderForAi();
+                    if (gender !== 'auto') opts.gender = gender;
+                    const r = await window.aiHubImage.run(file, 'idphoto', opts, null, (t) => {
                         if (loadingText) loadingText.textContent = (t && body === 'fill') ? (t + ' ' + IT.painting) : t;
                     });
                     if (!r) throw new Error(IT.offline);
@@ -571,6 +585,17 @@
                 }
             };
             aiIdPhotoGroup.addEventListener('click', (e) => {
+                const gb = e.target.closest('[data-ai-gender]');
+                if (gb) {
+                    idGender = gb.dataset.aiGender;
+                    aiIdPhotoGroup.querySelectorAll('[data-ai-gender]').forEach((el) => {
+                        const on = el === gb;
+                        el.classList.toggle('active', on);
+                        el.textContent = (on ? '✓ ' : '') + el.dataset.label;
+                    });
+                    if (window.appToast) window.appToast(IT.gender + ': ' + gb.dataset.label);
+                    return;
+                }
                 const b = e.target.closest('#aiIdPhotoBtn, [data-ai-idphoto]');
                 if (b) runIdPhoto(b.dataset.body || 'fill', b.dataset.outfit || 'keep');
             });
