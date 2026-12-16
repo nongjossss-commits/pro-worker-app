@@ -39,8 +39,8 @@ class AiImageJob extends Model
 
     public const DISK = 'local';
 
-    /** รับงานแล้วต้องเสร็จใน 3 นาที (ปกติไม่กี่วินาที) */
-    public const WORK_TIMEOUT_MINUTES = 3;
+    /** รับงานแล้วต้องเสร็จใน 7 นาที (ปกติไม่กี่วินาที · งานแรกที่ต้องโหลด AI แก้ภาพรุ่นใหม่อาจ 1-3 นาที) */
+    public const WORK_TIMEOUT_MINUTES = 7;
 
     /** อยู่ในคิวนานเกินนี้ (วินาที) โดยไม่มีเครื่องมารับ → หน้าเว็บกลับไปใช้วิธีเดิม */
     public const QUEUE_WAIT_SECONDS = 120;

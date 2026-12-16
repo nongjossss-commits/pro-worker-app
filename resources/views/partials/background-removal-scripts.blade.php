@@ -33,7 +33,7 @@
                 const prev = token.onCancel;
                 token.onCancel = () => { drop(); if (prev) prev(); };
             }
-            const until = Date.now() + ((q.wait || 120) + 240) * 1000;
+            const until = Date.now() + ((q.wait || 120) + 420) * 1000;   // งานแรกของ AI แก้ภาพรุ่นใหม่อาจนาน 1-3 นาที
             while (Date.now() < until) {
                 await new Promise(r => setTimeout(r, 1200));
                 if (cancelled()) { drop(); throw new Error('Cancelled by user'); }
