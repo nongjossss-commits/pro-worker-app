@@ -89,7 +89,8 @@ class EmployeeQuery
             'doc' => $doc,
             'within_days' => $doc ? $within : null,
             'expired' => $doc && filter_var($in['expired'] ?? false, FILTER_VALIDATE_BOOLEAN) ? true : null,
-            'expires_on' => $doc && ! empty($in['expires_on']) ? SheetMapper::date((string) $in['expires_on']) : null,   // วันหมดอายุวันเดียว (พ.ศ. แปลงให้)
+            // วันหมดอายุวันเดียว (พ.ศ. แปลงให้) · ใส่มาคู่กับ "ภายใน N วัน" = ขัดกัน (AI เผลอใส่วันนี้) → ใช้ "ภายใน N วัน"
+            'expires_on' => $doc && ! empty($in['expires_on']) && $within === null ? SheetMapper::date((string) $in['expires_on']) : null,
             'missing' => $doc && filter_var($in['missing'] ?? false, FILTER_VALIDATE_BOOLEAN) ? true : null,
             'nationality' => trim((string) ($in['nationality'] ?? '')) ?: null,
             'missing_field' => isset($in['missing_field']) && isset(self::FIELDS[$in['missing_field']]) ? $in['missing_field'] : null,
@@ -287,6 +288,8 @@ class EmployeeQuery
         $p = [];
         if (! empty($f['employer'])) {
             $p[] = 'นายจ้าง "'.$f['employer'].'"';
+        } elseif (! empty($f['employer_id']) && ($er = \App\Models\Employer::find($f['employer_id']))) {
+            $p[] = 'นายจ้าง "'.($er->employerNameTh ?: $er->employerNameEn).'"';
         }
         if (! empty($f['doc'])) {
             $label = self::DOCS[$f['doc']][1];

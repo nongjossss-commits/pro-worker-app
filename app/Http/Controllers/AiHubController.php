@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\Employer;
 use App\Models\User;
 use App\Services\AiAssistant\EmployeeQuery;
+use App\Services\AiAssistant\NameMatch;
 use App\Services\AiAssistant\WorkflowQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -98,8 +99,13 @@ class AiHubController extends Controller
             return $this->noRight('ดูข้อมูลลูกจ้าง');
         }
         $f = EmployeeQuery::normalize($request->query());
+        $match = $this->resolveEmployer($f);
         $base = EmployeeQuery::build($f);
         $total = (clone $base)->count();
+        // ชื่อลูกจ้างพิมพ์ผิด/ตกหล่น → เสนอชื่อใกล้เคียง (ไม่ตีความเอง เพราะเป็นตัวคน)
+        if ($total === 0 && ! empty($f['q']) && mb_strlen($f['q']) >= 3 && ! preg_match('/\d{5,}/', $f['q'])) {
+            $match['name_suggestions'] = NameMatch::people($f['q'], 8);
+        }
         $byEmployer = (clone $base)->reorder()->selectRaw('employer_id, count(*) as n')->groupBy('employer_id')
             ->orderByDesc('n')->limit(50)->get();
         $names = Employer::whereIn('id', $byEmployer->pluck('employer_id')->filter())->get(['id', 'employerNameTh', 'employerNameEn'])->keyBy('id');
@@ -116,7 +122,7 @@ class AiHubController extends Controller
             ])->values(),
             'rows' => $base->limit($limit)->get()->map(fn (Employee $e) => EmployeeQuery::row($e, $f['doc'] ?? null, $f))->values(),
             'rows_shown' => min($limit, $total),
-        ]);
+        ] + $match);
     }
 
     /** "ค้นหาแล้วไม่เจอ" — หาให้ทุกสถานะ แล้วบอกว่าทำไมไม่ขึ้นในเมนูปกติ */
@@ -144,6 +150,7 @@ class AiHubController extends Controller
         if ($user->can('view-trash')) {
             $found = $found->concat($build(Employee::onlyTrashed()));
         }
+        $similar = $found->isEmpty() && ! preg_match('/\d{5,}/', $q) ? NameMatch::people($q, 8, $user->can('view-trash')) : [];
 
         return response()->json([
             'q' => $q,
@@ -152,7 +159,7 @@ class AiHubController extends Controller
             'results' => $found->map(fn (Employee $e) => EmployeeQuery::row($e, null) + [
                 'hidden_in_employee_menu' => EmployeeQuery::statusText($e) !== 'ปกติ',
             ])->values(),
-        ]);
+        ] + ($similar ? ['name_suggestions' => $similar, 'hint' => 'ไม่พบชื่อตรงตัว แต่มีชื่อใกล้เคียง (อาจพิมพ์ผิด/ตกหล่น) — ถามผู้ใช้ว่าหมายถึงคนไหน'] : []));
     }
 
     /**
@@ -246,6 +253,7 @@ class AiHubController extends Controller
             return $this->noRight('ดูข้อมูลลูกจ้าง');
         }
         $f = WorkflowQuery::normalize($request->query());
+        $match = $this->resolveEmployer($f);
         $menu = $f['stage'] === 'pre_production' ? 'production' : 'workflow';
         $sa = app(\App\Services\SuperAdminService::class);
         if (! $sa->isVisible($menu) || $sa->hasPassword($menu)) {
@@ -266,7 +274,7 @@ class AiHubController extends Controller
             'rows' => $rows,
             'rows_shown' => min($limit, $total),
             'note' => 'step = ขั้นสูงสุดที่ติ๊กแล้วในการ์ดงาน · appointment = วันนัดบนการ์ด Workflow',
-        ]);
+        ] + $match);
     }
 
     public function employers(Request $request, AiRequest $aiRequest): JsonResponse
@@ -283,9 +291,65 @@ class AiHubController extends Controller
                 ->where(fn ($w) => $w->whereNotIn('status', ['registration_cancelled'])->orWhereNull('status'))])
             ->orderByDesc('active_employees')->limit(20)->get(['id', 'employerNameTh', 'employerNameEn']);
 
-        return response()->json(['results' => $list->map(fn ($e) => [
+        $out = ['results' => $list->map(fn ($e) => [
             'employer_id' => $e->id, 'employer' => $e->employerNameTh ?: $e->employerNameEn, 'active_employees' => $e->active_employees,
-        ])]);
+        ])];
+        // ไม่ตรงตัวอักษร → หาชื่อใกล้เคียง (สะกดผิด/เว้นวรรคต่าง/พิมพ์ตัวย่ออังกฤษเป็นไทย เช่น ซีเคเอ็ม = CKM)
+        if ($q !== '' && $list->isEmpty()) {
+            $out['similar'] = array_map(fn ($m) => ['employer_id' => $m['id'], 'employer' => $m['name'], 'employer_en' => $m['name_en'],
+                'active_employees' => $m['active_employees'], 'score' => $m['score']], NameMatch::employers($q, 5));
+            $out['hint'] = $out['similar'] ? 'ไม่พบชื่อตรงตัว แต่มีนายจ้างชื่อใกล้เคียง' : 'ไม่พบนายจ้างชื่อนี้หรือชื่อใกล้เคียง';
+        }
+
+        return response()->json($out);
+    }
+
+    /**
+     * ชื่อนายจ้างในตัวกรองไม่ตรงตัวอักษรกับนายจ้างไหนเลย (สะกดผิด / เว้นวรรคต่าง / "ซีเคเอ็ม" แทน CKM) — 2026-12-17
+     * · ใกล้มากและไม่มีตัวเลือกอื่นใกล้พอกัน → ใช้นายจ้างนั้นเลย แล้วบอกในผลว่าตีความเป็นใคร (employer_interpreted)
+     * · ใกล้หลายราย/ไม่มั่นใจ → ไม่กรองมั่ว ส่งรายชื่อใกล้เคียงกลับไปให้ AI ถามผู้ใช้ (employer_suggestions)
+     */
+    private function resolveEmployer(array &$f): array
+    {
+        // AI มักใส่ชื่อนายจ้างซ้ำลงช่องค้นชื่อลูกจ้าง (q) ด้วย → ไม่มีลูกจ้างชื่อนั้น ได้ 0 คน · q ที่เป็นชื่อนายจ้างชัดๆ ย้ายไปเป็นนายจ้าง
+        if (! empty($f['q']) && ! preg_match('/\d{5,}/', $f['q'])) {
+            if (! empty($f['employer']) && NameMatch::score($f['q'], NameMatch::keys($f['employer'])) >= NameMatch::SURE) {
+                unset($f['q']);
+            } elseif (! EmployeeQuery::build(['q' => $f['q'], 'include_inactive' => true])->exists()) {
+                $ranked = NameMatch::employers($f['q'], 3);
+                if (($sure = NameMatch::sure($ranked)) && (empty($f['employer_id']) || (int) $f['employer_id'] === $sure['id'])) {
+                    $f['employer'] ??= $f['q'];
+                    unset($f['q']);
+                }
+            }
+        }
+        if (empty($f['employer']) || ! empty($f['employer_id'])) {
+            if (! empty($f['employer_id'])) {
+                unset($f['employer']);
+            }
+
+            return [];
+        }
+        $name = $f['employer'];
+        $term = '%'.$name.'%';
+        $exact = Employer::query()->where(fn ($x) => $x->where('employerNameTh', 'like', $term)->orWhere('employerNameEn', 'like', $term)
+            ->orWhere('name_suffix', 'like', $term))->exists();
+        if ($exact) {
+            return [];
+        }
+        $ranked = NameMatch::employers($name, 5);
+        if ($sure = NameMatch::sure($ranked)) {
+            $f['employer_id'] = $sure['id'];
+            unset($f['employer']);
+
+            return ['employer_interpreted' => ['typed' => $name, 'employer_id' => $sure['id'], 'employer' => $sure['name'], 'employer_en' => $sure['name_en'], 'score' => $sure['score']],
+                'hint' => "ผู้ใช้พิมพ์ \"{$name}\" ไม่ตรงตัว — ระบบตีความเป็นนายจ้าง \"{$sure['name']}\" ให้แล้ว ให้บอกผู้ใช้ด้วยว่าใช้นายจ้างนี้"];
+        }
+
+        return ['employer_suggestions' => array_map(fn ($m) => ['employer_id' => $m['id'], 'employer' => $m['name'], 'employer_en' => $m['name_en'],
+            'active_employees' => $m['active_employees']], $ranked),
+            'hint' => $ranked ? "ไม่พบนายจ้างชื่อ \"{$name}\" ตรงตัว แต่มีชื่อใกล้เคียง — ถามผู้ใช้ว่าหมายถึงรายไหน (ห้ามตอบว่าไม่มีข้อมูลเฉยๆ)"
+                : "ไม่พบนายจ้างชื่อ \"{$name}\" หรือชื่อใกล้เคียงเลย (หรืออยู่นอกสิทธิ์ผู้ถาม)"];
     }
 
     // ---------------------------------------------------------------
