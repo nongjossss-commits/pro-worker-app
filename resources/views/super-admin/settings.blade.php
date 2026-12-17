@@ -192,7 +192,7 @@
                                     <tr>
                                         <td>
                                             @if($profile->logo_path)
-                                                <img src="{{ Storage::url($profile->logo_path) }}" alt="Logo" style="height: 40px; max-width: 100px; object-fit: contain;">
+                                                <img src="{{ Storage::disk('public')->url($profile->logo_path) }}" alt="Logo" style="height: 40px; max-width: 100px; object-fit: contain;">
                                             @else
                                                 <span class="text-muted small">No Logo</span>
                                             @endif

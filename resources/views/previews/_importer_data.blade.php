@@ -59,7 +59,7 @@
                         <label class="form-label fw-bold small mb-1">{{ __('Signature') }}</label>
                         @if($importer->signature_1_path)
                             <div class="border rounded bg-white d-flex justify-content-center align-items-center overflow-hidden" style="width: 180px; height: 100px;">
-                                <img src="{{ Storage::url($importer->signature_1_path) }}" class="img-fluid" style="max-height: 100%;">
+                                <img src="{{ Storage::disk('public')->url($importer->signature_1_path) }}" class="img-fluid" style="max-height: 100%;">
                             </div>
                         @else
                             <p class="form-control-plaintext text-muted">ไม่มีลายเซ็น</p>
@@ -86,7 +86,7 @@
                         <label class="form-label fw-bold small mb-1">{{ __('Signature') }}</label>
                         @if($importer->signature_2_path)
                             <div class="border rounded bg-white d-flex justify-content-center align-items-center overflow-hidden" style="width: 180px; height: 100px;">
-                                <img src="{{ Storage::url($importer->signature_2_path) }}" class="img-fluid" style="max-height: 100%;">
+                                <img src="{{ Storage::disk('public')->url($importer->signature_2_path) }}" class="img-fluid" style="max-height: 100%;">
                             </div>
                         @else
                             <p class="form-control-plaintext text-muted">ไม่มีลายเซ็น</p>
@@ -103,7 +103,7 @@
                     <h6 class="card-title text-muted fw-bold">{{ __('Importer Stamp') }}</h6>
                     @if($importer->importer_stamp_path)
                         <div class="border rounded bg-white d-flex justify-content-center align-items-center overflow-hidden" style="width: 100px; height: 100px;">
-                            <img src="{{ Storage::url($importer->importer_stamp_path) }}" class="img-fluid" style="max-height: 100%;">
+                            <img src="{{ Storage::disk('public')->url($importer->importer_stamp_path) }}" class="img-fluid" style="max-height: 100%;">
                         </div>
                     @else
                         <p class="form-control-plaintext text-muted">ไม่มีตราประทับ</p>

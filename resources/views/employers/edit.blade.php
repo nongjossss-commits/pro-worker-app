@@ -266,7 +266,7 @@
         <div class="rec-tab-pane" data-rec-pane="signers">
         <h5 class="mb-3 text-primary mt-4">{{ __('Authorized Signatories & Stamp') }}</h5>
         <!-- Signer 1 -->
-        <div class="card bg-light mb-3" x-data="signatureField('signature_1', '{{ $employer->signature_1_path ? Storage::url($employer->signature_1_path) : '' }}')">
+        <div class="card bg-light mb-3" x-data="signatureField('signature_1', '{{ $employer->signature_1_path ? Storage::disk('public')->url($employer->signature_1_path) : '' }}')">
             <div class="card-body">
                 <h6 class="card-title text-muted fw-bold">Signer 1</h6>
                 <div class="row mb-3">
@@ -314,7 +314,7 @@
         </div>
 
         <!-- Signer 2 -->
-        <div class="card bg-light mb-3" x-data="signatureField('signature_2', '{{ $employer->signature_2_path ? Storage::url($employer->signature_2_path) : '' }}')">
+        <div class="card bg-light mb-3" x-data="signatureField('signature_2', '{{ $employer->signature_2_path ? Storage::disk('public')->url($employer->signature_2_path) : '' }}')">
             <div class="card-body">
                 <h6 class="card-title text-muted fw-bold">Signer 2 (Optional)</h6>
                 <div class="row mb-3">
@@ -363,7 +363,7 @@
 
         <!-- Employer Stamp -->
         @unless(auth()->user()->hasRole('employer'))
-        <div class="card bg-light mb-3" x-data="signatureField('employer_stamp', '{{ $employer->employer_stamp_path ? Storage::url($employer->employer_stamp_path) : '' }}')">
+        <div class="card bg-light mb-3" x-data="signatureField('employer_stamp', '{{ $employer->employer_stamp_path ? Storage::disk('public')->url($employer->employer_stamp_path) : '' }}')">
             <div class="card-body">
                 <h6 class="card-title text-muted fw-bold">{{ __('Employer Stamp') }} (Optional)</h6>
 

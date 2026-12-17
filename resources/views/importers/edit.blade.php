@@ -70,7 +70,7 @@
                     <div class="form-text">{{ __('Max size: 2MB. Allowed formats: PNG, JPG.') }}</div>
                     @if($importer->signature_1_path)
                         <div class="mt-2 border rounded bg-white d-flex justify-content-center align-items-center overflow-hidden" style="width: 180px; height: 100px;">
-                            <img src="{{ Storage::url($importer->signature_1_path) }}" class="img-fluid" style="max-height: 100%;">
+                            <img src="{{ Storage::disk('public')->url($importer->signature_1_path) }}" class="img-fluid" style="max-height: 100%;">
                         </div>
                     @endif
                 </div>
@@ -100,7 +100,7 @@
                     <div class="form-text">{{ __('Max size: 2MB. Allowed formats: PNG, JPG.') }}</div>
                     @if($importer->signature_2_path)
                         <div class="mt-2 border rounded bg-white d-flex justify-content-center align-items-center overflow-hidden" style="width: 180px; height: 100px;">
-                            <img src="{{ Storage::url($importer->signature_2_path) }}" class="img-fluid" style="max-height: 100%;">
+                            <img src="{{ Storage::disk('public')->url($importer->signature_2_path) }}" class="img-fluid" style="max-height: 100%;">
                         </div>
                     @endif
                 </div>
@@ -119,7 +119,7 @@
                     <div class="form-text">{{ __('Max size: 2MB. Allowed formats: PNG, JPG.') }}</div>
                     @if($importer->importer_stamp_path)
                         <div class="mt-2 border rounded bg-white d-flex justify-content-center align-items-center overflow-hidden" style="width: 100px; height: 100px;">
-                            <img src="{{ Storage::url($importer->importer_stamp_path) }}" class="img-fluid" style="max-height: 100%;">
+                            <img src="{{ Storage::disk('public')->url($importer->importer_stamp_path) }}" class="img-fluid" style="max-height: 100%;">
                         </div>
                     @endif
                 </div>

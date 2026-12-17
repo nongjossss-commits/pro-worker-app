@@ -61,7 +61,7 @@
                 </div>
                 @if($agent->$field)
                 <div class="mb-2">
-                    <a href="{{ Storage::url($agent->$field) }}" target="_blank" class="btn btn-sm btn-outline-primary" title="{{ __('View current file') }}">
+                    <a href="{{ Storage::disk('public')->url($agent->$field) }}" target="_blank" class="btn btn-sm btn-outline-primary" title="{{ __('View current file') }}">
                         <i class="bi bi-file-earmark"></i> {{ __('View current file') }}
                     </a>
                 </div>

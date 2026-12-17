@@ -86,8 +86,8 @@ class PdfGeneratorService
      * for FPDI's default unit) is treated as a bounding box, NOT a fill target:
      *
      *   1. If the caller passed the real physical dimensions of the stamp
-     *      (e.g., a 30mm × 30mm round company seal), draw at that exact size.
-     *      Scale down uniformly if it exceeds the box.
+     *      (e.g., a 30mm × 30mm round company seal), draw at that exact size,
+     *      centred on the box even if bigger than it (shrinks only to fit the page).
      *   2. Otherwise fall back to the image file's own aspect ratio and fit
      *      inside the box without stretching.
      *
@@ -117,11 +117,24 @@ class PdfGeneratorService
             $stampW = (float) $realWmm;
             $stampH = (float) $realHmm;
 
-            // Scale down uniformly if the stamp would overflow the area.
-            if ($stampW > $areaW || $stampH > $areaH) {
-                $scale = min($areaW / $stampW, $areaH / $stampH);
+            // 2026-12-17: the real size is honoured even when it is bigger than the
+            // template's stamp box (it used to shrink to the box, so "40 mm" never
+            // printed bigger than ~17 mm and the setting looked broken). It only
+            // shrinks if it would not fit on the page at all.
+            $pageW = method_exists($pdf, 'GetPageWidth') ? (float) $pdf->GetPageWidth() : 0.0;
+            $pageH = method_exists($pdf, 'GetPageHeight') ? (float) $pdf->GetPageHeight() : 0.0;
+            if ($pageW > 0 && $pageH > 0 && ($stampW > $pageW || $stampH > $pageH)) {
+                $scale = min($pageW / $stampW, $pageH / $stampH);
                 $stampW *= $scale;
                 $stampH *= $scale;
+            }
+
+            // Centre on the box (it may spill past the box), kept on the page.
+            $stampX = $areaX + ($areaW - $stampW) / 2;
+            $stampY = $areaY + ($areaH - $stampH) / 2;
+            if ($pageW > 0 && $pageH > 0) {
+                $stampX = min(max(0, $stampX), $pageW - $stampW);
+                $stampY = min(max(0, $stampY), $pageH - $stampH);
             }
         } else {
             // Path 2 — no real dimensions. Preserve aspect ratio of the file.
@@ -141,11 +154,11 @@ class PdfGeneratorService
                     $stampW = $areaH * $imgRatio;
                 }
             }
-        }
 
-        // Center inside the area.
-        $stampX = $areaX + max(0, ($areaW - $stampW) / 2);
-        $stampY = $areaY + max(0, ($areaH - $stampH) / 2);
+            // Center inside the area.
+            $stampX = $areaX + max(0, ($areaW - $stampW) / 2);
+            $stampY = $areaY + max(0, ($areaH - $stampH) / 2);
+        }
 
         $ext = strtolower(pathinfo($targetPath, PATHINFO_EXTENSION));
         $imgType = in_array($ext, ['png', 'jpg', 'jpeg']) ? strtoupper($ext) : 'PNG';

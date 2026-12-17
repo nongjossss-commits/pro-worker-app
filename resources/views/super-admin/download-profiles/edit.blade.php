@@ -33,7 +33,7 @@
                     <label for="logo" class="form-label fw-bold">Company Logo</label>
                     @if($downloadProfile->logo_path)
                         <div class="mb-2">
-                            <img src="{{ Storage::url($downloadProfile->logo_path) }}" alt="Current Logo" class="img-thumbnail" style="max-height: 100px;">
+                            <img src="{{ Storage::disk('public')->url($downloadProfile->logo_path) }}" alt="Current Logo" class="img-thumbnail" style="max-height: 100px;">
                         </div>
                         <div class="form-text text-muted mb-2">Upload a new image below to replace the current logo.</div>
                     @endif

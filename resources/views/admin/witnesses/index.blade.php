@@ -40,7 +40,7 @@
                             <!-- Current Signature Preview -->
                             @if($witness->signature_path)
                                 <div class="mb-3 p-2 border rounded bg-light text-center">
-                                    <img src="{{ Storage::url($witness->signature_path) }}" alt="Signature" style="max-height: 80px; max-width: 100%;">
+                                    <img src="{{ Storage::disk('public')->url($witness->signature_path) }}" alt="Signature" style="max-height: 80px; max-width: 100%;">
                                 </div>
                             @endif
 
