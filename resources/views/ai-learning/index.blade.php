@@ -80,14 +80,16 @@
                 <div class="col-md-7"><textarea name="rule" class="form-control" rows="2" required placeholder="{{ __('e.g. MOU work permit cards say "Section 59 MOU" and expire 2 years after the border crossing date') }}"></textarea></div>
                 <div class="col-md-2 d-grid"><button class="btn btn-primary">{{ __('Add') }}</button></div>
             </div>
-            <div class="small text-muted mt-2">{{ __('You can also type in the AI chat: "Remember that …".') }}</div>
+            <div class="small text-muted mt-2">{{ __('You can also type in the AI chat: "Remember that …".') }}
+                {{ __('Everything here is shared: what one person teaches, the AI uses for everyone. Lessons from people without edit rights wait here until someone turns them on.') }}</div>
         </form>
         <div class="table-responsive"><table class="table table-sm align-middle">
             <thead><tr><th>{{ __('Knowledge') }}</th><th>{{ __('From') }}</th><th>{{ __('By') }}</th><th></th></tr></thead>
             <tbody>@forelse ($knowledge as $k)
                 <tr class="@if (! $k->active) text-muted @endif">
                     <td>@if ($k->topic)<div class="small fw-semibold">{{ $k->topic }}</div>@endif<div style="white-space: pre-line">{{ $k->rule }}</div></td>
-                    <td class="small">{{ ['team' => __('Team'), 'answer' => __('Answer to the AI'), 'chat' => __('AI chat')][$k->source] ?? $k->source }}</td>
+                    <td class="small">{{ ['team' => __('Team'), 'answer' => __('Answer to the AI'), 'chat' => __('AI chat')][$k->source] ?? ($k->source === 'suggest' ? '' : $k->source) }}
+                        @if ($k->source === 'suggest' && ! $k->active)<span class="badge text-bg-warning">{{ __('AI chat · waiting for approval') }}</span>@elseif ($k->source === 'suggest'){{ __('AI chat') }}@endif</td>
                     <td class="small text-nowrap">{{ optional($k->creator)->name }}<br>{{ $k->created_at->format('d/m/Y') }}</td>
                     <td class="text-nowrap">
                         <form method="POST" action="{{ route('ai-learning.knowledge.toggle', $k) }}" class="d-inline">@csrf

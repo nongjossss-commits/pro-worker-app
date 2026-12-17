@@ -107,4 +107,36 @@ class AiNameMatchTest extends TestCase
         $this->assertSame(0, $res['count']);
         $this->assertSame('MAY LWIN OO', $res['name_suggestions'][0]['name']);
     }
+
+    public function test_choice_taught_by_one_user_is_used_for_everyone(): void
+    {
+        $r = $this->ask();
+        $h = ['X-AI-Hub-Key' => $this->key];
+        $first = $this->withHeaders($h)->json('GET', "/ai-hub/requests/{$r->id}/employees?employer=".urlencode('สันโก'))->assertOk()->json();
+        $this->assertSame('สันโก', $first['employer_typed']);
+        $this->withHeaders($h)->postJson("/ai-hub/requests/{$r->id}/alias", ['typed' => 'สันโก', 'employer' => 'บริษัท ซันโก้ พลาสติก จำกัด'])->assertOk()->assertJson(['saved' => true]);
+        $again = $this->withHeaders($h)->json('GET', "/ai-hub/requests/{$r->id}/employees?employer=".urlencode('สันโก'))->assertOk()->json();
+        $this->assertSame(1, $again['total'], 'the taught name now goes straight to Sungo Plastic');
+        $this->assertArrayHasKey('employer_interpreted', $again);
+    }
+
+    public function test_lessons_are_shared_and_untrusted_ones_wait_for_approval(): void
+    {
+        $r = $this->ask();
+        $h = ['X-AI-Hub-Key' => $this->key];
+        $res = $this->withHeaders($h)->postJson("/ai-hub/requests/{$r->id}/learn", ['rule' => 'ถ้าถามว่าใกล้หมดอายุ ให้ดูทั้งพาสปอร์ตและวีซ่า'])->assertOk()->json();
+        $this->assertTrue($res['saved']);
+        $k = \App\Models\AiKnowledge::find($res['id']);
+        $this->assertSame(\App\Services\AiAssistant\DocsHub::canUpdate($this->u), $k->active);
+        $this->withHeaders($h)->postJson("/ai-hub/requests/{$r->id}/learn", ['rule' => 'ถ้าถามว่าใกล้หมดอายุ ให้ดูทั้งพาสปอร์ตและวีซ่า'])->assertJson(['saved' => false, 'duplicate' => true]);
+
+        // ความรู้ที่เกี่ยวกับคำถามขึ้นก่อน แม้จะเก่า
+        $k->update(['active' => true]);
+        foreach (range(1, 45) as $n) {
+            \App\Models\AiKnowledge::create(['rule' => "เรื่องอื่นที่ไม่เกี่ยว ข้อ {$n} ค่าธรรมเนียมรายปี", 'source' => 'team', 'active' => true]);
+        }
+        $lines = \App\Models\AiKnowledge::forPrompt(40, 'ลูกจ้างที่พาสปอร์ตใกล้หมดอายุมีใครบ้าง');
+        $this->assertCount(40, $lines);
+        $this->assertStringContainsString('พาสปอร์ตและวีซ่า', $lines[0]);
+    }
 }

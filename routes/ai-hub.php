@@ -16,6 +16,9 @@ Route::get('/requests/{aiRequest}/find', [AiHubController::class, 'find'])->wher
 Route::get('/requests/{aiRequest}/employers', [AiHubController::class, 'employers'])->whereNumber('aiRequest')->name('employers');
 Route::get('/requests/{aiRequest}/resolutions', [AiHubController::class, 'resolutions'])->whereNumber('aiRequest')->name('resolutions');
 Route::get('/requests/{aiRequest}/workflow', [AiHubController::class, 'workflow'])->whereNumber('aiRequest')->name('workflow');
+// สอน AI จากแชท → สมุดความรู้กลาง (2026-12-17)
+Route::post('/requests/{aiRequest}/learn', [AiHubController::class, 'learn'])->whereNumber('aiRequest')->name('learn');
+Route::post('/requests/{aiRequest}/alias', [AiHubController::class, 'alias'])->whereNumber('aiRequest')->name('alias');
 
 // สร้างลูกจ้างจากเอกสาร (เครื่อง AI อ่าน PDF/รูป แล้วส่งผลกลับเป็นการ์ดร่าง)
 Route::post('/doc-jobs/claim', [\App\Http\Controllers\AiHubDocController::class, 'claim'])->name('doc-jobs.claim');

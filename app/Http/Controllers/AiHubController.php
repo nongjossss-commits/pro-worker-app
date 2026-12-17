@@ -346,10 +346,47 @@ class AiHubController extends Controller
                 'hint' => "ผู้ใช้พิมพ์ \"{$name}\" ไม่ตรงตัว — ระบบตีความเป็นนายจ้าง \"{$sure['name']}\" ให้แล้ว ให้บอกผู้ใช้ด้วยว่าใช้นายจ้างนี้"];
         }
 
-        return ['employer_suggestions' => array_map(fn ($m) => ['employer_id' => $m['id'], 'employer' => $m['name'], 'employer_en' => $m['name_en'],
+        return ['employer_typed' => $name, 'employer_suggestions' => array_map(fn ($m) => ['employer_id' => $m['id'], 'employer' => $m['name'], 'employer_en' => $m['name_en'],
             'active_employees' => $m['active_employees']], $ranked),
             'hint' => $ranked ? "ไม่พบนายจ้างชื่อ \"{$name}\" ตรงตัว แต่มีชื่อใกล้เคียง — ถามผู้ใช้ว่าหมายถึงรายไหน (ห้ามตอบว่าไม่มีข้อมูลเฉยๆ)"
                 : "ไม่พบนายจ้างชื่อ \"{$name}\" หรือชื่อใกล้เคียงเลย (หรืออยู่นอกสิทธิ์ผู้ถาม)"];
+    }
+
+    /**
+     * สอน AI จากแชท (2026-12-17): ผู้ใช้สอน/แก้คำตอบ → จดลงสมุดความรู้กลาง ทุกคนทุกแชทใช้ร่วมกัน
+     * · ผู้มีสิทธิ์แก้ข้อมูล (DocsHub::canUpdate) = ใช้ได้ทันที · คนอื่น = "รอยืนยัน" ให้หัวหน้าเปิดใช้ที่หน้า "AI อยากถาม"
+     */
+    public function learn(Request $request, AiRequest $aiRequest)
+    {
+        $user = $this->asAsker($aiRequest);
+        $data = $request->validate(['rule' => 'required|string|min:5|max:1000', 'topic' => 'nullable|string|max:120']);
+        $rule = trim(preg_replace('/\s+/u', ' ', $data['rule']));
+        $dup = \App\Models\AiKnowledge::where('rule', $rule)->first();
+        if ($dup) {
+            return response()->json(['saved' => false, 'duplicate' => true, 'active' => (bool) $dup->active]);
+        }
+        $trusted = \App\Services\AiAssistant\DocsHub::canUpdate($user);
+        $k = \App\Models\AiKnowledge::create(['topic' => $data['topic'] ?? null, 'rule' => $rule, 'source' => $trusted ? 'chat' : 'suggest',
+            'active' => $trusted, 'created_by' => $user->id]);
+        \App\Helpers\ActivityLogHelper::logAction('create', 'ผู้ช่วย AI: จดความรู้จากแชท'.($trusted ? '' : ' (รอยืนยัน)').' — '.Str::limit($rule, 120), null, null, ['ai_knowledge_id' => $k->id]);
+
+        return response()->json(['saved' => true, 'active' => $trusted, 'id' => $k->id]);
+    }
+
+    /** ผู้ใช้เลือกนายจ้างจากรายการที่ AI ถามกลับ → จำว่า "ชื่อที่พิมพ์" หมายถึงนายจ้างนี้ (ครั้งหน้าไม่ต้องถามอีก ทุกคน) */
+    public function alias(Request $request, AiRequest $aiRequest)
+    {
+        $this->asAsker($aiRequest);
+        $data = $request->validate(['typed' => 'required|string|min:2|max:120', 'employer' => 'required|string|max:255']);
+        $typed = trim($data['typed']);
+        $e = Employer::query()->where(fn ($x) => $x->where('employerNameTh', $data['employer'])->orWhere('employerNameEn', $data['employer']))->first();
+        if (! $e || NameMatch::norm($typed) === '' || isset(\App\Models\AiKnowledge::aliases()[NameMatch::norm($typed)])) {
+            return response()->json(['saved' => false]);
+        }
+        \App\Models\AiKnowledge::create(['topic' => \App\Models\AiKnowledge::ALIAS_TOPIC, 'rule' => '"'.$typed.'" = '.($e->employerNameTh ?: $e->employerNameEn).' (#'.$e->id.')',
+            'source' => 'chat', 'active' => true, 'created_by' => $aiRequest->user_id]);
+
+        return response()->json(['saved' => true]);
     }
 
     // ---------------------------------------------------------------
@@ -372,7 +409,7 @@ class AiHubController extends Controller
                     ->mapWithKeys(fn ($p) => [$p => $u->can($p)]),
             ],
             'history' => $history,
-            'knowledge' => \App\Models\AiKnowledge::forPrompt(),     // สมุดความรู้ที่ทีมยืนยัน (หน้า "AI อยากถาม")
+            'knowledge' => \App\Models\AiKnowledge::forPrompt(40, $r->message),   // สมุดความรู้กลาง (ทุกคนใช้ร่วม) — ข้อที่เกี่ยวกับคำถามนี้ก่อน
             'intent' => $r->data['intent_req'] ?? null,                  // งานตีความคำสั่งที่แนบไฟล์ (ChatIntent) — ไม่ใช่คำถามทั่วไป
         ];
     }

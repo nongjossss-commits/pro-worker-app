@@ -3363,5 +3363,7 @@
     "From employee data (title/gender)": "按员工资料（称谓/性别）",
     "Woman": "女",
     "Man": "男",
-    "Person in the photo": "照片中的人"
+    "Person in the photo": "照片中的人",
+    "AI chat · waiting for approval": "AI 聊天 · 待确认",
+    "Everything here is shared: what one person teaches, the AI uses for everyone. Lessons from people without edit rights wait here until someone turns them on.": "这里的知识全员共用：一个人教的内容，AI 会用于回答所有人 · 没有编辑权限的人教的内容会在此等待，直到有人开启"
 }

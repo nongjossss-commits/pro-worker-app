@@ -4455,5 +4455,7 @@
     "From employee data (title/gender)": "ตามข้อมูลพนักงาน (คำนำหน้า/เพศ)",
     "Woman": "ผู้หญิง",
     "Man": "ผู้ชาย",
-    "Person in the photo": "คนในรูป"
+    "Person in the photo": "คนในรูป",
+    "AI chat · waiting for approval": "แชท AI · รอยืนยัน",
+    "Everything here is shared: what one person teaches, the AI uses for everyone. Lessons from people without edit rights wait here until someone turns them on.": "ความรู้ทั้งหมดในหน้านี้ใช้ร่วมกัน: สิ่งที่คนหนึ่งสอน AI จะใช้ตอบทุกคน · ความรู้จากคนที่ไม่มีสิทธิ์แก้ข้อมูลจะรออยู่ที่นี่จนกว่าจะมีคนกด \"เปิดใช้\""
 }

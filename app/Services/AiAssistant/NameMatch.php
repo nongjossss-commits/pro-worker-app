@@ -121,9 +121,11 @@ class NameMatch
     public static function employers(string $q, int $limit = 5): array
     {
         $rows = Employer::query()->get(['id', 'employerNameTh', 'employerNameEn', 'name_suffix']);
+        // ชื่อเรียกที่ผู้ใช้คนก่อนสอนไว้ (เลือกจากรายการตอน AI ถามกลับ) — ใช้ร่วมกันทุกคน 2026-12-17
+        $alias = \App\Models\AiKnowledge::aliases()[self::norm($q)] ?? null;
         $scored = [];
         foreach ($rows as $e) {
-            $s = self::score($q, self::keys($e->employerNameTh, $e->employerNameEn, $e->name_suffix));
+            $s = $alias === $e->id ? 1.0 : self::score($q, self::keys($e->employerNameTh, $e->employerNameEn, $e->name_suffix));
             if ($s >= self::NEAR) {
                 $scored[] = ['id' => $e->id, 'name' => $e->employerNameTh ?: $e->employerNameEn, 'name_en' => $e->employerNameEn, 'score' => $s];
             }
