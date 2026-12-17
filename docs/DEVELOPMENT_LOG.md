@@ -9,6 +9,13 @@
 
 ## 2026-12-17
 
+### 2026-12-17 — ทำรูปติดบัตร + ถามแชทพร้อมกันแล้วเครื่อง AI ค้าง / แชทขึ้นออฟไลน์
+- เจ้าของ (เว็บจริง): เจนรูปพร้อมกับ Dev ถามแชท → แชทขึ้น "ออฟไลน์" เครื่อง AI กระตุก/ค้าง งานไม่เสร็จ
+- สาเหตุ: การ์ดจอ 16GB — Qwen (จัดรูปติดบัตร ~13GB) + Ollama (สมองตอบแชท ~8GB) ทำพร้อมกันเกินหน่วยความจำการ์ดจอ → ใช้ RAM แทน ช้ามาก · ตัวตอบแชทค้างคิดนานเกิน 30 วินาที เว็บจึงตัดสินว่าออฟไลน์
+- (Hub) กุญแจการ์ดจอ `GpuLock`: จัดรูปติดบัตรกับตอบแชทผลัดกันใช้ (อีกฝ่ายรอ) ไม่ทำพร้อมกัน
+- เว็บ: `AiAssistantController::online()` — มีคำถามที่เครื่อง AI รับไปทำไม่เกิน 5 นาที = ยังออนไลน์ (กำลังคิด) ไม่ใช่ออฟไลน์
+- ไฟล์: AiAssistantController · tests/Feature/AiAssistantTest.php · (Hub) app/Services/GpuLock.php, AiProWorker, AiProWorkerDocs
+
 ### 2026-12-17 — รูปลายเซ็น/ตราประทับขึ้นเป็นรูปเสีย · ตั้งขนาดตราประทับได้จริง
 - เจ้าของ: รูปลายเซ็นนายจ้าง/บริษัทนำเข้า/ตราประทับขึ้นรูปเสียทั้งหมด → **บั๊กในโค้ด** ตั้งแต่ commit fefe50c2 (2026-12-01, ไฟล์ส่วนตัว): ดิสก์ `local` ได้ url `/private-files` และ `.env` ใช้ `FILESYSTEM_DISK=local` → `Storage::url()` แบบไม่ระบุดิสก์ ชี้ไป `/private-files/signatures/...` (โฟลเดอร์ storage/app/private + ต้องมีลิงก์ลงชื่อ) แทน `/storage/...` → รูปเสีย
   - แก้: เปลี่ยนเป็น `Storage::disk('public')->url()` 13 จุด — employers/edit (ลายเซ็น 1, 2, ตรา), importers/edit + previews/_importer_data (ลายเซ็น 1, 2, ตรา), admin/witnesses (ลายเซ็นพยาน), agents/edit (ปุ่มดูไฟล์), super-admin/download-profiles/edit + super-admin/settings (โลโก้)

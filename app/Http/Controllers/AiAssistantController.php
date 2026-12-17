@@ -359,8 +359,13 @@ class AiAssistantController extends Controller
     {
         // ตัวตอบแชทเท่านั้น (ตัวอ่านเอกสารทำงานอยู่ไม่ได้แปลว่าแชทตอบได้)
         $seen = Cache::get(AiHubController::SEEN_CHAT_KEY);
+        if ($seen && (now()->timestamp - (int) $seen) < 30) {
+            return true;
+        }
 
-        return $seen && (now()->timestamp - (int) $seen) < 30;
+        // 2026-12-17: ตัวตอบแชทกำลังคิดคำถามยาว/รอการ์ดจอ (ไม่ได้มาถามงานใหม่เกิน 30 วินาที) ≠ ออฟไลน์
+        // ยังมีคำถามที่เครื่อง AI รับไปไม่เกิน 5 นาที → ยังออนไลน์ (กำลังทำงาน)
+        return \App\Models\AiRequest::where('status', 'working')->where('claimed_at', '>', now()->subMinutes(5))->exists();
     }
 
     private static function writeXlsx(string $path, string $title, $rows, ?string $doc): void

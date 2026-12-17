@@ -87,6 +87,15 @@ class AiAssistantTest extends TestCase
         $this->withHeaders(['X-AI-Hub-Key' => ''])->json('POST', '/ai-hub/claim')->assertNotFound();
     }
 
+    public function test_busy_hub_still_counts_as_online(): void
+    {
+        $u = \App\Models\User::factory()->create();
+        \App\Models\AiRequest::create(['user_id' => $u->id, 'message' => 'x', 'status' => 'working', 'claimed_at' => now()->subMinutes(2)]);
+        $this->assertTrue(\App\Http\Controllers\AiAssistantController::online(), 'answering a long question is not offline');
+        \App\Models\AiRequest::query()->update(['claimed_at' => now()->subMinutes(8)]);
+        $this->assertFalse(\App\Http\Controllers\AiAssistantController::online());
+    }
+
     public function test_queue_claim_reply_roundtrip_and_online_flag(): void
     {
         $u = $this->staff();
