@@ -352,6 +352,34 @@ class AiHubController extends Controller
                 : "ไม่พบนายจ้างชื่อ \"{$name}\" หรือชื่อใกล้เคียงเลย (หรืออยู่นอกสิทธิ์ผู้ถาม)"];
     }
 
+    /** เมนูที่ผู้ถามเปิดได้ พร้อมลิงก์ (2026-12-17) — AI ตอบ "ไปเมนูไหน" แล้วแนบปุ่มพาไป */
+    public function menus(AiRequest $aiRequest): JsonResponse
+    {
+        $user = $this->asAsker($aiRequest);
+        \Illuminate\Support\Facades\App::setLocale('th');
+
+        return response()->json(['menus' => \App\Services\AiAssistant\NavLinks::menus($user),
+            'note' => 'เลือกลิงก์จากรายการนี้เท่านั้น (ใส่ url ใน links ของคำตอบ) · locked = เมนูที่ตั้งรหัสผ่านไว้ ต้องใส่รหัสก่อนเข้า']);
+    }
+
+    /** ลูกจ้างคนนี้อยู่ในงาน/เมนูไหนบ้าง พร้อมลิงก์แต่ละที่ (2026-12-17) */
+    public function whereis(Request $request, AiRequest $aiRequest): JsonResponse
+    {
+        $user = $this->asAsker($aiRequest);
+        if (! $user->can('view-employees')) {
+            return $this->noRight('ดูข้อมูลลูกจ้าง');
+        }
+        \Illuminate\Support\Facades\App::setLocale('th');
+        $q = trim((string) $request->query('q'));
+        $found = $q !== '' ? \App\Services\AiAssistant\NavLinks::whereIs($user, $q) : [];
+        $out = ['results' => $found, 'count' => count($found)];
+        if (! $found && $q !== '' && ! preg_match('/\d{5,}/', $q)) {
+            $out['name_suggestions'] = NameMatch::people($q, 8);
+        }
+
+        return response()->json($out);
+    }
+
     /**
      * สอน AI จากแชท (2026-12-17): ผู้ใช้สอน/แก้คำตอบ → จดลงสมุดความรู้กลาง ทุกคนทุกแชทใช้ร่วมกัน
      * · ผู้มีสิทธิ์แก้ข้อมูล (DocsHub::canUpdate) = ใช้ได้ทันที · คนอื่น = "รอยืนยัน" ให้หัวหน้าเปิดใช้ที่หน้า "AI อยากถาม"
@@ -464,6 +492,14 @@ class AiHubController extends Controller
                 'total' => (int) ($d['query']['total'] ?? 0),
                 'columns' => array_values(array_intersect(array_slice((array) ($d['query']['columns'] ?? []), 0, 15), EmployeeQuery::EXPORT_COLUMNS)),
             ];
+        }
+        // ปุ่มพาไปเมนู/หน้า (2026-12-17) — เฉพาะลิงก์ของเว็บนี้ ไม่เกิน 12 ปุ่ม
+        if (! empty($d['links']) && is_array($d['links'])) {
+            $out['links'] = collect($d['links'])->filter(fn ($l) => is_array($l) && is_string($l['url'] ?? null)
+                && \App\Services\AiAssistant\NavLinks::isOwnUrl($l['url']))
+                ->map(fn ($l) => ['label' => Str::limit((string) ($l['label'] ?? 'เปิด'), 90), 'url' => (string) $l['url'],
+                    'detail' => Str::limit((string) ($l['detail'] ?? ''), 60)])
+                ->unique('url')->take(12)->values()->all();
         }
         if (! empty($d['export']['filters']) && is_array($d['export']['filters'])) {
             $out['export'] = [

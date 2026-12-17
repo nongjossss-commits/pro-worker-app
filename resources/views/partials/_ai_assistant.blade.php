@@ -19,6 +19,8 @@
     .aia-files .aia-fclear { font-size: 12px; border: 0; background: none; color: var(--bs-danger); text-decoration: underline; padding: 2px 4px; }
     #aiaPanel.drop { outline: 3px dashed var(--bs-primary); outline-offset: -6px; }
     .aia-ask { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .aia-links { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; }
+    .aia-links .btn { text-align: left; white-space: normal; }
     .aia-ask .btn { font-size: 13px; }
     #aiaFab .aia-pend, .aia-ibtn .aia-pend { position: absolute; top: -4px; left: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
         background: #dc3545; color: #fff; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px #fff; }
@@ -253,6 +255,8 @@
                     }
                     if (k.links) h += `<div class="aia-ask">${k.links.map(l => `<a class="btn btn-success btn-sm" href="${esc(l.url)}"><i class="bi bi-box-arrow-up-right me-1"></i>${esc(T.open)}: ${esc(l.label)}</a>`).join('')}</div>`;
                 }
+                // ปุ่มพาไปเมนู / หน้าที่ลูกจ้างคนนี้อยู่ (2026-12-17)
+                if (d.links && d.links.length) h += `<div class="aia-links">${d.links.map(l => `<a class="btn btn-outline-primary btn-sm" href="${esc(l.url)}"><i class="bi bi-box-arrow-up-right me-1"></i>${esc(l.label)}${l.detail ? ` <span class="text-muted small">· ${esc(l.detail)}</span>` : ''}</a>`).join('')}</div>`;
                 if (d.query && d.query.total > 0) {
                     h += `<div class="aia-acts"><button type="button" class="btn btn-success" data-aia-export="${it.id}"><i class="bi bi-file-earmark-excel me-1"></i>${esc(T.advExport)}</button>`
                        + `<button type="button" class="btn btn-outline-primary" data-aia-files="${it.id}"><i class="bi bi-download me-1"></i>${esc(T.files)}</button></div>`;

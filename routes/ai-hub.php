@@ -16,6 +16,9 @@ Route::get('/requests/{aiRequest}/find', [AiHubController::class, 'find'])->wher
 Route::get('/requests/{aiRequest}/employers', [AiHubController::class, 'employers'])->whereNumber('aiRequest')->name('employers');
 Route::get('/requests/{aiRequest}/resolutions', [AiHubController::class, 'resolutions'])->whereNumber('aiRequest')->name('resolutions');
 Route::get('/requests/{aiRequest}/workflow', [AiHubController::class, 'workflow'])->whereNumber('aiRequest')->name('workflow');
+// ลิงก์พาไปเมนู / ลูกจ้างอยู่ในงานไหน (2026-12-17)
+Route::get('/requests/{aiRequest}/menus', [AiHubController::class, 'menus'])->whereNumber('aiRequest')->name('menus');
+Route::get('/requests/{aiRequest}/whereis', [AiHubController::class, 'whereis'])->whereNumber('aiRequest')->name('whereis');
 // สอน AI จากแชท → สมุดความรู้กลาง (2026-12-17)
 Route::post('/requests/{aiRequest}/learn', [AiHubController::class, 'learn'])->whereNumber('aiRequest')->name('learn');
 Route::post('/requests/{aiRequest}/alias', [AiHubController::class, 'alias'])->whereNumber('aiRequest')->name('alias');

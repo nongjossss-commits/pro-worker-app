@@ -87,6 +87,40 @@ class AiWorkflowTest extends TestCase
         $this->assertStringContainsString('ยังไม่มีเลขที่คำขอ', $res['description']);
     }
 
+    /** 2026-12-17: ลูกจ้างอยู่ในงานไหนบ้าง + เมนูที่ผู้ถามเปิดได้ → ลิงก์พาไป (เฉพาะลิงก์ของเว็บนี้) */
+    public function test_whereis_and_menus_give_links_to_the_right_pages(): void
+    {
+        $key = str_repeat('k', 40);
+        config(['services.ai_hub.key' => $key]);
+        $this->actingAs($this->u)->postJson(route('ai-assistant.ask'), ['message' => 'AUNG อยู่ในงานไหนบ้าง'])->assertOk();
+        $r = AiRequest::latest('id')->first();
+        $h = ['X-AI-Hub-Key' => $key];
+        $this->withHeaders($h)->json('POST', '/ai-hub/claim')->assertOk();
+
+        $w = $this->withHeaders($h)->json('GET', "/ai-hub/requests/{$r->id}/whereis?q=AUNG")->assertOk()->json();
+        $this->assertSame(1, $w['count']);
+        $urls = array_column($w['results'][0]['places'], 'url');
+        $this->assertTrue(collect($urls)->contains(fn ($u) => str_contains($u, '/employees/'.$this->items['AUNG']->employee_id)));
+        $wf = collect($w['results'][0]['places'])->first(fn ($p) => str_starts_with($p['label'], 'Workflow'));
+        $this->assertNotNull($wf, 'the change-employer card is listed');
+        $this->assertStringContainsString('employee_pick_id='.$this->items['AUNG']->employee_id, $wf['url']);
+        $this->assertStringContainsString('tab=change-employer', $wf['url']);
+        $this->assertStringContainsString('ยื่นคำขอ', $wf['detail']);
+
+        $m = $this->withHeaders($h)->json('GET', "/ai-hub/requests/{$r->id}/menus")->assertOk()->json();
+        $this->assertNotEmpty($m['menus']);
+        foreach ($m['menus'] as $menu) {
+            $this->assertTrue(\App\Services\AiAssistant\NavLinks::isOwnUrl($menu['url']));
+        }
+
+        // คำตอบ: เก็บเฉพาะลิงก์ของเว็บนี้
+        $this->withHeaders($h)->postJson("/ai-hub/requests/{$r->id}/reply", ['reply' => 'AUNG อยู่ใน Workflow เปลี่ยนนายจ้าง', 'data' => ['links' => [
+            ['label' => 'Workflow', 'url' => $wf['url']], ['label' => 'evil', 'url' => 'https://evil.example/x']]]])->assertOk();
+        $links = $r->fresh()->data['links'];
+        $this->assertCount(1, $links);
+        $this->assertSame($wf['url'], $links[0]['url']);
+    }
+
     public function test_appointment_command_makes_a_proposal_and_saves_only_ticked_cards(): void
     {
         $c = WorkflowEdit::parse('ใส่วันนัด 15/12/2026 เวลา 09:30 สถานที่ จัดหางานพื้นที่ 3 ให้ Workflow เปลี่ยนนายจ้าง นายจ้าง BBB WORKS');
