@@ -3366,5 +3366,11 @@
     "Person in the photo": "ဓာတ်ပုံထဲက လူ",
     "AI chat · waiting for approval": "AI ချက် · အတည်ပြုရန်စောင့်",
     "Everything here is shared: what one person teaches, the AI uses for everyone. Lessons from people without edit rights wait here until someone turns them on.": "ဤနေရာရှိ အသိပညာအားလုံးကို မျှဝေသုံးသည်: တစ်ဦးသင်ပေးသည်ကို AI က လူတိုင်းအတွက် သုံးသည် · ပြင်ဆင်ခွင့်မရှိသူ၏ သင်ခန်းစာများကို တစ်စုံတစ်ဦး ဖွင့်ပေးသည်အထိ ဤနေရာတွင် စောင့်ထားသည်",
-    "Employee record": "ဝန်ထမ်းမှတ်တမ်း"
+    "Employee record": "ဝန်ထမ်းမှတ်တမ်း",
+    "Look at these files and tell me what is in them / what is wrong (nothing is saved)": "ဤဖိုင်များကို ကြည့်ပြီး ဘာပါသလဲ / ဘာမှားနေသလဲ ပြောပြပါ (ဘာမှ မသိမ်းပါ)",
+    "Just keep them for now — I will say what to do next": "ယခုအတွက် သိမ်းထားပါ — နောက်မှ ဘာလုပ်ရမလဲ ပြောပါမယ်",
+    "Got it — I kept :n file(s) and have not done anything with them yet: :names": "ဖိုင် :n ခု လက်ခံထားပြီး ဘာမှ မလုပ်ရသေးပါ: :names",
+    "They stay here for :h hours. Just type what you want, e.g. \"what is wrong in this picture?\" or \"create employees from the files I sent\".": ":h နာရီ သိမ်းထားပါမယ်။ လိုချင်တာကို ရိုက်ပါ၊ ဥပမာ \"ဒီပုံမှာ ဘာမှားလဲ\" သို့မဟုတ် \"ပို့ထားတဲ့ဖိုင်ကနေ အလုပ်သမား ဖန်တီးပါ\"",
+    "more rows": "နောက်ထပ် အတန်းများ",
+    "This file could not be read": "ဤဖိုင်ကို ဖတ်၍မရပါ"
 }

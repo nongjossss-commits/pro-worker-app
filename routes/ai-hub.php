@@ -21,6 +21,8 @@ Route::get('/requests/{aiRequest}/menus', [AiHubController::class, 'menus'])->wh
 Route::get('/requests/{aiRequest}/whereis', [AiHubController::class, 'whereis'])->whereNumber('aiRequest')->name('whereis');
 // สอน AI จากแชท → สมุดความรู้กลาง (2026-12-17)
 Route::post('/requests/{aiRequest}/learn', [AiHubController::class, 'learn'])->whereNumber('aiRequest')->name('learn');
+// ไฟล์ที่ผู้ใช้ส่งมาในแชทให้ AI ดู / ถาม (2026-12-17)
+Route::get('/requests/{aiRequest}/look/{n}', [AiHubController::class, 'lookFile'])->whereNumber('aiRequest')->whereNumber('n')->name('look');
 Route::post('/requests/{aiRequest}/alias', [AiHubController::class, 'alias'])->whereNumber('aiRequest')->name('alias');
 
 // สร้างลูกจ้างจากเอกสาร (เครื่อง AI อ่าน PDF/รูป แล้วส่งผลกลับเป็นการ์ดร่าง)

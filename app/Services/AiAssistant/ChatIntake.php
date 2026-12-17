@@ -115,6 +115,28 @@ class ChatIntake
         return false;
     }
 
+    /**
+     * ส่งไฟล์มาเพื่ออะไร (2026-12-17) — ไม่ใช่ทุกไฟล์คือคำสั่งงาน
+     *  'look' = ให้ดู/อธิบาย/ตรวจหาจุดผิด/ตอบคำถามจากรูป (ไม่บันทึกอะไร)
+     *  'keep' = ส่งไว้ใช้ประกอบงานรอบถัดไป (ยังไม่ต้องทำอะไร)
+     *  null   = ไม่ได้บอก หรือเป็นคำสั่งงาน
+     */
+    public static function purpose(string $text): ?string
+    {
+        $t = ' '.mb_strtolower(trim($text)).' ';
+        if (trim($text) === '') {
+            return null;
+        }
+        if (preg_match('/เก็บไว้|ไว้ก่อน|ไว้ใช้|ไว้ดู|ไว้อ้างอิง|ใช้ประกอบ|ประกอบการ|อ้างอิง|ยังไม่ต้องทำ|ยังไม่ต้องสร้าง|ยังไม่ต้องบันทึก|ไม่ต้องทำอะไร|ไม่ต้องบันทึก|เดี๋ยว(ค่อย)?สั่ง|รอสั่ง|for (your )?reference|keep (it|them|this|these)|just keep|don\'?t do anything/u', $t)) {
+            return 'keep';
+        }
+        if (preg_match('/ดู(ให้)?(หน่อย|ที|ด้วย)|ช่วยดู|ลองดู|ดูสิ|ดูซิ|วิเคราะห์|อธิบาย|คืออะไร|อะไรบ้าง|มีอะไร|ผิด(ตรง|ไหม|มั้ย|หรือเปล่า|รึเปล่า|ป่าว|อะไร)|ถูก(ไหม|มั้ย|หรือเปล่า|รึเปล่า|ต้องไหม|ต้องมั้ย|ต้องหรือเปล่า)|ข้อผิดพลาด|จุดผิด|ผิดพลาด|สะกด|รายละเอียด|สรุป|อ่าน(ให้|ออก|ว่า)|แปล|หมายความ|หมายถึง|ยังไง|อย่างไร|ทำไม|เทียบ|ต่างกัน|ตัวอย่าง|แบบนี้|แบบไหน|เหมือน|ใช้ได้ไหม|ใช้ได้มั้ย|ชัดไหม|ชัดมั้ย|\?|explain|what is|what\'?s|analy[sz]e|translate|summar|is (it|this) (correct|right|ok)|any (error|mistake)|mistake|look at/u', $t)) {
+            return 'look';
+        }
+
+        return null;
+    }
+
     /** อ่านคำสั่ง → สิ่งที่เข้าใจ (ไม่เดา: อะไรไม่ชัดก็ปล่อยว่างให้ถาม) */
     public static function parse(string $text, array $files): array
     {
@@ -131,11 +153,18 @@ class ChatIntake
             && ! self::has($t, ['สลิป', 'slip']);
         // แนบเข้าการ์ดงาน (ใบเสร็จ/บต./ใบนัด) ต่างจาก อัปเดตข้อมูลลูกจ้างเดิมจากเอกสารของเขา (พาสปอร์ต/บัตร)
         $cardWords = self::has($t, ['ใบเสร็จ', 'เลขคำขอ', 'เลขที่คำขอ', 'ใบรับคำขอ', 'บต.', 'บต ', 'ใบนัด', 'การ์ด', 'workflow', 'เวิร์ก', 'เวิร์ค', 'pre-production', 'มติ', 'receipt']);
-        if ($docs && self::has($t, ['สลิป', 'slip'])) {
+        $purpose = self::purpose($text);
+        if ($purpose === 'keep' && ! $wantCreate && ! $wantUpdate) {
+            $st['action'] = 'keep';                              // ส่งไว้ใช้ประกอบงานรอบถัดไป
+        } elseif ($purpose === 'look' && ! $wantCreate && ! $wantUpdate && ! $wantCheck && ! self::has($t, ['สลิป', 'slip'])) {
+            $st['action'] = 'look';                              // ให้ดู/อธิบาย/ตรวจ — ไม่ใช่คำสั่งงาน
+        } elseif ($docs && self::has($t, ['สลิป', 'slip'])) {
             $st['action'] = 'check_slips';                       // ฝ่ายการเงิน: จับคู่สลิปกับใบเสร็จ (รายงานอย่างเดียว)
             $st['grouping'] = 'per_file';
         } elseif ($docs && ! $sheets && $wantCheck && ! $wantCreate && ! $wantUpdate) {
             $st['action'] = 'check_exists';
+        } elseif (trim($text) === '') {
+            // ส่งไฟล์มาเฉยๆ ไม่บอกอะไร → ไม่เดาว่าเป็นคำสั่งงาน: ถามก่อน (ดู / ทำงาน / เก็บไว้)
         } elseif ($sheets && ! $docs) {
             $st['action'] = 'update_excel';
         } elseif ($docs && ! $sheets && $wantCreate && ! $wantUpdate) {
@@ -223,7 +252,7 @@ class ChatIntake
         $files = collect($files);
         $docs = $files->whereIn('ext', self::DOC_EXT);
         $sheets = $files->whereIn('ext', self::SHEET_EXT);
-        $choices = [];
+        $choices = [['value' => 'look', 'label' => __('Look at these files and tell me what is in them / what is wrong (nothing is saved)')]];
         if ($docs->isNotEmpty() && DocsHub::canCreate($u)) {
             $choices[] = ['value' => 'create', 'label' => __('Create new employees from these documents')];
         }
@@ -236,8 +265,15 @@ class ChatIntake
         if ($sheets->isNotEmpty() && DocsHub::canUpdate($u)) {
             $choices[] = ['value' => 'update_excel', 'label' => __('Update existing employees from this Excel')];
         }
+        $choices[] = ['value' => 'keep', 'label' => __('Just keep them for now — I will say what to do next')];
 
         return $choices;
+    }
+
+    /** ข้อความนี้พูดถึงไฟล์/รูปที่ส่งไว้ไหม (ใช้ตอนมีไฟล์เก็บไว้ แล้วผู้ใช้พิมพ์ต่อโดยไม่แนบใหม่) */
+    public static function refersToFiles(string $text): bool
+    {
+        return (bool) preg_match('/ไฟล์|รูป|ภาพ|เอกสาร|สลิป|พาสปอร์ต|บัตร|ใบ(เสร็จ|อนุญาต|นัด)|อันนี้|อันนั้น|อันเมื่อกี้|ที่ส่ง|ที่แนบ|เมื่อกี้|ตะกี้|ข้างบน|file|image|photo|picture|document|attached|this one/iu', $text);
     }
 
     /** คำถามข้อถัดไป หรือ null ถ้าครบแล้ว */
@@ -266,6 +302,9 @@ class ChatIntake
                 unset($st['action']);
             }
             $in->state = $st;
+        }
+        if (in_array($st['action'] ?? '', ['look', 'keep'], true)) {
+            return null;                                         // ดู / เก็บไว้ — ไม่ต้องถามอะไรเพิ่ม
         }
         if (empty($st['action'])) {
             return ['key' => 'action', 'question' => $st['ai_question'] ?? __('What should I do with these :n file(s)?', ['n' => $files->count()]), 'choices' => self::actionChoices($u, $files->all())];
@@ -318,7 +357,7 @@ class ChatIntake
         $st = $in->state ?? [];
         switch ($key) {
             case 'action':
-                abort_unless(in_array($value, ['create', 'update_docs', 'update_excel', 'update_people', 'check_slips', 'check_exists'], true), 422);
+                abort_unless(in_array($value, ['create', 'update_docs', 'update_excel', 'update_people', 'check_slips', 'check_exists', 'look', 'keep'], true), 422);
                 $st['action'] = $value;
                 break;
             case 'employer_id':

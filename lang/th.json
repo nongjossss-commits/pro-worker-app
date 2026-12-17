@@ -4458,5 +4458,11 @@
     "Person in the photo": "คนในรูป",
     "AI chat · waiting for approval": "แชท AI · รอยืนยัน",
     "Everything here is shared: what one person teaches, the AI uses for everyone. Lessons from people without edit rights wait here until someone turns them on.": "ความรู้ทั้งหมดในหน้านี้ใช้ร่วมกัน: สิ่งที่คนหนึ่งสอน AI จะใช้ตอบทุกคน · ความรู้จากคนที่ไม่มีสิทธิ์แก้ข้อมูลจะรออยู่ที่นี่จนกว่าจะมีคนกด \"เปิดใช้\"",
-    "Employee record": "ข้อมูลลูกจ้าง"
+    "Employee record": "ข้อมูลลูกจ้าง",
+    "Look at these files and tell me what is in them / what is wrong (nothing is saved)": "ดูไฟล์นี้ แล้วบอกว่ามีอะไร / ผิดตรงไหน (ไม่บันทึกอะไร)",
+    "Just keep them for now — I will say what to do next": "เก็บไว้ก่อน — เดี๋ยวบอกว่าจะให้ทำอะไรต่อ",
+    "Got it — I kept :n file(s) and have not done anything with them yet: :names": "รับไว้แล้ว :n ไฟล์ ยังไม่ได้ทำอะไรกับไฟล์: :names",
+    "They stay here for :h hours. Just type what you want, e.g. \"what is wrong in this picture?\" or \"create employees from the files I sent\".": "เก็บไว้ให้ :h ชั่วโมง พิมพ์ถามหรือสั่งต่อได้เลย เช่น \"รูปนี้มีอะไรผิดไหม\" หรือ \"สร้างลูกจ้างจากไฟล์ที่ส่งไว้\" หรือกดปุ่มด้านล่าง",
+    "more rows": "ยังมีแถวอื่นอีก",
+    "This file could not be read": "อ่านไฟล์นี้ไม่ได้"
 }

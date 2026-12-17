@@ -3366,5 +3366,11 @@
     "Person in the photo": "照片中的人",
     "AI chat · waiting for approval": "AI 聊天 · 待确认",
     "Everything here is shared: what one person teaches, the AI uses for everyone. Lessons from people without edit rights wait here until someone turns them on.": "这里的知识全员共用：一个人教的内容，AI 会用于回答所有人 · 没有编辑权限的人教的内容会在此等待，直到有人开启",
-    "Employee record": "员工资料"
+    "Employee record": "员工资料",
+    "Look at these files and tell me what is in them / what is wrong (nothing is saved)": "查看这些文件，告诉我内容是什么 / 哪里有错（不保存任何内容）",
+    "Just keep them for now — I will say what to do next": "先保存着——稍后我再告诉你要做什么",
+    "Got it — I kept :n file(s) and have not done anything with them yet: :names": "已收到 :n 个文件，尚未做任何处理：:names",
+    "They stay here for :h hours. Just type what you want, e.g. \"what is wrong in this picture?\" or \"create employees from the files I sent\".": "文件会保留 :h 小时。直接输入你想做的事，例如“这张图哪里有错？”或“用我发的文件创建员工”。",
+    "more rows": "还有更多行",
+    "This file could not be read": "无法读取此文件"
 }

@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -68,6 +69,9 @@ class AiHubController extends Controller
         $clean = $this->cleanData($data['data'] ?? null);
         if (! empty($aiRequest->data['intent_req'])) {                    // งานตีความ: เก็บคำขอเดิมไว้ให้ ChatIntent ใช้ต่อ
             $clean = ($clean ?? []) + ['intent_req' => $aiRequest->data['intent_req'], 'intake' => $aiRequest->data['intake'] ?? null];
+        }
+        if (! empty($aiRequest->data['look'])) {                          // ดูไฟล์เสร็จ: ปุ่มทำงานต่อกับไฟล์ชุดนี้ (ไฟล์ยังเก็บไว้)
+            $clean = ($clean ?? []) + \App\Services\AiAssistant\ChatLook::after($aiRequest);
         }
         $aiRequest->update([
             'status' => 'done',
@@ -417,6 +421,16 @@ class AiHubController extends Controller
         return response()->json(['saved' => true]);
     }
 
+    /** ไฟล์ที่ผู้ใช้ส่งมาให้ดู (ทีละไฟล์) — เฉพาะตอนงานนั้นกำลังทำ */
+    public function lookFile(AiRequest $aiRequest, int $n)
+    {
+        $this->mustBeWorking($aiRequest);
+        $f = \App\Services\AiAssistant\ChatLook::file($aiRequest, $n);
+        abort_unless($f, 404);
+
+        return Storage::disk(\App\Models\AiChatIntake::DISK)->download($f['path'], $f['name']);
+    }
+
     // ---------------------------------------------------------------
 
     private function payload(AiRequest $r): array
@@ -439,6 +453,7 @@ class AiHubController extends Controller
             'history' => $history,
             'knowledge' => \App\Models\AiKnowledge::forPrompt(40, $r->message),   // สมุดความรู้กลาง (ทุกคนใช้ร่วม) — ข้อที่เกี่ยวกับคำถามนี้ก่อน
             'intent' => $r->data['intent_req'] ?? null,                  // งานตีความคำสั่งที่แนบไฟล์ (ChatIntent) — ไม่ใช่คำถามทั่วไป
+            'look' => \App\Services\AiAssistant\ChatLook::payload($r),     // ส่งไฟล์มาให้ดู/ถาม (2026-12-17) — ไม่ใช่คำสั่งงาน
         ];
     }
 

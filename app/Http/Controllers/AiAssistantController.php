@@ -51,7 +51,36 @@ class AiAssistantController extends Controller
             return response()->json(['message' => __('Please wait for the AI assistant to answer your earlier questions first.')], 429);
         }
         // มีงานไฟล์ที่ยังถามค้างอยู่ (แชทรับไฟล์) → ข้อความนี้อาจเป็นคำตอบ/คำสั่งเพิ่ม เช่น พิมพ์ชื่อนายจ้าง หรือ "อัปเดตคนเดิม"
-        $open = AiChatIntake::where('user_id', $user->id)->where('status', 'asking')->where('updated_at', '>=', now()->subMinutes(30))->latest('id')->first();
+        $open = AiChatIntake::where('user_id', $user->id)->where('status', 'asking')->where('updated_at', '>=', now()->subHours(self::KEEP_HOURS))->latest('id')->first();
+        if ($open && empty($open->state['kept']) && $open->updated_at->lt(now()->subMinutes(30))) {
+            $open = null;                                                   // งานที่ถามค้าง (ไม่ใช่ไฟล์ที่เก็บไว้) หมดเวลา 30 นาทีเหมือนเดิม
+        }
+        // ไฟล์ที่ส่งไว้ก่อน (ให้ดู / เก็บไว้): ข้อความใหม่เกี่ยวกับไฟล์นั้นไหม — ไม่เกี่ยว = คำถามทั่วไปตามปกติ
+        if ($open && ! empty($open->state['kept']) && ! preg_match('/^(ยกเลิก|cancel)\b/iu', trim($data['message']))) {
+            $text = trim($data['message']);
+            $more = ChatIntake::parse($text, $open->files ?? []);
+            if (! empty($more['auto'])) {
+                unset($more['action'], $more['auto']);
+            }
+            $recentLook = AiRequest::where('user_id', $user->id)->where('created_at', '>=', now()->subMinutes(20))->latest('id')->first();
+            $recentLook = $recentLook && (int) ($recentLook->data['look']['intake'] ?? 0) === $open->id;
+            $work = (bool) preg_match('/สร้าง|อัปเดต|อัพเดท|อัพเดต|อัปเดท|แนบ|เพิ่ม|บันทึก|แก้|ใส่|เติม|create|update|attach|add|save/iu', $text);
+            if (empty($more['action']) && ! $work && (ChatIntake::refersToFiles($text) || ($recentLook && ChatIntake::purpose($text) === 'look'))) {
+                $more['action'] = 'look';                                   // ถามเรื่องไฟล์ที่ส่งไว้ → ให้ AI ดูไฟล์แล้วตอบ
+            }
+            if (empty($more['action'])) {
+                if (! $work) {
+                    $open = null;                                           // ไม่เกี่ยวกับไฟล์ → คำถามทั่วไป
+                }
+                // สั่งงานแต่ยังไม่ครบ → ไปทางถามกลับเหมือนงานไฟล์ปกติ (ด้านล่าง)
+            } else {
+                $st = array_diff_key($open->state ?? [], ['action' => 1, 'ai_question' => 1]);
+                $open->state = array_merge($st, $more, $more['action'] === 'look' ? ['look_q' => $text] : []);
+                $open->command = $more['action'] === 'look' ? ($open->command ?? '') : trim(($open->command ?? '')."\n".$text);
+
+                return response()->json(['item' => $this->step($open, $user, $text)->toClient(), 'online' => self::online()]);
+            }
+        }
         if ($open) {
             $text = trim($data['message']);
             if (preg_match('/^(ยกเลิก|cancel)\b/iu', $text)) {
@@ -180,7 +209,8 @@ class AiAssistantController extends Controller
             'files.*' => 'file|mimes:pdf,jpg,jpeg,png,xlsx,xls,csv,zip|max:81920',
         ]);
         $u = $request->user();
-        abort_unless(DocsHub::canCreate($u) || DocsHub::canUpdate($u), 403, __('Your account cannot create or update employees.'));
+        // 2026-12-17: ส่งไฟล์มาให้ดู/ถาม/เก็บไว้ ได้ทุกคนที่ใช้ผู้ช่วย AI — งานสร้าง/อัปเดต ยังขึ้นกับสิทธิ์เหมือนเดิม (actionChoices)
+        self::expireKept($u->id);
         $text = trim((string) $request->input('message', ''));
         $in = AiChatIntake::create(['user_id' => $u->id, 'command' => $text, 'files' => [], 'status' => 'asking']);
         try {
@@ -241,6 +271,9 @@ class AiAssistantController extends Controller
             return $this->make($into, ['user_id' => $u->id, 'message' => $message, 'status' => 'done',
                 'reply' => $known.$q['question'], 'data' => ['intake' => ['id' => $in->id, 'status' => 'asking', 'ask' => $q]]]);
         }
+        if (in_array($in->state['action'] ?? '', ['look', 'keep'], true)) {
+            return $this->lookOrKeep($in, $u, $message, $into);
+        }
         try {
             $jobs = ChatIntake::dispatch($in, $u);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
@@ -269,6 +302,48 @@ class AiAssistantController extends Controller
         return $this->make($into, ['user_id' => $u->id, 'message' => $message, 'status' => 'done',
             'reply' => __('Sent to the AI document hub:')."\n".ChatIntake::summary($in)."\n\n".$wait.$note,
             'data' => ['intake' => ['id' => $in->id, 'status' => 'sent', 'links' => $jobs]]]);
+    }
+
+    /** ไฟล์ที่ส่งไว้ (ให้ดู / เก็บไว้) อยู่ได้นานเท่านี้ ก่อนลบทิ้ง */
+    public const KEEP_HOURS = 3;
+
+    /**
+     * ส่งไฟล์มาให้ดู หรือเก็บไว้ใช้ต่อ (2026-12-17) — ไม่ส่งเข้าฮับเอกสาร ไม่บันทึกอะไร
+     *  look: ให้เครื่อง AI ดูไฟล์ (รูป/PDF/Excel) แล้วตอบคำถาม · keep: รับไว้เฉยๆ รอคำสั่งถัดไป
+     * ไฟล์ยังเก็บไว้ (KEEP_HOURS) — พิมพ์ต่อได้ เช่น "รูปนี้ผิดตรงไหน" หรือ "งั้นสร้างลูกจ้างจากไฟล์นี้เลย"
+     */
+    private function lookOrKeep(AiChatIntake $in, $u, string $message, ?AiRequest $into): AiRequest
+    {
+        $st = $in->state ?? [];
+        $act = $st['action'];
+        $question = trim((string) ($st['look_q'] ?? $in->command ?? ''));
+        unset($st['action'], $st['auto'], $st['look_q'], $st['ai_question']);
+        $st['kept'] = true;
+        $in->state = $st;
+        $in->status = 'asking';
+        $in->save();
+        $names = Str::limit(collect($in->files)->pluck('name')->implode(', '), 200);
+        ActivityLogHelper::logAction('view', 'ผู้ช่วย AI: '.($act === 'look' ? 'ให้ AI ดูไฟล์ในแชท' : 'ส่งไฟล์ไว้ในแชท (ยังไม่สั่งงาน)'), null, null, ['ai_chat_intake_id' => $in->id]);
+        if ($act === 'look') {
+            return $this->make($into, ['user_id' => $u->id, 'message' => $message, 'status' => 'queued',
+                'data' => ['intake' => ['id' => $in->id, 'status' => 'looking'], 'look' => ['intake' => $in->id, 'question' => Str::limit($question, 1500, '')]]]);
+        }
+        $choices = array_values(array_filter(ChatIntake::actionChoices($u, $in->files ?? []), fn ($c) => $c['value'] !== 'keep'));
+
+        return $this->make($into, ['user_id' => $u->id, 'message' => $message, 'status' => 'done',
+            'reply' => __('Got it — I kept :n file(s) and have not done anything with them yet: :names', ['n' => count($in->files ?? []), 'names' => $names])."\n\n"
+                .__('They stay here for :h hours. Just type what you want, e.g. "what is wrong in this picture?" or "create employees from the files I sent".', ['h' => self::KEEP_HOURS]),
+            'data' => ['intake' => ['id' => $in->id, 'status' => 'asking', 'ask' => ['key' => 'action', 'question' => '', 'choices' => $choices]]]]);
+    }
+
+    /** ไฟล์ที่ส่งไว้เกินเวลา → ลบทิ้ง */
+    public static function expireKept(int $userId): void
+    {
+        AiChatIntake::where('user_id', $userId)->where('status', 'asking')->where('updated_at', '<', now()->subHours(self::KEEP_HOURS))->limit(20)->get()
+            ->each(function ($in) {
+                Storage::disk(AiChatIntake::DISK)->deleteDirectory($in->dir());
+                $in->update(['status' => 'expired']);
+            });
     }
 
     private function make(?AiRequest $into, array $a): AiRequest

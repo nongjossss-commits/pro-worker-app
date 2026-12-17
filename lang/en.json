@@ -4408,5 +4408,11 @@
     "Person in the photo": "Person in the photo",
     "AI chat · waiting for approval": "AI chat · waiting for approval",
     "Everything here is shared: what one person teaches, the AI uses for everyone. Lessons from people without edit rights wait here until someone turns them on.": "Everything here is shared: what one person teaches, the AI uses for everyone. Lessons from people without edit rights wait here until someone turns them on.",
-    "Employee record": "Employee record"
+    "Employee record": "Employee record",
+    "Look at these files and tell me what is in them / what is wrong (nothing is saved)": "Look at these files and tell me what is in them / what is wrong (nothing is saved)",
+    "Just keep them for now — I will say what to do next": "Just keep them for now — I will say what to do next",
+    "Got it — I kept :n file(s) and have not done anything with them yet: :names": "Got it — I kept :n file(s) and have not done anything with them yet: :names",
+    "They stay here for :h hours. Just type what you want, e.g. \"what is wrong in this picture?\" or \"create employees from the files I sent\".": "They stay here for :h hours. Just type what you want, e.g. \"what is wrong in this picture?\" or \"create employees from the files I sent\".",
+    "more rows": "more rows",
+    "This file could not be read": "This file could not be read"
 }

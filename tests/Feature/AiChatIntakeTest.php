@@ -146,7 +146,9 @@ class AiChatIntakeTest extends TestCase
         $names = collect(AiDocJob::firstOrFail()->inputs)->pluck('name')->sort()->values()->all();
         $this->assertSame(['MISS MAY.jpg', 'MR AUNG KO.pdf', 'evil.jpg'], $names, 'one folder = one person; paths cannot climb out');
 
-        $this->actingAs($this->staff(['use-ai-assistant']))->post(route('ai-assistant.intake'), ['files' => [$this->jpg()]], ['Accept' => 'application/json'])->assertForbidden();
+        // ไม่มีสิทธิ์สร้าง/แก้ลูกจ้าง → ยังส่งไฟล์มาให้ดู/เก็บไว้ได้ (2026-12-17) แต่ไม่มีปุ่มงานบันทึก
+        $item = $this->actingAs($this->staff(['use-ai-assistant']))->post(route('ai-assistant.intake'), ['files' => [$this->jpg()]], ['Accept' => 'application/json'])->assertOk()->json('item');
+        $this->assertSame(['look', 'keep'], collect($item['data']['intake']['ask']['choices'])->pluck('value')->all());
     }
 
     public function test_update_people_needs_no_employer_and_typed_answer_continues(): void
@@ -195,9 +197,13 @@ class AiChatIntakeTest extends TestCase
         $this->assertStringContainsString('✅', $last['reply']);
         $this->assertSame('C1234567', $e->fresh()->employeePassport, 'nothing changed');
 
-        // ไม่บอกว่าจะทำอะไร → ตรวจให้ก่อน (ไม่ถามกลับ)
+        // ส่งไฟล์มาเฉยๆ ไม่พิมพ์อะไร → ไม่เดาว่าเป็นคำสั่งงาน: ถามก่อนว่าจะให้ดู / ทำงาน / เก็บไว้ (2026-12-17)
         $item = $this->post(route('ai-assistant.intake'), ['message' => '', 'files' => [$this->pdf('x.pdf')]], ['Accept' => 'application/json'])->json('item');
-        $this->assertSame('reading', $item['status']);
+        $this->assertSame('action', $item['data']['intake']['ask']['key']);
+        $values = collect($item['data']['intake']['ask']['choices'])->pluck('value')->all();
+        $this->assertSame('look', $values[0]);
+        $this->assertContains('create', $values);
+        $this->assertSame('keep', end($values));
     }
 
     /** 2026-12-10 — กฎจับคำไม่แน่ใจ → สมอง AI ตีความ (ผ่านประตูเครื่อง AI) → แชททำงานต่อเองในข้อความเดิม */
@@ -236,5 +242,108 @@ class AiChatIntakeTest extends TestCase
         \Illuminate\Support\Facades\Cache::flush();
         $item = $this->post(route('ai-assistant.intake'), ['message' => 'ฝากด้วย', 'files' => [$this->pdf('y.pdf')]], ['Accept' => 'application/json'])->json('item');
         $this->assertSame('reading', $item['status']);
+    }
+
+    /** 2026-12-17 — ส่งไฟล์มาให้ "ดู" ไม่ใช่คำสั่งงาน: เครื่อง AI ดูรูปแล้วตอบ ไม่บันทึกอะไร · ถามต่อ/สั่งงานต่อกับไฟล์เดิมได้ */
+    public function test_files_sent_to_look_at_are_not_commands(): void
+    {
+        $key = str_repeat('k', 40);
+        config(['services.ai_hub.key' => $key]);
+        $hub = fn ($m, $uri, $d = []) => $this->withHeaders(['X-AI-Hub-Key' => $key])->json($m, '/ai-hub'.$uri, $d);
+        $u = $this->staff();
+
+        $item = $this->actingAs($u)->post(route('ai-assistant.intake'), [
+            'message' => 'รูปพาสปอร์ตนี้มีอะไรผิดไหม', 'files' => [$this->jpg(), $this->pdf('form.pdf')],
+        ], ['Accept' => 'application/json'])->assertOk()->json('item');
+        $this->assertSame('queued', $item['status'], 'goes to the AI computer as a question');
+        $this->assertSame(0, AiDocJob::count() + AiUpdateJob::count(), 'nothing is sent to the document hub');
+        $in = AiChatIntake::firstOrFail();
+        $this->assertSame('asking', $in->status, 'files are kept for what comes next');
+        $this->assertTrue($in->state['kept']);
+
+        $req = $hub('POST', '/claim')->assertOk()->json('request');
+        $this->assertSame('รูปพาสปอร์ตนี้มีอะไรผิดไหม', $req['look']['question']);
+        $this->assertSame(['jpg', 'pdf'], collect($req['look']['files'])->pluck('ext')->all());
+        $n = $req['look']['files'][0]['n'];
+        $hub('GET', "/requests/{$req['id']}/look/{$n}")->assertOk();
+        $hub('GET', "/requests/{$req['id']}/look/9")->assertNotFound();
+        $hub('POST', "/requests/{$req['id']}/reply", ['reply' => 'วันหมดอายุพาสปอร์ตเลยมาแล้ว'])->assertOk();
+        $hub('GET', "/requests/{$req['id']}/look/{$n}")->assertStatus(409);   // งานจบแล้ว โหลดไฟล์ไม่ได้
+
+        $last = collect($this->actingAs($u)->getJson(route('ai-assistant.state'))->json('items'))->last();
+        $this->assertSame('done', $last['status']);
+        $this->assertSame('asking', $last['data']['intake']['status'], 'buttons to continue with the same files');
+        $this->assertNotContains('look', collect($last['data']['intake']['ask']['choices'])->pluck('value')->all());
+
+        // ถามต่อเรื่องไฟล์เดิม (ไม่แนบใหม่) → ดูไฟล์เดิมอีกรอบ
+        $item = $this->postJson(route('ai-assistant.ask'), ['message' => 'แล้วชื่อในรูปสะกดถูกไหม'])->assertOk()->json('item');
+        $this->assertSame('queued', $item['status']);
+        $req = $hub('POST', '/claim')->json('request');
+        $this->assertSame('แล้วชื่อในรูปสะกดถูกไหม', $req['look']['question']);
+        $hub('POST', "/requests/{$req['id']}/reply", ['reply' => 'สะกดถูกแล้ว'])->assertOk();
+
+        // คำถามทั่วไปที่ไม่เกี่ยวกับไฟล์ → ถามตามปกติ ไม่ไปดูไฟล์
+        $item = $this->postJson(route('ai-assistant.ask'), ['message' => 'นายจ้างไหนมีลูกจ้างมากที่สุด'])->assertOk()->json('item');
+        $req = $hub('POST', '/claim')->json('request');
+        $this->assertNull($req['look']);
+        $hub('POST', "/requests/{$req['id']}/reply", ['reply' => 'ok'])->assertOk();
+
+        // แล้วค่อยสั่งงานกับไฟล์เดิม
+        $item = $this->postJson(route('ai-assistant.ask'), ['message' => 'งั้นสร้างลูกจ้างใหม่จากไฟล์นี้ นายจ้าง ทดสอบเอเอ คนละคน'])->assertOk()->json('item');
+        $this->assertSame('sent', $item['data']['intake']['status']);
+        $this->assertSame('create', AiDocJob::firstOrFail()->purpose);
+    }
+
+    /** 2026-12-17 — ส่งไว้ใช้ประกอบงานรอบหลัง: รับไว้เฉยๆ ไม่ทำอะไร · เกินเวลาลบทิ้ง */
+    public function test_files_kept_for_later_wait_for_a_command(): void
+    {
+        $key = str_repeat('k', 40);
+        config(['services.ai_hub.key' => $key]);
+        $u = $this->staff();
+        $book = new Spreadsheet;
+        $book->getActiveSheet()->fromArray([['Name', 'Passport No'], ['AUNG KO', 'MG111111']]);
+        $x = tempnam(sys_get_temp_dir(), 'x').'.xlsx';
+        (new Xlsx($book))->save($x);
+        $item = $this->actingAs($u)->post(route('ai-assistant.intake'), [
+            'message' => 'ส่งไว้ใช้ประกอบงานรอบหน้า ยังไม่ต้องทำอะไรนะ', 'files' => [$this->pdf('sample.pdf'), new UploadedFile($x, 'list.xlsx', null, null, true)],
+        ], ['Accept' => 'application/json'])->assertOk()->json('item');
+        $this->assertSame('done', $item['status']);
+        $this->assertStringContainsString('sample.pdf', $item['reply']);
+        $this->assertContains('look', collect($item['data']['intake']['ask']['choices'])->pluck('value')->all());
+        $this->assertSame(0, AiDocJob::count() + AiUpdateJob::count());
+
+        // กดปุ่ม "ดู" ทีหลัง
+        $id = $item['data']['intake']['id'];
+        $item = $this->postJson(route('ai-assistant.intake.answer', $id), ['key' => 'action', 'value' => 'look', 'label' => 'ดูไฟล์'])->assertOk()->json('item');
+        $this->assertSame('queued', $item['status']);
+        $this->assertSame($id, $item['data']['intake']['id']);
+        $req = $this->withHeaders(['X-AI-Hub-Key' => $key])->postJson('/ai-hub/claim')->json('request');
+        $this->assertSame(['pdf'], collect($req['look']['files'])->pluck('ext')->all());
+        $this->assertStringContainsString('MG111111', $req['look']['sheets'][0]['text'], 'Excel is read as text here');
+
+        // เกิน 3 ชั่วโมง → ลบไฟล์ทิ้งตอนส่งไฟล์ครั้งถัดไป
+        $in = AiChatIntake::findOrFail($id);
+        AiChatIntake::whereKey($id)->update(['updated_at' => now()->subHours(4)]);
+        $this->post(route('ai-assistant.intake'), ['message' => 'เก็บไว้ก่อน', 'files' => [$this->pdf('b.pdf')]], ['Accept' => 'application/json'])->assertOk();
+        $this->assertSame('expired', $in->fresh()->status);
+        Storage::disk('local')->assertMissing($in->files[0]['path']);
+    }
+
+    public function test_purpose_of_a_message_with_files(): void
+    {
+        $p = fn ($t) => \App\Services\AiAssistant\ChatIntake::purpose($t);
+        $this->assertSame('look', $p('รูปนี้มีอะไรผิดไหม'));
+        $this->assertSame('look', $p('ช่วยดูหน่อยว่าเอกสารนี้ถูกต้องไหม'));
+        $this->assertSame('look', $p('นี่คือตัวอย่างใบเสร็จที่ถูก'));
+        $this->assertSame('look', $p('what is wrong with this?'));
+        $this->assertSame('keep', $p('เก็บไว้ก่อน เดี๋ยวสั่ง'));
+        $this->assertSame('keep', $p('ส่งไว้ใช้อ้างอิง'));
+        $this->assertNull($p(''));
+        $this->assertNull($p('สร้างลูกจ้างใหม่ นายจ้าง ABC'));
+        // คำสั่งงานชัด ๆ ยังเป็นงานเหมือนเดิม แม้มีคำถาม
+        $st = \App\Services\AiAssistant\ChatIntake::parse('ลูกจ้างรายนี้มีในระบบแล้วหรือยัง?', [['ext' => 'pdf']]);
+        $this->assertSame('check_exists', $st['action']);
+        $st = \App\Services\AiAssistant\ChatIntake::parse('สร้างลูกจ้างใหม่แบบนี้', [['ext' => 'pdf']]);
+        $this->assertSame('create', $st['action']);
     }
 }
