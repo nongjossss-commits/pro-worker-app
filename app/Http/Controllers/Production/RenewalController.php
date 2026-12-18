@@ -2260,24 +2260,28 @@ class RenewalController extends Controller
                 ]);
             }
 
-            // Group C: finished in Registration Resolution → moved in like
-            // anyone else. No more dual-listing (EmployeeRenewalLink) — owner,
-            // 2026-12-09; still in progress / cancelled there → left out.
-            $registrationDone = (clone $baseQuery)
-                ->where('status', 'registration_completed')
+            // Group C: Registration-Resolution employees whose dates match too —
+            // dual-list them via a link instead of touching their real
+            // status/resolution_tab_id (they stay fully intact in Registration
+            // Resolution — the two menus are separate jobs, owner 2026-12-18).
+            // See EmployeeRenewalLink's docblock.
+            $registrationMatches = (clone $baseQuery)
+                ->whereIn('status', ['registration_pending', 'registration_completed', 'registration_cancelled'])
                 ->pluck('id');
-            $linked = $registrationDone->count();
 
-            if ($linked > 0) {
-                Employee::whereIn('id', $registrationDone)->update([
-                    'status' => 'renewal_pending',
-                    'resolution_tab_id' => $tabId,
-                ]);
+            foreach ($registrationMatches as $empId) {
+                $link = \App\Models\EmployeeRenewalLink::firstOrCreate(
+                    ['employee_id' => $empId, 'resolution_tab_id' => $tabId],
+                    ['status' => 'renewal_pending']
+                );
+                if ($link->wasRecentlyCreated) {
+                    $linked++;
+                }
             }
         });
 
         $total = $newlyAdded + $reassigned + $linked;
-        $msg = "บันทึกการตั้งค่าเรียบร้อย — นำเข้าลูกจ้าง {$total} ราย (ใหม่ {$newlyAdded}, ย้ายจาก tab อื่น {$reassigned}, ย้ายจากมติลงทะเบียนที่เสร็จแล้ว {$linked})";
+        $msg = "บันทึกการตั้งค่าเรียบร้อย — นำเข้าลูกจ้าง {$total} ราย (ใหม่ {$newlyAdded}, ย้ายจาก tab อื่น {$reassigned}, เชื่อมจากมติลงทะเบียน {$linked})";
 
         return redirect()->route('production.renewal.index', ['resolutionTab' => $this->currentTab->id])
             ->with('success', $msg);
@@ -2371,11 +2375,6 @@ class RenewalController extends Controller
             $skipped = count($validated['employee_ids']) - $employees->count();
 
             foreach ($employees as $employee) {
-                // Still in progress / cancelled in Registration Resolution → not added (2026-12-09).
-                if (in_array($employee->status, ['registration_pending', 'registration_cancelled'], true)) {
-                    $skipped++;
-                    continue;
-                }
                 if ($this->attachExistingEmployeeToTab($employee, $tabId)) {
                     $attached++;
                 }
@@ -2395,9 +2394,9 @@ class RenewalController extends Controller
      * same 3-way decision configureExpiry() applies in bulk (by expiry
      * date), extracted here so a manually-picked single employee (via
      * addExisting() above) gets identical, correct tab-scoping:
-     *   - Finished in Registration → moved in like anyone else (no more
-     *     dual-listing via EmployeeRenewalLink — owner, 2026-12-09; the
-     *     caller skips those still in progress / cancelled there).
+     *   - Registration-status → dual-list via EmployeeRenewalLink, their
+     *     real status/resolution_tab_id is never touched (both menus at
+     *     once — owner, 2026-12-18).
      *   - renewal_pending in a DIFFERENT tab → moved (resolution_tab_id
      *     reassigned) into this tab.
      *   - No resolution status yet → pulled straight in.
@@ -2407,6 +2406,16 @@ class RenewalController extends Controller
      */
     protected function attachExistingEmployeeToTab(Employee $employee, int $tabId): bool
     {
+        $registrationStatuses = ['registration_pending', 'registration_completed', 'registration_cancelled'];
+
+        if (in_array($employee->status, $registrationStatuses, true)) {
+            $link = \App\Models\EmployeeRenewalLink::firstOrCreate(
+                ['employee_id' => $employee->id, 'resolution_tab_id' => $tabId],
+                ['status' => 'renewal_pending']
+            );
+            return $link->wasRecentlyCreated;
+        }
+
         if ($employee->status === 'renewal_pending') {
             if ((int) $employee->resolution_tab_id === $tabId) {
                 return false; // already here

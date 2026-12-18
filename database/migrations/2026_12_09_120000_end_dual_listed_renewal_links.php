@@ -29,6 +29,12 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // 2026-12-18 เจ้าของ: ยกเลิกการเลิกแสดงคู่ — สองเมนูเป็นงานคนละส่วน คนเดียวกันอยู่ทั้งสองเมนูได้
+        // ที่ไหนยังไม่ได้รัน migration นี้ → ไม่ทำอะไร (ไม่เอาใครออกจากมติต่ออายุ)
+        // ที่ไหนรันไปแล้ว → คืนด้วย php artisan renewal:restore-dual-links (ดู RestoreDualListedRenewal)
+        if (! config('app.run_end_dual_listing', false)) {
+            return;
+        }
         $links = DB::table('employee_renewal_links')->orderBy('id')->get();
         if ($links->isEmpty()) {
             return;

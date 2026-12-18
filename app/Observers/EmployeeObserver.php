@@ -210,11 +210,14 @@ class EmployeeObserver
      * RULE (add-only):
      *  - If the employee is already a real renewal_* employee → do nothing,
      *    they're already there (progress/color handled by getRenewalProgressAttribute).
-     *  - Finished in Registration (registration_completed) → pulled into
-     *    the renewal tab like anyone else. Still in progress / cancelled in
-     *    Registration → left alone. (Until 2026-12-09 these were dual-listed
-     *    via EmployeeRenewalLink instead; the owner dropped that — it caused
-     *    missing badges/calendar entries and the two menus need no link.)
+     *  - If the employee is a registration_* employee, they must stay
+     *    registration_* (Registration Resolution is untouched by this
+     *    method) — they ALSO become usable inside the matching renewal tab
+     *    via a separate EmployeeRenewalLink row ("dual-listed"). The two
+     *    menus are separate jobs: the same employee can be in both at once
+     *    (owner, 2026-12-18 — the 2026-12-09 "no more dual-listing" change
+     *    was undone because it took people out of Renewal mid-work).
+     *    Never removed here even if dates later drift away.
      *  - Otherwise (no resolution status at all yet) → pull directly into
      *    the renewal tab, same as before.
      *
@@ -232,11 +235,12 @@ class EmployeeObserver
                 return;
             }
 
-            // No more dual-listing (EmployeeRenewalLink) — owner, 2026-12-09:
-            // Registration finished → moves into Renewal like anyone else;
-            // still in progress / cancelled in Registration → stays out.
-            if (in_array($employee->status, self::REGISTRATION_STATUSES, true)
-                && $employee->status !== 'registration_completed') {
+            if (in_array($employee->status, self::REGISTRATION_STATUSES, true)) {
+                // Dual-list only — never touch the employee's real status/resolution_tab_id.
+                \App\Models\EmployeeRenewalLink::firstOrCreate(
+                    ['employee_id' => $employee->id, 'resolution_tab_id' => $matchedTabId],
+                    ['status' => 'renewal_pending']
+                );
                 return;
             }
 
