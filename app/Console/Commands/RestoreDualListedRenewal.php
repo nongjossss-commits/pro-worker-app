@@ -46,7 +46,7 @@ class RestoreDualListedRenewal extends Command
                 return self::FAILURE;
             }
             $links = collect(json_decode($disk->get($file), true) ?: []);
-            $this->info("ไฟล์สำรอง: {$file} ({$links->count()} แถว)");
+            $this->line("ไฟล์สำรอง: {$file} ({$links->count()} แถว)");
         } else {
             $this->warn('ไม่พบไฟล์สำรอง employee_renewal_links_*.json — ทำได้แค่ข้อ C');
         }
@@ -105,8 +105,7 @@ class RestoreDualListedRenewal extends Command
 
         $this->report($plan, $tabs);
         if (! $this->option('apply')) {
-            $this->newLine();
-            $this->warn('ยังไม่ได้แก้อะไร — ตรวจรายชื่อแล้วรันอีกครั้งพร้อม --apply');
+            $this->warn('ยังไม่ได้แก้อะไร — ตรวจแล้วรันอีกครั้งพร้อม --apply');
 
             return self::SUCCESS;
         }
@@ -136,22 +135,40 @@ class RestoreDualListedRenewal extends Command
         return null;
     }
 
+    /**
+     * สรุปตัวเลขขึ้นก่อน (หน้าต่าง Run Now ของ Plesk ตัดข้อความยาวทิ้ง) · รายชื่อเต็มเขียนลงไฟล์
+     * storage/logs/restore-dual-links-report.txt (เปิดดูได้ใน File Manager)
+     */
     private function report(array $plan, $tabs): void
     {
         $tab = fn ($id) => $tabs[$id]->name ?? "#{$id}";
-        $this->newLine();
-        $this->info('A. ยังอยู่มติลงทะเบียน → แสดงคู่ในมติต่ออายุกลับมา: '.count($plan['A']).' คน');
-        $this->table(['id', 'ลูกจ้าง', 'สถานะตอนนี้', 'แถบต่ออายุ'], array_map(fn ($p) => [$p['emp']->id, $p['name'], $p['emp']->status,
-            collect($p['links'])->map(fn ($l) => $tab($l['resolution_tab_id']).' ('.$l['status'].')')->implode(', ')], $plan['A']));
-        foreach (['B' => 'ถูกย้ายออกจากมติลงทะเบียนตอน 9 ธ.ค.', 'C' => 'ถูกย้ายหลังจากนั้น (ไม่อยู่ในไฟล์สำรอง)'] as $k => $label) {
-            $this->info("{$k}. {$label} → กลับเป็นลงทะเบียนเสร็จแล้ว + แสดงคู่ในต่ออายุ: ".count($plan[$k]).' คน');
-            $this->table(['id', 'ลูกจ้าง', 'ต่ออายุตอนนี้', 'กลับมติลงทะเบียน'], array_map(fn ($p) => [$p['emp']->id, $p['name'],
-                $tab($p['emp']->resolution_tab_id).' ('.$p['emp']->status.')', $tab($p['reg'])], $plan[$k]));
+        $why = collect($plan['skip'])->countBy(fn ($r) => preg_replace('/\s*\(.*$/u', '', $r[2]));
+        $this->line('สรุป: A='.count($plan['A']).' B='.count($plan['B']).' C='.count($plan['C']).' ไม่แตะ='.count($plan['skip']));
+        foreach ($why as $reason => $n) {
+            $this->line("  ไม่แตะ {$n} คน: {$reason}");
         }
-        $this->info('ไม่แตะ: '.count($plan['skip']).' คน');
-        if ($plan['skip']) {
-            $this->table(['id', 'ลูกจ้าง', 'เหตุผล'], $plan['skip']);
+        $this->line('A = ยังอยู่มติลงทะเบียน → แสดงคู่ในมติต่ออายุกลับมา · B/C = ถูกย้ายออกจากมติลงทะเบียน → กลับมติลงทะเบียน (เสร็จแล้ว) + อยู่ต่ออายุต่อ');
+
+        $out = ['คืนแสดงคู่มติต่ออายุ — รายชื่อ ('.now()->format('d/m/Y H:i').')', ''];
+        $out[] = 'A. ยังอยู่มติลงทะเบียน → แสดงคู่ในมติต่ออายุกลับมา: '.count($plan['A']).' คน';
+        foreach ($plan['A'] as $p) {
+            $out[] = "  #{$p['emp']->id}\t{$p['name']}\t{$p['emp']->status}\t".collect($p['links'])->map(fn ($l) => $tab($l['resolution_tab_id']).' ('.$l['status'].')')->implode(', ');
         }
+        foreach (['B' => 'ถูกย้ายออกจากมติลงทะเบียนตอนรัน migration', 'C' => 'ถูกย้ายหลังจากนั้น (ไม่อยู่ในไฟล์สำรอง)'] as $k => $label) {
+            $out[] = '';
+            $out[] = "{$k}. {$label} → กลับเป็นลงทะเบียนเสร็จแล้ว + แสดงคู่ในต่ออายุ: ".count($plan[$k]).' คน';
+            foreach ($plan[$k] as $p) {
+                $out[] = "  #{$p['emp']->id}\t{$p['name']}\tต่ออายุตอนนี้: ".$tab($p['emp']->resolution_tab_id)." ({$p['emp']->status})\tกลับ: ".$tab($p['reg']);
+            }
+        }
+        $out[] = '';
+        $out[] = 'ไม่แตะ: '.count($plan['skip']).' คน';
+        foreach ($plan['skip'] as [$id, $name, $reason]) {
+            $out[] = "  #{$id}\t{$name}\t{$reason}";
+        }
+        $file = storage_path('logs/restore-dual-links-report.txt');
+        @file_put_contents($file, implode("\n", $out)."\n");
+        $this->line('รายชื่อเต็ม: storage/logs/restore-dual-links-report.txt');
     }
 
     private function apply(array $plan, $disk): void

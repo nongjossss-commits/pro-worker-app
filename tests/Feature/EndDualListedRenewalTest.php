@@ -134,8 +134,10 @@ class EndDualListedRenewalTest extends TestCase
         $tick($later);
 
         // ดูอย่างเดียว: ไม่แก้อะไร
-        $this->artisan('renewal:restore-dual-links')->assertSuccessful();
+        // สรุปสั้นขึ้นก่อน (หน้าต่าง Plesk ตัดข้อความยาว) · รายชื่อเต็มอยู่ในไฟล์
+        $this->artisan('renewal:restore-dual-links')->expectsOutputToContain('สรุป: A=1 B=2 C=1 ไม่แตะ=1')->assertSuccessful();
         $this->assertSame(0, EmployeeRenewalLink::count());
+        $this->assertStringContainsString('LOST', file_get_contents(storage_path('logs/restore-dual-links-report.txt')));
 
         $this->artisan('renewal:restore-dual-links', ['--apply' => true])->assertSuccessful();
 
