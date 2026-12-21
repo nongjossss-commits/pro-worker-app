@@ -3453,5 +3453,14 @@
     "Receipts, slips and proof of work are on the full claim page — press \"Open\".": "ပြေစာ၊ စလစ်နှင့် အလုပ်အထောက်အထားများကို တောင်းခံလွှာ စာမျက်နှာအပြည့်တွင် ကြည့်ပါ — \"ဖွင့်\" ကို နှိပ်ပါ",
     "Save the approval settings?": "ခွင့်ပြုချက် ဆက်တင်ကို သိမ်းမလား?",
     "Type of approval": "ခွင့်ပြုချက် အမျိုးအစား",
-    "You have already approved this item — it is waiting for another approver.": "သင် ခွင့်ပြုပြီးပါပြီ — အခြားခွင့်ပြုသူကို စောင့်နေသည်"
+    "You have already approved this item — it is waiting for another approver.": "သင် ခွင့်ပြုပြီးပါပြီ — အခြားခွင့်ပြုသူကို စောင့်နေသည်",
+    "Staff moved a page with the same wording to this slot before, so the AI did the same.": "ဤစာသားတူသော စာမျက်နှာကို ဝန်ထမ်းက ဤနေရာသို့ ယခင်က ရွှေ့ခဲ့သဖြင့် AI က ထိုအတိုင်း လုပ်ခဲ့သည်။",
+    "Typed before — click to use": "ယခင် ရိုက်ထားသည် — အသုံးပြုရန် နှိပ်ပါ",
+    "Remove from the list": "စာရင်းမှ ဖယ်ရှားရန်",
+    "Government receipt": "အစိုးရ ပြေစာ",
+    "Document used in place of a work permit": "အလုပ်လုပ်ခွင့်အစား အသုံးပြုသော စာရွက်",
+    "Pages people moved to another slot (the AI remembers these)": "လူများ အခြားနေရာသို့ ရွှေ့ခဲ့သော စာမျက်နှာများ (AI မှတ်ထားသည်)",
+    "AI thought it was": "AI ထင်ခဲ့သည်",
+    "AI put it in": "AI ထည့်ခဲ့သည့်နေရာ",
+    "People moved it to": "လူများ ရွှေ့ခဲ့သည့်နေရာ"
 }

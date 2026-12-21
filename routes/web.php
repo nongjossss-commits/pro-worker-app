@@ -1057,6 +1057,7 @@ Route::middleware(['auth', 'can:use-ai-assistant', 'permission:create-employees'
     Route::get('/{job}/file/{path}', [\App\Http\Controllers\AiDocController::class, 'file'])->whereNumber('job')->where('path', '(pages|crops)/[A-Za-z0-9_.\-]+')->name('file');
     Route::post('/{job}/confirm', [\App\Http\Controllers\AiDocController::class, 'confirm'])->whereNumber('job')->middleware('throttle:60,1')->middleware(\App\Http\Middleware\MarkAiApply::class)->name('confirm');
     Route::post('/{job}/close', [\App\Http\Controllers\AiDocController::class, 'close'])->whereNumber('job')->name('close');
+    Route::post('/typed/forget', [\App\Http\Controllers\AiDocController::class, 'forgetTyped'])->name('typed.forget');   // จดจำการพิมพ์ (2026-12-21)
     Route::delete('/{job}', [\App\Http\Controllers\AiDocController::class, 'destroy'])->whereNumber('job')->name('destroy');
 });
 

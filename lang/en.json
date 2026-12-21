@@ -4495,5 +4495,14 @@
     "Receipts, slips and proof of work are on the full claim page — press \"Open\".": "Receipts, slips and proof of work are on the full claim page — press \"Open\".",
     "Save the approval settings?": "Save the approval settings?",
     "Type of approval": "Type of approval",
-    "You have already approved this item — it is waiting for another approver.": "You have already approved this item — it is waiting for another approver."
+    "You have already approved this item — it is waiting for another approver.": "You have already approved this item — it is waiting for another approver.",
+    "Staff moved a page with the same wording to this slot before, so the AI did the same.": "Staff moved a page with the same wording to this slot before, so the AI did the same.",
+    "Typed before — click to use": "Typed before — click to use",
+    "Remove from the list": "Remove from the list",
+    "Government receipt": "Government receipt",
+    "Document used in place of a work permit": "Document used in place of a work permit",
+    "Pages people moved to another slot (the AI remembers these)": "Pages people moved to another slot (the AI remembers these)",
+    "AI thought it was": "AI thought it was",
+    "AI put it in": "AI put it in",
+    "People moved it to": "People moved it to"
 }

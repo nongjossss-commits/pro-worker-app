@@ -131,6 +131,7 @@ class AiDocController extends Controller
             'employers' => Employer::orderBy('employerNameTh')->get(['id', 'employerNameTh', 'employerNameEn']),
             'online' => $seen > now()->timestamp - 30,
             'queuedAhead' => $job->status === 'queued' ? AiDocJob::where('status', 'queued')->where('id', '<', $job->id)->count() : 0,
+            'typed' => \App\Services\AiAssistant\AiTypedMemory::suggestions(),   // จดจำการพิมพ์ (2026-12-21)
         ]);
     }
 
@@ -274,7 +275,7 @@ class AiDocController extends Controller
             $placed = (int) $created->fresh()->resolution_tab_id === (int) $tabId;
         }
 
-        $this->learn($job, $in['file'], $in['slots'] ?? [], $in['photo'] ?? null);
+        $this->learn($job, $in['file'], $in['slots'] ?? [], $in['photo'] ?? null, $fields);
         $done[$in['file']] = $created->id;
         $approvals = $job->approvals ?? [];
         $approvals[$in['file']] = ['by' => Auth::id(), 'name' => Auth::user()->name, 'at' => now()->toDateTimeString(), 'destination' => $dest, 'placed' => $placed];
@@ -284,6 +285,8 @@ class AiDocController extends Controller
             $aiFields = array_intersect_key(DocDraft::build($srcFile)['fields'] ?? [], array_flip($allowed));
             $approvals[$in['file']]['check'] = \App\Services\AiAssistant\AiAccuracy::compare($aiFields, $fields);
             $approvals[$in['file']]['pages'] = count($srcFile['pages'] ?? []);
+            // จดจำการพิมพ์ (2026-12-21): ค่าที่คนพิมพ์เอง ครั้งหน้ากดเลือกได้
+            \App\Services\AiAssistant\AiTypedMemory::remember($aiFields, $fields);
             // ช่องที่คนกรอก/แก้เอง → AI จำว่าค่านั้นอยู่ตรงไหนในเอกสาร (2026-12-10)
             foreach ($fields as $f => $v) {
                 if (is_scalar($v) && \App\Services\AiAssistant\SheetUpdatePlan::canon($f, $aiFields[$f] ?? '') !== \App\Services\AiAssistant\SheetUpdatePlan::canon($f, $v)) {
@@ -301,6 +304,18 @@ class AiDocController extends Controller
             'warning' => $placed === false ? __('The employee was created, but could not be added to :menu (they may already have an open card of this work type). Please check that menu.', ['menu' => $dest]) : null]);
     }
 
+    /** ลบค่าที่จำไว้ออกจากรายการเลือก (เช่น เคยพิมพ์ผิด) — 2026-12-21 */
+    public function forgetTyped(Request $request)
+    {
+        $data = $request->validate(['field' => 'required|string|in:'.implode(',', \App\Services\AiAssistant\AiTypedMemory::FIELDS), 'value' => 'required|string|max:191']);
+        $ok = \App\Services\AiAssistant\AiTypedMemory::forget($data['field'], $data['value']);
+        if ($ok) {
+            ActivityLogHelper::logAction('delete', 'ผู้ช่วย AI: ลบค่าที่จำไว้ของช่อง '.$data['field'], null, null, ['field' => $data['field']]);
+        }
+
+        return response()->json(['ok' => $ok]);
+    }
+
     public function destroy(AiDocJob $job)
     {
         $this->mine($job);
@@ -314,7 +329,7 @@ class AiDocController extends Controller
     /**
      * บทเรียนจากคน: หน้าที่คนย้ายไปช่องอื่นจากที่ AI เสนอ (หรือเอาออก) → จำลายนิ้วมือ + ช่องที่คนเลือก
      */
-    private function learn(AiDocJob $job, string $fileName, array $finalSlots, ?string $photo): void
+    private function learn(AiDocJob $job, string $fileName, array $finalSlots, ?string $photo, array $fields = []): void
     {
         $file = collect($job->result['files'] ?? [])->firstWhere('file', $fileName);
         if (! $file) {
@@ -338,7 +353,9 @@ class AiDocController extends Controller
             $before = $where($draft['slots'], $p);
             $after = $where($finalSlots, $p);
             if ($before !== $after) {
-                \App\Models\AiDocLesson::create(['sig' => $p['sig'], 'slot' => $after, 'ai_type' => $p['type'] ?? null,
+                // + ช่องที่ AI จัดไว้ตอนแรก และคำบนหน้า (ตัดชื่อเจ้าของ/ตัวเลขออก) ให้จำเอกสารแบบเดียวกันที่สแกนต่างกันได้ (2026-12-21)
+                \App\Models\AiDocLesson::create(['sig' => $p['sig'], 'slot' => $after, 'from_slot' => $before, 'ai_type' => $p['type'] ?? null,
+                    'words' => \App\Services\AiAssistant\AiFieldLearn::pageWords($p['ocr'] ?? [], $fields) ?: null,
                     'user_id' => Auth::id(), 'ai_doc_job_id' => $job->id]);
             }
         }

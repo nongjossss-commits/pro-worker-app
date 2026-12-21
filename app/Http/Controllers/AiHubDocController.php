@@ -37,7 +37,7 @@ class AiHubDocController extends Controller
                     'id' => $next->id,
                     'files' => collect($next->inputs ?? [])->values()->map(fn ($f, $i) => ['n' => $i, 'name' => $f['name'], 'size' => $f['size'] ?? null])->all(),
                     // บทเรียนจากคน (ล่าสุดก่อน — ถ้าลายนิ้วมือซ้ำ ใช้ของใหม่สุด)
-                    'lessons' => \App\Models\AiDocLesson::latest('id')->limit(\App\Models\AiDocLesson::SEND_LIMIT)->get(['sig', 'slot'])->toArray(),
+                    'lessons' => \App\Models\AiDocLesson::latest('id')->limit(\App\Models\AiDocLesson::SEND_LIMIT)->get(['sig', 'slot', 'ai_type', 'words'])->toArray(),   // + ai_type, words (2026-12-21)
                     // บทเรียนช่องข้อมูลจากคน (2026-12-10): ช่องไหนอยู่หลังคำไหนในเอกสารแบบไหน (ไม่มีค่าจริงของลูกจ้าง)
                     'field_lessons' => \App\Models\AiFieldLesson::latest('id')->limit(\App\Models\AiFieldLesson::SEND_LIMIT)->get(['field', 'doc_type', 'before', 'shape'])->toArray(),
                 ]]);

@@ -4545,5 +4545,14 @@
     "Receipts, slips and proof of work are on the full claim page — press \"Open\".": "ใบเสร็จ สลิป และหลักฐานการทำงาน ดูได้ที่หน้าใบเบิกเต็ม — กด \"เปิด\"",
     "Save the approval settings?": "บันทึกการตั้งค่าการอนุมัติ?",
     "Type of approval": "ประเภทงานที่รออนุมัติ",
-    "You have already approved this item — it is waiting for another approver.": "คุณอนุมัติรายการนี้แล้ว — กำลังรอผู้อนุมัติคนอื่น"
+    "You have already approved this item — it is waiting for another approver.": "คุณอนุมัติรายการนี้แล้ว — กำลังรอผู้อนุมัติคนอื่น",
+    "Staff moved a page with the same wording to this slot before, so the AI did the same.": "เคยมีคนย้ายหน้าที่มีข้อความแบบเดียวกันมาไว้ช่องนี้ AI จึงจัดตามนั้น",
+    "Typed before — click to use": "เคยพิมพ์ไว้ — กดเพื่อใช้",
+    "Remove from the list": "ลบออกจากรายการ",
+    "Government receipt": "ใบเสร็จราชการ",
+    "Document used in place of a work permit": "เอกสารใช้แทนใบอนุญาตทำงาน",
+    "Pages people moved to another slot (the AI remembers these)": "หน้าที่คนย้ายไปช่องอื่น (AI จำไว้ใช้ครั้งหน้า)",
+    "AI thought it was": "AI คิดว่าเป็น",
+    "AI put it in": "AI ใส่ไว้ที่",
+    "People moved it to": "คนย้ายไปที่"
 }

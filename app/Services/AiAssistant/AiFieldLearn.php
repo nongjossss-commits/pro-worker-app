@@ -127,8 +127,85 @@ class AiFieldLearn
         if (! $p || empty($p['sig'])) {
             return false;
         }
-        AiDocLesson::create(['sig' => $p['sig'], 'slot' => $slot, 'ai_type' => $p['type'] ?? null, 'user_id' => Auth::id(), 'ai_doc_job_id' => $doc->id]);
+        AiDocLesson::create(['sig' => $p['sig'], 'slot' => $slot, 'ai_type' => $p['type'] ?? null,
+            'words' => self::pageWords($p['ocr'] ?? []) ?: null, 'user_id' => Auth::id(), 'ai_doc_job_id' => $doc->id]);
 
         return true;
+    }
+
+    /** ตัวคั่นคำ — ต้องตรงกับ page_words() ใน tools/docai/pipeline.py ของ AI Team Hub */
+    private const WORD_SPLIT = '/[\s0-9๐-๙.,:;\/\\()\[\]{}"\'|_#*+=<>!?@&%$~^`-]+/u';
+
+    /** คำของข้อความ (ตัวเล็ก ยาว ≥ 3 ตัวอักษร ไม่มีตัวเลข) */
+    public static function words(string $text): array
+    {
+        $out = [];
+        foreach (preg_split(self::WORD_SPLIT, mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $w) {
+            if (mb_strlen($w) >= 3) {
+                $out[$w] = true;
+            }
+        }
+
+        return array_keys($out);
+    }
+
+    /**
+     * คำบนหน้าเอกสาร (จาก OCR) สำหรับจำว่าเอกสารแบบนี้คนจัดไว้ช่องไหน (2026-12-21)
+     * ตัดชื่อเจ้าของเอกสาร (ชื่อ/ชื่อพ่อ/ชื่อแม่) และตัวเลขทั้งหมดออก → เหลือคำของแบบฟอร์ม ไม่ใช่ข้อมูลของคน
+     */
+    public static function pageWords(array $ocrLines, array $fields = []): string
+    {
+        $drop = [];
+        foreach (['employeeNameEn', 'employeeNameTh', 'father_name', 'mother_name', 'name_suffix'] as $f) {
+            foreach (self::words((string) ($fields[$f] ?? '')) as $w) {
+                $drop[$w] = true;
+            }
+        }
+        $keep = array_values(array_filter(self::words(implode(' ', array_map('strval', $ocrLines))), fn ($w) => ! isset($drop[$w])));
+
+        return implode(' ', array_slice($keep, 0, 80));
+    }
+
+    /**
+     * บทเรียนเก่า (ก่อน 2026-12-21) ยังไม่มีคำบนหน้า / ช่องที่ AI วางไว้ → เติมจากผลการอ่านของชุดเอกสารเดิม
+     * ชื่อเจ้าของตัดออกด้วยชื่อลูกจ้างที่สร้างจากไฟล์นั้น · คืนจำนวนที่เติมได้
+     */
+    public static function backfillLessons(): int
+    {
+        $n = 0;
+        AiDocLesson::whereNull('words')->whereNotNull('ai_doc_job_id')->orderBy('id')->get()->groupBy('ai_doc_job_id')
+            ->each(function ($lessons, $jobId) use (&$n) {
+                $job = AiDocJob::find($jobId);
+                if (! $job) {
+                    return;
+                }
+                foreach ($job->result['files'] ?? [] as $file) {
+                    $bySig = collect($file['pages'] ?? [])->keyBy(fn ($p) => $p['sig'] ?? '');
+                    $empId = ($job->created_employees ?? [])[$file['file'] ?? ''] ?? null;
+                    $emp = $empId ? \App\Models\Employee::withTrashed()->find($empId) : null;
+                    $names = $emp ? ['employeeNameEn' => $emp->getRawOriginal('employeeNameEn'), 'employeeNameTh' => $emp->getRawOriginal('employeeNameTh'),
+                        'father_name' => $emp->father_name ?? null, 'mother_name' => $emp->mother_name ?? null] : [];
+                    $draft = null;
+                    foreach ($lessons as $l) {
+                        $p = $bySig[$l->sig] ?? null;
+                        if (! $p) {
+                            continue;
+                        }
+                        $draft ??= DocDraft::build($file);
+                        $paths = array_merge([$p['image'] ?? ''], array_column($p['crops'] ?? [], 'file'));
+                        $from = 'loose';
+                        foreach ($draft['slots'] ?? [] as $slot => $items) {
+                            if (array_intersect($paths, (array) $items)) {
+                                $from = $slot;
+                                break;
+                            }
+                        }
+                        $l->update(['words' => self::pageWords($p['ocr'] ?? [], $names) ?: '', 'from_slot' => $l->from_slot ?? $from]);
+                        $n++;
+                    }
+                }
+            });
+
+        return $n;
     }
 }

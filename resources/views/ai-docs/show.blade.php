@@ -227,12 +227,7 @@
 
 @push('scripts')
 @php
-    $typeLabels = [
-        'passport' => __('Passport'), 'ci_book' => __('CI book'), 'passport_page' => __('Passport stamp page'), 'visa' => __('Visa'),
-        'work_permit_card' => __('Work permit card'), 'card_back' => __('Card back'), 'pink_card' => __('Pink card'),
-        'work_permit_form' => __('Form'), 'receipt' => __('Receipt'), 'appointment' => __('Appointment slip'),
-        'health_certificate' => __('Medical certificate'), 'insurance' => __('Insurance'), 'photo' => __('Photo'), 'other' => __('Other'),
-    ];
+    $typeLabels = \App\Services\AiAssistant\DocDraft::typeLabels();
 @endphp
 <script>
 (function () {
@@ -277,6 +272,60 @@
         m.addEventListener('change', sync); sync();
     })();
     const CSRF = document.querySelector('meta[name="csrf-token"]')?.content;
+    // ── จดจำการพิมพ์ (2026-12-21): ช่องที่เคยพิมพ์ → กดช่องแล้วเลือกค่าที่เคยพิมพ์ได้ ──
+    const TYPED = @json((object) $typed);
+    const TYPED_FIELDS = @json(\App\Services\AiAssistant\AiTypedMemory::FIELDS);
+    const FORGET_URL = @json(route('ai-docs.typed.forget'));
+    let typedPop = null;
+    const showDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('/') : v;
+    function typedPicker(el) {
+        const f = el.dataset.f;
+        const lbl = el.closest('div')?.querySelector('label');
+        if (lbl && !lbl.querySelector('.typed-mark')) lbl.insertAdjacentHTML('beforeend', ` <i class="bi bi-clock-history text-primary typed-mark" title="${esc(T.typedTitle)}" style="${(TYPED[f] || []).length ? '' : 'display:none'}"></i>`);
+        const open = () => {
+            const q = el.type === 'date' ? '' : el.value.trim().toLowerCase();
+            const list = (TYPED[f] || []).filter(v => v !== el.value && (!q || String(v).toLowerCase().includes(q)));
+            close();
+            if (!list.length) return;
+            typedPop = document.createElement('div');
+            typedPop.className = 'list-group shadow position-absolute bg-body';
+            typedPop.dataset.typedPop = f;
+            typedPop.style.cssText = 'z-index:1080;max-height:240px;overflow:auto;font-size:.85rem';
+            typedPop.innerHTML = `<div class="list-group-item py-1 small text-muted bg-body-tertiary"><i class="bi bi-clock-history"></i> ${esc(T.typedTitle)}</div>` +
+                list.map(v => `<div class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-1" data-v="${esc(v)}" style="cursor:pointer">
+                    <span>${esc(showDate(v))}</span><button type="button" class="btn btn-sm btn-link text-danger p-0 ms-2" data-forget title="${esc(T.typedForget)}"><i class="bi bi-x-lg"></i></button></div>`).join('');
+            const r = el.getBoundingClientRect();
+            typedPop.style.left = (r.left + window.scrollX) + 'px';
+            typedPop.style.top = (r.bottom + window.scrollY + 2) + 'px';
+            typedPop.style.minWidth = r.width + 'px';
+            typedPop.addEventListener('mousedown', e => e.preventDefault());   // ไม่ให้ช่องหลุดโฟกัสก่อนคลิก
+            typedPop.addEventListener('click', async e => {
+                const row = e.target.closest('[data-v]');
+                if (!row) return;
+                const v = row.dataset.v;
+                if (e.target.closest('[data-forget]')) {
+                    TYPED[f] = (TYPED[f] || []).filter(x => x !== v);
+                    row.remove();
+                    if (!(TYPED[f] || []).length) document.querySelectorAll(`[data-f="${f}"]`).forEach(i => { const m = i.closest('div')?.querySelector('.typed-mark'); if (m) m.style.display = 'none'; });
+                    fetch(FORGET_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': CSRF }, body: JSON.stringify({ field: f, value: v }) }).catch(() => {});
+                    if (!typedPop.querySelector('[data-v]')) close();
+                    return;
+                }
+                el.value = v;
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+                el.classList.remove('bg-warning-subtle');
+                close();
+            });
+            document.body.appendChild(typedPop);
+        };
+        const close = () => { if (typedPop) { typedPop.remove(); typedPop = null; } };
+        el.addEventListener('focus', open);
+        el.addEventListener('click', () => { if (!typedPop) open(); });
+        el.addEventListener('input', () => { if (el.type !== 'date') open(); });
+        el.addEventListener('blur', () => setTimeout(close, 120));
+        el.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    }
     const T = {
         remove: @json(__('Remove')), moveTo: @json(__('Attach to…')), page: @json(__('Page')),
         empty: @json(__('Drop files here')), needEmployer: @json(__('Please choose the employer.')),
@@ -284,6 +333,8 @@
         saving: @json(__('Saving…')), onePdf: @json(__('Several files in one slot are joined into one PDF.')),
         dup: @json(__('Create anyway')), other: @json(__('Someone else\'s document?')),
         learned: @json(__('Placed as staff did before')), learnedTip: @json(__('Staff moved a page with this same layout to this slot before, so the AI did the same.')),
+        learnedTipWords: @json(__('Staff moved a page with the same wording to this slot before, so the AI did the same.')),
+        typedTitle: @json(__('Typed before — click to use')), typedForget: @json(__('Remove from the list')),
     };
     const LABEL = @json($typeLabels);
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -304,7 +355,7 @@
                 <a href="${FILE_URL + path}" data-aidv="${FILE_URL + path}" data-aidv-key="${esc(path)}" data-aidv-label="${esc(d.file)} · ${T.page} ${p.page ?? '?'} · ${esc(type)}"><img src="${FILE_URL + thumbOf(path)}" class="w-100" style="height:110px;object-fit:contain;background:#f1f3f5" loading="lazy"
                     onerror="this.onerror=null;this.src='${FILE_URL + path}'"></a>
                 <div class="small text-truncate" title="${esc(type)}">${T.page} ${p.page ?? '?'} · ${esc(type)}</div>
-                ${p.learned_slot ? `<div class="small text-success" title="${esc(T.learnedTip)}"><i class="bi bi-mortarboard"></i> ${T.learned}</div>` : ''}
+                ${p.learned_slot ? `<div class="small text-success" title="${esc(p.learned_how === 'words' ? T.learnedTipWords : T.learnedTip)}"><i class="bi bi-mortarboard"></i> ${T.learned}</div>` : ''}
                 ${p.warning ? `<div class="small text-danger" title="${esc(p.warning)}">⚠ ${T.other}</div>` : ''}
                 <select class="form-select form-select-sm mt-1 mv" data-path="${esc(path)}" data-from="${where}">
                     <option value="">${T.moveTo}</option>${opts}${where !== 'loose' ? `<option value="loose">✕ ${T.remove}</option>` : ''}
@@ -330,6 +381,7 @@
             });
         };
         render();
+        card.querySelectorAll('[data-f]').forEach(el => { if (TYPED_FIELDS.includes(el.dataset.f) && el.tagName === 'INPUT') typedPicker(el); });
 
         const btn = card.querySelector('.ai-confirm');
         btn.onclick = async (ev, force = false) => {
@@ -353,6 +405,7 @@
                 const res = await r.json().catch(() => ({ message: r.statusText }));
                 if (res.ok) {
                     if (res.warning) appAlert(res.warning);
+                    TYPED_FIELDS.forEach(f => { const v = String(fields[f] ?? '').trim(); if (v) TYPED[f] = [v, ...(TYPED[f] || []).filter(x => x !== v)].slice(0, 8); });
                     card.classList.add('border-success');
                     card.querySelector('.ai-draft-status').innerHTML = `<a href="${res.url}" class="btn btn-sm btn-success"><i class="bi bi-check2-circle"></i> ${T.created}</a>`;
                     appToast(T.created.split('—')[0].trim(), 'success');

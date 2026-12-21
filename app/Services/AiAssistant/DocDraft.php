@@ -48,6 +48,18 @@ class DocDraft
 
     public const NATIONALITY = ['MMR' => 'เมียนมา', 'LAO' => 'ลาว', 'KHM' => 'กัมพูชา', 'VNM' => 'เวียดนาม', 'THA' => 'ไทย'];
 
+    /** ชื่อชนิดเอกสารที่ AI เดา (แสดงใต้รูปหน้า) — gov_receipt / temp_permit เพิ่ม 2026-12-21 (เดิมขึ้นเป็นรหัส) */
+    public static function typeLabels(): array
+    {
+        return [
+            'passport' => __('Passport'), 'ci_book' => __('CI book'), 'passport_page' => __('Passport stamp page'), 'visa' => __('Visa'),
+            'work_permit_card' => __('Work permit card'), 'card_back' => __('Card back'), 'pink_card' => __('Pink card'),
+            'work_permit_form' => __('Form'), 'receipt' => __('Receipt'), 'gov_receipt' => __('Government receipt'),
+            'temp_permit' => __('Document used in place of a work permit'), 'appointment' => __('Appointment slip'),
+            'health_certificate' => __('Medical certificate'), 'insurance' => __('Insurance'), 'photo' => __('Photo'), 'other' => __('Other'),
+        ];
+    }
+
     /** ช่องแนบที่การ์ดร่างใช้ (ชื่อเดียวกับหน้าแก้ไขลูกจ้าง) */
     public static function slots(): array
     {

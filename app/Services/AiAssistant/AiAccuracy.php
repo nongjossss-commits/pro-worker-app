@@ -114,6 +114,13 @@ class AiAccuracy
 
         // 2) จัดหน้าเข้าช่อง
         $moved = AiDocLesson::where('created_at', '>=', $since)->count();
+        // ที่ AI จัดช่องผิดแล้วคนย้าย: AI คิดว่าเป็นเอกสารอะไร / AI วางช่องไหน → คนย้ายไปช่องไหน (2026-12-21)
+        $slotNames = DocDraft::slots() + ['loose' => __('Not attached')];
+        $moves = AiDocLesson::where('created_at', '>=', $since)->get(['ai_type', 'from_slot', 'slot', 'words'])
+            ->groupBy(fn ($l) => ($l->ai_type ?? '').'|'.($l->from_slot ?? '').'|'.$l->slot)
+            ->map(fn ($g) => ['ai_type' => $g->first()->ai_type, 'from' => $slotNames[$g->first()->from_slot] ?? ($g->first()->from_slot ?: '—'),
+                'to' => $slotNames[$g->first()->slot] ?? $g->first()->slot, 'n' => $g->count(), 'words' => $g->whereNotNull('words')->count()])
+            ->sortByDesc('n')->take(20)->values();
 
         // 3) ใบเสนอแก้ไข
         $kinds = AiUpdateJob::where('created_at', '>=', $since)->get(['kind', 'status', 'applied_at', 'result'])
@@ -131,6 +138,7 @@ class AiAccuracy
             'overall' => $filled ? round($rows->sum('right') * 100 / $filled) : null,
             'pages' => $pages,
             'pages_moved' => $moved,
+            'moves' => $moves,
             'pages_rate' => $pages ? max(0, round(($pages - $moved) * 100 / $pages)) : null,
             'proposals' => $kinds,
         ];

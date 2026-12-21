@@ -87,7 +87,8 @@ class AiDocTest extends TestCase
                 ['page' => 3, 'image' => 'pages/k-3.jpg', 'type' => 'receipt', 'source' => 'ai', 'confidence' => 1, 'crops' => []],
                 ['page' => 4, 'image' => 'pages/k-4.jpg', 'type' => 'work_permit_card', 'source' => 'ai', 'confidence' => 1, 'crops' => [['file' => 'crops/k-4-card1.png']],
                     'card_fields' => [['kind' => 'work_permit', 'foreign_id' => '6672400253646', 'wp_no' => '2400670025514', 'expiry' => '2027-03-02', 'passport_no' => 'MG943954']]],
-                ['page' => 5, 'image' => 'pages/k-5.jpg', 'type' => 'other', 'source' => 'ai', 'confidence' => 0.3, 'crops' => [], 'sig' => 'SIG-FORM-X'],
+                ['page' => 5, 'image' => 'pages/k-5.jpg', 'type' => 'other', 'source' => 'ai', 'confidence' => 0.3, 'crops' => [], 'sig' => 'SIG-FORM-X',
+                    'ocr' => ['ใบรับคำขอ', 'Name: NAING LIN HTUT', 'Department of Employment form 12/345']],
                 ['page' => 6, 'image' => 'pages/k-6.jpg', 'type' => 'visa', 'source' => 'mrz', 'confidence' => 0.99, 'crops' => [],
                     'warning' => 'ชื่อในเอกสาร (PHOTHISANE) ไม่ตรงกับเจ้าของไฟล์', 'fields' => ['expiry' => '240918']],
             ],
@@ -210,7 +211,9 @@ class AiDocTest extends TestCase
         $this->assertSame(1, \App\Models\AiDocLesson::count(), 'pages left where the AI put them teach nothing');
         AiDocJob::create(['user_id' => $u->id, 'status' => 'queued', 'inputs' => [['name' => 'x.pdf', 'path' => 'x', 'size' => 1]]]);
         $lessons = $this->hub('POST', '/doc-jobs/claim')->assertOk()->json('job.lessons');
-        $this->assertSame([['sig' => 'SIG-FORM-X', 'slot' => 'employee_doc_2']], $lessons);
+        // + ชนิดที่ AI เดา และคำบนหน้า (ชื่อเจ้าของและตัวเลขถูกตัดออก) — 2026-12-21
+        $this->assertSame([['sig' => 'SIG-FORM-X', 'slot' => 'employee_doc_2', 'ai_type' => 'other', 'words' => 'ใบรับคำขอ name department employment form']], $lessons);
+        $this->assertDatabaseHas('ai_doc_lessons', ['sig' => 'SIG-FORM-X', 'from_slot' => 'loose']);
         // หน้าที่ระบบจำได้ → วางตามที่คนเคยจัด
         $f = $this->fakeResult()['files'][0];
         $f['pages'][4]['learned_slot'] = 'employee_doc_9';
@@ -323,5 +326,46 @@ class AiDocTest extends TestCase
         $this->assertSame('2026-12-01', substr((string) $e->startDate, 0, 10));
         $this->assertSame('RA17609279281391657', $e->name_list_number);
         $this->assertEmpty($e->password ?? null, 'fields outside the list are ignored');
+    }
+
+    /** จดจำการพิมพ์ (2026-12-21): ค่าที่คนพิมพ์เองในช่องที่ซ้ำได้ → ครั้งหน้าให้เลือก · ช่องเฉพาะตัวคนไม่จำ */
+    public function test_typed_values_are_remembered_and_offered_next_time(): void
+    {
+        $u = $this->staff();
+        $emp = Employer::factory()->create();
+        $job = $this->readyJob($u, $emp);
+        $d = DocDraft::build($job->result['files'][0]);
+        $this->actingAs($u)->postJson(route('ai-docs.confirm', $job), [
+            'file' => '1. Mr__NAING_LIN_HTUT_1234.pdf', 'employer_id' => $emp->id, 'slots' => $d['slots'],
+            'fields' => ['visaType' => 'Non-LA', 'visaExpiryDate' => '2027-02-13', 'father_name' => 'U MYINT'] + $d['fields'],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('ai_typed_values', ['field' => 'visaType', 'value' => 'Non-LA', 'uses' => 1]);
+        $this->assertDatabaseHas('ai_typed_values', ['field' => 'visaExpiryDate', 'value' => '2027-02-13']);
+        $this->assertDatabaseMissing('ai_typed_values', ['field' => 'father_name']);            // เฉพาะตัวคน ไม่จำ
+        $this->assertDatabaseMissing('ai_typed_values', ['field' => 'employeePassport']);       // AI อ่านได้เอง + เฉพาะตัวคน
+
+        $job2 = $this->readyJob($u, $emp);
+        $this->actingAs($u)->get(route('ai-docs.show', $job2))->assertOk()->assertSee('Non-LA')->assertSee('typedPicker', false);
+
+        $this->actingAs($u)->postJson(route('ai-docs.typed.forget'), ['field' => 'visaType', 'value' => 'Non-LA'])->assertOk()->assertJson(['ok' => true]);
+        $this->assertDatabaseMissing('ai_typed_values', ['field' => 'visaType']);
+        $this->actingAs($u)->postJson(route('ai-docs.typed.forget'), ['field' => 'employeePassport', 'value' => 'X'])->assertStatus(422);
+    }
+
+    /** บทเรียนเก่าที่ยังไม่มีคำบนหน้า → เติมจากผลการอ่านเดิม (ตัดชื่อลูกจ้างที่สร้างจากไฟล์นั้น) */
+    public function test_old_lessons_get_words_from_the_stored_job(): void
+    {
+        $u = $this->staff();
+        $emp = Employer::factory()->create();
+        $job = $this->readyJob($u, $emp);
+        $e = Employee::factory()->create(['employeeNameEn' => 'NAING LIN HTUT']);
+        $job->update(['created_employees' => ['1. Mr__NAING_LIN_HTUT_1234.pdf' => $e->id]]);
+        $l = \App\Models\AiDocLesson::create(['sig' => 'SIG-FORM-X', 'slot' => 'employee_doc_2', 'ai_type' => 'other', 'ai_doc_job_id' => $job->id]);
+
+        $this->assertSame(1, \App\Services\AiAssistant\AiFieldLearn::backfillLessons());
+        $l->refresh();
+        $this->assertSame('ใบรับคำขอ name department employment form', $l->words);
+        $this->assertSame('loose', $l->from_slot);
     }
 }

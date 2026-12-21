@@ -147,6 +147,15 @@
                     <td>@if ($r['rate'] !== null)<div class="progress" style="height:18px"><div class="progress-bar {{ $r['rate'] >= 95 ? 'bg-success' : ($r['rate'] >= 80 ? 'bg-warning' : 'bg-danger') }}" style="width: {{ max(8, $r['rate']) }}%">{{ $r['rate'] }}%</div></div>@else — @endif</td></tr>
             @empty <tr><td colspan="5" class="text-muted">{{ __('No data yet — the numbers appear after people confirm employees created from documents.') }}</td></tr> @endforelse</tbody>
         </table></div>
+        {{-- 2026-12-21: ที่ AI จัดหน้าเอกสารผิดช่องแล้วคนย้าย — AI จำไว้ใช้ครั้งหน้า (ทั้งหน้าตาการจัดหน้าและคำบนหน้า) --}}
+        <h6>{{ __('Pages people moved to another slot (the AI remembers these)') }}</h6>
+        <div class="table-responsive mb-3"><table class="table table-sm align-middle">
+            <thead><tr><th>{{ __('AI thought it was') }}</th><th>{{ __('AI put it in') }}</th><th>{{ __('People moved it to') }}</th><th class="text-end">{{ __('Times') }}</th></tr></thead>
+            <tbody>@php $tl = \App\Services\AiAssistant\DocDraft::typeLabels(); @endphp
+            @forelse ($acc['moves'] ?? [] as $m)
+                <tr><td>{{ $tl[$m['ai_type']] ?? ($m['ai_type'] ?: '—') }}</td><td>{{ $m['from'] }}</td><td class="fw-semibold">{{ $m['to'] }}</td><td class="text-end">{{ $m['n'] }}</td></tr>
+            @empty <tr><td colspan="4" class="text-muted">{{ __('Nothing yet.') }}</td></tr> @endforelse</tbody>
+        </table></div>
         <h6>{{ __('Change proposals') }}</h6>
         <div class="table-responsive"><table class="table table-sm">
             <thead><tr><th>{{ __('Kind') }}</th><th class="text-end">{{ __('Made') }}</th><th class="text-end">{{ __('Saved by a person') }}</th><th class="text-end">{{ __('Items saved') }}</th></tr></thead>

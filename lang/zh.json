@@ -3453,5 +3453,14 @@
     "Receipts, slips and proof of work are on the full claim page — press \"Open\".": "收据、转账单和工作凭证在完整报销单页面 — 请点击\"打开\"。",
     "Save the approval settings?": "保存审批设置？",
     "Type of approval": "审批类型",
-    "You have already approved this item — it is waiting for another approver.": "您已批准此事项 — 正在等待其他审批人。"
+    "You have already approved this item — it is waiting for another approver.": "您已批准此事项 — 正在等待其他审批人。",
+    "Staff moved a page with the same wording to this slot before, so the AI did the same.": "员工以前把内容相同的页面移到过这个位置，所以 AI 也这样放。",
+    "Typed before — click to use": "以前输入过 — 点击使用",
+    "Remove from the list": "从列表中删除",
+    "Government receipt": "政府收据",
+    "Document used in place of a work permit": "代替工作许可证的文件",
+    "Pages people moved to another slot (the AI remembers these)": "人工移到其他位置的页面（AI 会记住）",
+    "AI thought it was": "AI 认为是",
+    "AI put it in": "AI 放在",
+    "People moved it to": "人工移到"
 }
