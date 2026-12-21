@@ -185,14 +185,14 @@ class ExpenseClaimController extends Controller
         if ((int) $claim->created_by === (int) auth()->id()) {
             return back()->with('error', __('You made this claim, so you cannot approve it yourself — another authorised approver must, or record an approval signed on paper.'));
         }
-        $claim->update([
-            'status' => 'approved', 'approved_by' => auth()->id(), 'approved_at' => now(),
-            'approval_method' => 'direct', 'approval_signer_name' => null, 'approval_signed_at' => null,
-            'approval_doc_path' => null, 'approval_recorded_by' => auth()->id(),
-        ]);
-        ActivityLogHelper::logAction('approve', "อนุมัติใบเบิก {$claim->claim_no} (อนุมัติในระบบ)", ExpenseClaim::class, $claim->id, ['method' => 'direct']);
+        // through the approval rules (how many approvers — set by Super Admin, default 1) (2026-12-21)
+        try {
+            $msg = \App\Services\Approvals\ExpenseClaimApprovals::vote($claim, auth()->user(), 'direct');
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
 
-        return back()->with('success', __('Expense claim approved.'));
+        return back()->with('success', $msg);
     }
 
     /**
@@ -220,16 +220,20 @@ class ExpenseClaimController extends Controller
         $path = $request->hasFile('document')
             ? $request->file('document')->store('expense_claims/' . $claim->id . '/approval', 'local')
             : null;
-        $claim->update([
-            'status' => 'approved', 'approved_by' => $signer?->id, 'approved_at' => now(),
-            'approval_method' => 'paper',
-            'approval_signer_name' => $signer ? \App\Support\Signatory::forUser($signer)->name : trim($data['signer_name']),
-            'approval_signed_at' => $data['signed_at'], 'approval_doc_path' => $path,
-            'approval_recorded_by' => auth()->id(),
-        ]);
-        ActivityLogHelper::logAction('approve', "บันทึกการอนุมัติใบเบิก {$claim->claim_no} จากเอกสารที่ลงนามโดย {$claim->approval_signer_name}", ExpenseClaim::class, $claim->id, ['method' => 'paper']);
+        try {
+            $msg = \App\Services\Approvals\ExpenseClaimApprovals::vote($claim, $signer, 'paper', [
+                'signer_name' => $signer ? \App\Support\Signatory::forUser($signer)->name : trim($data['signer_name']),
+                'signed_at' => $data['signed_at'], 'doc_path' => $path, 'recorded_by' => auth()->id(),
+            ]);
+        } catch (ValidationException $e) {
+            if ($path) {
+                Storage::disk('local')->delete($path);
+            }
 
-        return back()->with('success', __('Approval recorded with the signed document.'));
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        return back()->with('success', $msg);
     }
 
     public function approvalDoc(ExpenseClaim $claim)
@@ -250,6 +254,8 @@ class ExpenseClaimController extends Controller
             'status' => 'pending', 'approved_by' => null, 'approved_at' => null, 'approval_method' => null,
             'approval_signer_name' => null, 'approval_signed_at' => null, 'approval_doc_path' => null, 'approval_recorded_by' => null,
         ]);
+        \App\Services\Approvals\ApprovalInbox::clearVotes('expense_claim', $claim->id);
+        \App\Services\Approvals\ApprovalInbox::forget();
         ActivityLogHelper::logAction('unapprove', "ใบเบิก {$claim->claim_no} กลับไปรออนุมัติ: {$why}", ExpenseClaim::class, $claim->id, []);
     }
 

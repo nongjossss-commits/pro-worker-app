@@ -4528,5 +4528,22 @@
     "e.g. The number in the top right is the work permit number, not the ID number. Dates are in the Buddhist year.": "เช่น เลขมุมขวาบนคือเลขใบอนุญาตทำงาน ไม่ใช่เลขประจำตัว · วันที่เป็นปี พ.ศ.",
     "e.g. Work permit card, resolution 24 Sep 2024 (front)": "เช่น บัตรใบอนุญาตทำงาน มติ 24 ก.ย. 67 (ด้านหน้า)",
     "until": "ถึง",
-    "— choose —": "— เลือก —"
+    "— choose —": "— เลือก —",
+    "1 = one authorised person is enough (as now). 2 or 3 = for important work, that many different authorised people must approve before it counts as approved.": "1 = ผู้มีอำนาจอนุมัติ 1 คนก็พอ (เหมือนเดิม) · 2 หรือ 3 = งานสำคัญ ต้องให้ผู้มีอำนาจอนุมัติต่างคนกันครบจำนวนนี้ก่อน จึงนับว่าอนุมัติแล้ว",
+    ":n approver(s)": "อนุมัติ :n คน",
+    "Approval inbox": "กล่องรออนุมัติ",
+    "Approval settings": "ตั้งค่าการอนุมัติ",
+    "Approval settings saved.": "บันทึกการตั้งค่าการอนุมัติแล้ว",
+    "Approve :no of :amount baht?": "อนุมัติ :no ยอด :amount บาท?",
+    "Approved (:have of :need) — waiting for :left more approver(s).": "อนุมัติแล้ว (:have จาก :need คน) — รอผู้อนุมัติอีก :left คน",
+    "Claim no., title, note…": "เลขใบเบิก, หัวข้อ, หมายเหตุ…",
+    "How many approvers each type of work needs": "งานแต่ละประเภทต้องมีผู้อนุมัติกี่คน",
+    "Items waiting for your approval. When someone else approves an item, it leaves this list by itself.": "งานที่รอคุณอนุมัติ · ถ้ามีคนอื่นอนุมัติงานนั้นแล้ว งานจะหายไปจากรายการนี้เอง",
+    "Made by": "สร้างโดย",
+    "Needs :n approvers — approved so far: :have": "ต้องมีผู้อนุมัติ :n คน — อนุมัติแล้ว :have คน",
+    "Nothing is waiting for your approval.": "ไม่มีงานรอคุณอนุมัติ",
+    "Receipts, slips and proof of work are on the full claim page — press \"Open\".": "ใบเสร็จ สลิป และหลักฐานการทำงาน ดูได้ที่หน้าใบเบิกเต็ม — กด \"เปิด\"",
+    "Save the approval settings?": "บันทึกการตั้งค่าการอนุมัติ?",
+    "Type of approval": "ประเภทงานที่รออนุมัติ",
+    "You have already approved this item — it is waiting for another approver.": "คุณอนุมัติรายการนี้แล้ว — กำลังรอผู้อนุมัติคนอื่น"
 }

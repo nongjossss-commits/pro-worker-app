@@ -289,7 +289,7 @@
                         @if($show_employer)
                             <div class="text-muted small mt-1">
                                 <i class="bi bi-building me-1"></i>
-                                {{ $employee->employer->employerNameTh ?? '-' }}
+                                {{ $employee->employer?->display_name ?? '-' }}
                                 <button class="btn btn-sm btn-link p-0 ms-1 btn-preview"
                                         data-model-type="employer"
                                         data-model-id="{{ $employee->employer_id }}"

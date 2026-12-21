@@ -135,8 +135,21 @@
                         $canDirect = $u->can('approve-expense-claims');
                         $isMaker = (int) $claim->created_by === (int) $u->id;
                         $canPaper = $u->can('manage-expense-claims');
+                        // more than one approver needed? (Super Admin setting, 2026-12-21)
+                        $needApprovals = \App\Services\Approvals\ApprovalInbox::required('expense_claim');
+                        $approvalVotes = \App\Services\Approvals\ApprovalInbox::votes('expense_claim', $claim->id);
                     @endphp
-                    @if($canDirect && ! $isMaker)
+                    @if($needApprovals > 1)
+                        <div class="alert alert-info py-2 small mb-2" data-approval-progress>
+                            <i class="bi bi-people me-1"></i>{{ __('Needs :n approvers — approved so far: :have', ['n' => $needApprovals, 'have' => $approvalVotes->count()]) }}
+                            @if($approvalVotes->isNotEmpty())
+                                ({{ $approvalVotes->map(fn ($v) => $v->signer_name ?: ($v->user->name ?? '-'))->implode(', ') }})
+                            @endif
+                        </div>
+                    @endif
+                    @if($canDirect && ! $isMaker && $approvalVotes->contains('user_id', $u->id))
+                        <div class="small text-muted mb-2"><i class="bi bi-hourglass-split me-1"></i>{{ __('You have already approved this item — it is waiting for another approver.') }}</div>
+                    @elseif($canDirect && ! $isMaker)
                         <form method="POST" action="{{ route('expense-claims.approve', $claim) }}" class="d-inline" data-confirm="{{ __('Approve this expense claim of :amount baht?', ['amount' => number_format((float) $claim->total, 2)]) }}">
                             @csrf<button class="btn btn-success"><i class="bi bi-check2-circle me-1"></i>{{ __('Approve') }}</button>
                         </form>
@@ -307,7 +320,7 @@
                             @foreach($g['expenses'] as $e)
                                 <tr>
                                     <td>
-                                        @include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer->employerNameTh ?? '-'])
+                                        @include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer?->display_name ?? '-'])
                                         @if($canEditEmp && $e->employee && ! $e->employee->trashed())
                                             <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 mt-1 small" data-claim-edit-emp="{{ $e->employee_id }}" title="{{ __('Edit the data and attachments of this employee (receipts, documents…) without leaving the claim') }}">
                                                 <i class="bi bi-pencil-square me-1"></i>{{ __('Edit employee / attach documents') }}

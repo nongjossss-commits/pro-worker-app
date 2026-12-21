@@ -3436,5 +3436,22 @@
     "e.g. The number in the top right is the work permit number, not the ID number. Dates are in the Buddhist year.": "例如：右上角的号码是工作许可证号，不是身份号码 · 日期为佛历年",
     "e.g. Work permit card, resolution 24 Sep 2024 (front)": "例如：工作许可卡，2024年9月24日决议（正面）",
     "until": "至",
-    "— choose —": "— 选择 —"
+    "— choose —": "— 选择 —",
+    "1 = one authorised person is enough (as now). 2 or 3 = for important work, that many different authorised people must approve before it counts as approved.": "1 = 一位有权人员批准即可（与现在相同）。2 或 3 = 重要工作需由该数量的不同授权人员批准后才算批准。",
+    ":n approver(s)": ":n 位审批人",
+    "Approval inbox": "待审批箱",
+    "Approval settings": "审批设置",
+    "Approval settings saved.": "审批设置已保存。",
+    "Approve :no of :amount baht?": "批准 :no，金额 :amount 泰铢？",
+    "Approved (:have of :need) — waiting for :left more approver(s).": "已批准（:have/:need）— 还需 :left 位审批人。",
+    "Claim no., title, note…": "报销单号、标题、备注…",
+    "How many approvers each type of work needs": "每类工作需要几位审批人",
+    "Items waiting for your approval. When someone else approves an item, it leaves this list by itself.": "等待您审批的事项。他人批准后，该事项会自动从此列表消失。",
+    "Made by": "创建人",
+    "Needs :n approvers — approved so far: :have": "需要 :n 位审批人 — 目前已批准：:have",
+    "Nothing is waiting for your approval.": "没有等待您审批的事项。",
+    "Receipts, slips and proof of work are on the full claim page — press \"Open\".": "收据、转账单和工作凭证在完整报销单页面 — 请点击\"打开\"。",
+    "Save the approval settings?": "保存审批设置？",
+    "Type of approval": "审批类型",
+    "You have already approved this item — it is waiting for another approver.": "您已批准此事项 — 正在等待其他审批人。"
 }

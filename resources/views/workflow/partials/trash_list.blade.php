@@ -23,7 +23,7 @@
                 <tr id="trash-row-{{ $item->id }}">
                     <td>
                         <div class="fw-bold">{{ $item->order?->project_name ?? '-' }}</div>
-                        <div class="small text-muted">{{ $item->order?->employer?->employerNameTh ?? '-' }}</div>
+                        <div class="small text-muted">{{ $item->order?->employer?->display_name ?? '-' }}</div>
                     </td>
                     <td>
                         @if($item->employee)

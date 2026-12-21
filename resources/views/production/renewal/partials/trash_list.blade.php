@@ -13,7 +13,7 @@
             @forelse($items as $item)
                 <tr>
                     <td>
-                        <div class="fw-bold">{{ $item->employer->employerNameTh ?? '-' }}</div>
+                        <div class="fw-bold">{{ $item->employer?->display_name ?? '-' }}</div>
                         <div class="small text-muted">{{ $item->employer->employerNameEn ?? '-' }}</div>
                     </td>
                     <td>

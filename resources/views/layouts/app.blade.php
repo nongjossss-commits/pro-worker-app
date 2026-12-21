@@ -933,6 +933,29 @@
                         <i class="bi bi-calendar-event me-1"></i> <span class="tb-label">{{ __('Appointment Calendar') }}</span>
                     </button>
                     @endcan
+                    {{-- executive approval inbox — only for people allowed to approve something (2026-12-21) --}}
+                    @if(auth()->check() && \App\Services\Approvals\ApprovalInbox::canApproveAny(auth()->user()))
+                        @php $approvalCount = \App\Services\Approvals\ApprovalInbox::count(auth()->user()); @endphp
+                        <a href="{{ route('approvals.index') }}" id="approvalInboxBtn" class="btn btn-outline-success d-flex align-items-center ms-2 position-relative"
+                           data-count-url="{{ route('approvals.count') }}" title="{{ __('Approval inbox') }}" aria-label="{{ __('Approval inbox') }}">
+                            <i class="bi bi-inbox-fill me-1"></i> <span class="tb-label">{{ __('Approval inbox') }}</span>
+                            <span class="badge rounded-pill bg-danger ms-1" data-approval-badge @if(! $approvalCount) style="display:none" @endif>{{ $approvalCount }}</span>
+                        </a>
+                        <script>
+                            (function () {
+                                var btn = document.getElementById('approvalInboxBtn');
+                                if (!btn) return;
+                                var badge = btn.querySelector('[data-approval-badge]');
+                                setInterval(function () {
+                                    if (document.hidden) return;
+                                    fetch(btn.dataset.countUrl, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+                                        .then(function (r) { return r.ok ? r.json() : null; })
+                                        .then(function (d) { if (!d) return; badge.textContent = d.count; badge.style.display = d.count ? '' : 'none'; })
+                                        .catch(function () {});
+                                }, 60000);
+                            })();
+                        </script>
+                    @endif
                     @if(auth()->check() && auth()->user()->can('move-attachments'))
                         <x-bulk-move-attachments-modal />
                     @endif
@@ -1891,7 +1914,10 @@
     </div>
 
     {{-- Chat Widget Component --}}
+    {{-- internal chat: hidden since 2026-12-21 (owner) — Super Admin → menu settings → Internal Chat to bring it back --}}
+    @if(\App\Facades\SuperAdmin::isVisible('internal_chat'))
     @include('components.chat-widget')
+    @endif
 
     {{-- ผู้ช่วย AI (ปุ่มลอยมุมขวาล่าง — เฉพาะผู้มีสิทธิ์ use-ai-assistant) --}}
     @include('partials._ai_assistant')

@@ -226,7 +226,7 @@
                                 @endif
                             </td>
                             <td>
-                                {{ optional($template->employer)->employerNameTh ?? '-' }}
+                                {{ $template->employer?->display_name ?? '-' }}
                             </td>
                             <td>{{ optional($template->creator)->name }}</td>
                             <td>{{ $template->created_at->format('d/m/Y H:i') }}</td>

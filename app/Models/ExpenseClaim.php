@@ -29,6 +29,16 @@ class ExpenseClaim extends Model
         'cancelled_at' => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        // the approval inbox badge counts pending claims — refresh it when one is made / changes state (2026-12-21)
+        static::saved(function (ExpenseClaim $c) {
+            if ($c->wasRecentlyCreated || $c->wasChanged('status')) {
+                \App\Services\Approvals\ApprovalInbox::forget();
+            }
+        });
+    }
+
     public function expenses()
     {
         return $this->hasMany(EmployeeExpense::class);

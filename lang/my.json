@@ -3436,5 +3436,22 @@
     "e.g. The number in the top right is the work permit number, not the ID number. Dates are in the Buddhist year.": "ဥပမာ ညာဘက်အပေါ်ထောင့်ရှိ နံပါတ်သည် အလုပ်ပါမစ်နံပါတ်ဖြစ်ပြီး မှတ်ပုံတင်နံပါတ် မဟုတ်ပါ · ရက်စွဲများသည် ဗုဒ္ဓသက္ကရာဇ်ဖြစ်သည်",
     "e.g. Work permit card, resolution 24 Sep 2024 (front)": "ဥပမာ အလုပ်ပါမစ်ကတ်၊ ဆုံးဖြတ်ချက် ၂၄ စက် ၂၀၂၄ (အရှေ့)",
     "until": "အထိ",
-    "— choose —": "— ရွေးပါ —"
+    "— choose —": "— ရွေးပါ —",
+    "1 = one authorised person is enough (as now). 2 or 3 = for important work, that many different authorised people must approve before it counts as approved.": "1 = ခွင့်ပြုသူ ၁ ဦးဖြင့် လုံလောက်သည် (ယခင်အတိုင်း)။ ၂ သို့မဟုတ် ၃ = အရေးကြီးသောအလုပ်အတွက် ခွင့်ပြုသူ အရေအတွက်ပြည့်မှသာ ခွင့်ပြုပြီးဟု သတ်မှတ်သည်။",
+    ":n approver(s)": ":n ဦး ခွင့်ပြုရန်",
+    "Approval inbox": "ခွင့်ပြုရန် စောင့်ဆိုင်းစာရင်း",
+    "Approval settings": "ခွင့်ပြုချက် ဆက်တင်",
+    "Approval settings saved.": "ခွင့်ပြုချက် ဆက်တင် သိမ်းပြီး",
+    "Approve :no of :amount baht?": ":no (:amount ဘတ်) ကို ခွင့်ပြုမလား?",
+    "Approved (:have of :need) — waiting for :left more approver(s).": "ခွင့်ပြုပြီး (:need ဦးအနက် :have ဦး) — နောက်ထပ် :left ဦး စောင့်နေသည်",
+    "Claim no., title, note…": "တောင်းခံလွှာ နံပါတ်၊ ခေါင်းစဉ်၊ မှတ်ချက်…",
+    "How many approvers each type of work needs": "အလုပ်အမျိုးအစားတစ်ခုစီအတွက် ခွင့်ပြုသူ ဘယ်နှစ်ဦး လိုသနည်း",
+    "Items waiting for your approval. When someone else approves an item, it leaves this list by itself.": "သင့်ခွင့်ပြုချက်ကို စောင့်နေသော အရာများ။ အခြားသူ ခွင့်ပြုပြီးပါက ဤစာရင်းမှ အလိုအလျောက် ပျောက်သွားမည်။",
+    "Made by": "ပြုလုပ်သူ",
+    "Needs :n approvers — approved so far: :have": "ခွင့်ပြုသူ :n ဦး လိုသည် — ယခုထိ :have ဦး ခွင့်ပြုပြီး",
+    "Nothing is waiting for your approval.": "သင့်ခွင့်ပြုချက်ကို စောင့်နေသည့် အရာ မရှိပါ။",
+    "Receipts, slips and proof of work are on the full claim page — press \"Open\".": "ပြေစာ၊ စလစ်နှင့် အလုပ်အထောက်အထားများကို တောင်းခံလွှာ စာမျက်နှာအပြည့်တွင် ကြည့်ပါ — \"ဖွင့်\" ကို နှိပ်ပါ",
+    "Save the approval settings?": "ခွင့်ပြုချက် ဆက်တင်ကို သိမ်းမလား?",
+    "Type of approval": "ခွင့်ပြုချက် အမျိုးအစား",
+    "You have already approved this item — it is waiting for another approver.": "သင် ခွင့်ပြုပြီးပါပြီ — အခြားခွင့်ပြုသူကို စောင့်နေသည်"
 }

@@ -83,7 +83,7 @@
                     <tr>
                         <td>{{ $loop->iteration + ($transactions->currentPage() - 1) * $transactions->perPage() }}</td>
                         <td>
-                            <div class="fw-bold">{{ $employer->employerNameTh ?? '-' }}</div>
+                            <div class="fw-bold">{{ $employer?->display_name ?? '-' }}</div>
                             <small class="text-muted">{{ $employer->employerNameEn ?? '' }}</small>
                         </td>
                         <td class="text-end">฿{{ number_format($tx->amount, 2) }}</td>

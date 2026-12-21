@@ -59,7 +59,7 @@
 
                     <div class="mt-1 d-flex align-items-center gap-1 flex-wrap" style="font-size:0.82rem;">
                         <i class="bi bi-building text-secondary me-1"></i>
-                        <span class="fw-semibold">{{ $employee->employer->employerNameTh ?? '-' }}</span>
+                        <span class="fw-semibold">{{ $employee->employer?->display_name ?? '-' }}</span>
                         @if($employee->employer->employerNameEn ?? null)
                             <span class="text-muted">({{ $employee->employer->employerNameEn }})</span>
                         @endif

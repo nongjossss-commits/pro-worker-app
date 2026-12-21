@@ -651,6 +651,11 @@ Route::middleware(['auth'])->group(function () {
     Route::get('payment-channels/{channel}/files/{index}', [\App\Http\Controllers\EmployeeExpenseController::class, 'channelFile'])->whereNumber('index')->name('payment-channels.file');
     Route::post('expense-claims/prepare', [\App\Http\Controllers\ExpenseClaimController::class, 'prepare'])->name('expense-claims.prepare');
     Route::post('expense-claims', [\App\Http\Controllers\ExpenseClaimController::class, 'store'])->name('expense-claims.store');
+    // executive approval inbox — only people allowed to approve something (2026-12-21)
+    Route::get('approvals', [\App\Http\Controllers\ApprovalInboxController::class, 'index'])->name('approvals.index');
+    Route::get('approvals/count', [\App\Http\Controllers\ApprovalInboxController::class, 'count'])->name('approvals.count');
+    Route::post('approvals/settings', [\App\Http\Controllers\ApprovalInboxController::class, 'savePolicy'])->name('approvals.settings');
+    Route::post('approvals/{type}/{id}/approve', [\App\Http\Controllers\ApprovalInboxController::class, 'approve'])->whereNumber('id')->name('approvals.approve');
     Route::middleware('menu:finance')->group(function () {
         Route::get('finance/expense-claims', [\App\Http\Controllers\ExpenseClaimController::class, 'index'])->name('expense-claims.index');
         Route::get('finance/expense-claims/export/pdf', [\App\Http\Controllers\ExpenseClaimController::class, 'exportPdf'])->name('expense-claims.export.pdf');

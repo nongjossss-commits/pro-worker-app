@@ -4478,5 +4478,22 @@
     "e.g. The number in the top right is the work permit number, not the ID number. Dates are in the Buddhist year.": "e.g. The number in the top right is the work permit number, not the ID number. Dates are in the Buddhist year.",
     "e.g. Work permit card, resolution 24 Sep 2024 (front)": "e.g. Work permit card, resolution 24 Sep 2024 (front)",
     "until": "until",
-    "— choose —": "— choose —"
+    "— choose —": "— choose —",
+    "1 = one authorised person is enough (as now). 2 or 3 = for important work, that many different authorised people must approve before it counts as approved.": "1 = one authorised person is enough (as now). 2 or 3 = for important work, that many different authorised people must approve before it counts as approved.",
+    ":n approver(s)": ":n approver(s)",
+    "Approval inbox": "Approval inbox",
+    "Approval settings": "Approval settings",
+    "Approval settings saved.": "Approval settings saved.",
+    "Approve :no of :amount baht?": "Approve :no of :amount baht?",
+    "Approved (:have of :need) — waiting for :left more approver(s).": "Approved (:have of :need) — waiting for :left more approver(s).",
+    "Claim no., title, note…": "Claim no., title, note…",
+    "How many approvers each type of work needs": "How many approvers each type of work needs",
+    "Items waiting for your approval. When someone else approves an item, it leaves this list by itself.": "Items waiting for your approval. When someone else approves an item, it leaves this list by itself.",
+    "Made by": "Made by",
+    "Needs :n approvers — approved so far: :have": "Needs :n approvers — approved so far: :have",
+    "Nothing is waiting for your approval.": "Nothing is waiting for your approval.",
+    "Receipts, slips and proof of work are on the full claim page — press \"Open\".": "Receipts, slips and proof of work are on the full claim page — press \"Open\".",
+    "Save the approval settings?": "Save the approval settings?",
+    "Type of approval": "Type of approval",
+    "You have already approved this item — it is waiting for another approver.": "You have already approved this item — it is waiting for another approver."
 }

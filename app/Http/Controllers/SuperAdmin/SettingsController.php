@@ -60,6 +60,8 @@ class SettingsController extends Controller
             'pdf_templates' => 'PDF Templates',
             'central_trash' => 'Central Trash',
             'pro_walker_labour' => 'Pro Walker Labour (ลิงก์ในเมนูโปรแกรมหลัก)',
+            // ปุ่มแชทภายในลอยมุมจอ — ปิดไว้ตั้งแต่ 2026-12-21 (เจ้าของ: รก ไม่จำเป็น) · เปิดกลับได้ที่นี่ · ไม่อยู่ในแถบเมนูซ้าย
+            'internal_chat' => 'Internal Chat (แชทภายใน — ปุ่มลอยมุมจอ)',
         ];
 
         // Fetch current settings from DB

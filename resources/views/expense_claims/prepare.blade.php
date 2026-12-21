@@ -22,7 +22,7 @@
             <div class="border rounded" style="max-height: 55vh; overflow-y: auto;">
                 @foreach($byPerson as $list)
                     <div class="p-2 border-bottom">
-                        @include('expense_claims._person', ['emp' => $list->first()->employee, 'fallbackId' => $list->first()->employee_id, 'employer' => $list->first()->employer->employerNameTh ?? '-'])
+                        @include('expense_claims._person', ['emp' => $list->first()->employee, 'fallbackId' => $list->first()->employee_id, 'employer' => $list->first()->employer?->display_name ?? '-'])
                         @foreach($list as $e)
                             <label class="d-flex align-items-start gap-2 ps-2 py-1 small">
                                 <input type="checkbox" class="form-check-input mt-1" value="{{ $e->id }}" x-model.number="picked">

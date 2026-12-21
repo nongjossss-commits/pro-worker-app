@@ -205,7 +205,7 @@
                         @if($employer)
                         <div class="mt-1 d-flex align-items-center gap-1 flex-wrap" style="font-size:0.82rem;">
                             <i class="bi bi-building text-secondary me-1"></i>
-                            <span class="fw-semibold">{{ $employer->employerNameTh ?? '-' }}</span>
+                            <span class="fw-semibold">{{ $employer->employerNameTh ? $employer->display_name : '-' }}</span>
                             @if($employer->employerNameEn)
                                 <span class="text-muted">({{ $employer->employerNameEn }})</span>
                             @endif

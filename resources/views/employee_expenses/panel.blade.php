@@ -30,7 +30,7 @@
         <div class="flex-grow-1">
             <div class="fw-bold">{{ $nameEn ?: $nameTh }}</div>
             @if($nameEn && $nameTh)<div class="small text-muted">{{ $nameTh }}</div>@endif
-            <div class="small"><i class="bi bi-building me-1"></i>{{ $emp->employer->employerNameTh ?? '-' }} · <i class="bi bi-kanban me-1"></i>{{ $ctx->label }}
+            <div class="small"><i class="bi bi-building me-1"></i>{{ $emp->employer?->display_name ?? '-' }} · <i class="bi bi-kanban me-1"></i>{{ $ctx->label }}
                 {{-- back to the job card itself — e.g. opened from the Expense Claims page (2026-12-04) --}}
                 @if($cardUrl)<a href="{{ $cardUrl }}" class="ms-1 text-decoration-none" title="{{ __('Open this job card in its menu') }}"><i class="bi bi-box-arrow-up-right me-1"></i>{{ __('Go to the job card') }}</a>@endif
             </div>
