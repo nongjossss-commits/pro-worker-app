@@ -5,6 +5,9 @@
     <strong>"通知(Notifications)"</strong> 菜单保存系统自动生成的各类提醒 ——
     例如护照即将到期、签证即将到期、工作即将到期，以及来自雇主的新消息
 </p>
+<div class="alert alert-info small">
+    <strong>已通报离职的员工（2026/12/21）：</strong>在"已通报离职员工"中、尚未向新雇主通报入职的员工，<strong>不会显示任何提醒</strong>（90 天报到、护照、签证、工作证、保险等）— 本菜单、铃铛数字、登录后弹窗、手机应用和每日报告都不显示 · 员工离开该状态后（向新雇主通报入职、恢复或转到新雇主），提醒会立即自动恢复；已取消的提醒仍保持取消
+</div>
 
 <h4><i class="bi bi-person-check me-2"></i>谁可以进入?</h4>
 <p>拥有 <code>view-notifications</code> 权限的任何人</p>

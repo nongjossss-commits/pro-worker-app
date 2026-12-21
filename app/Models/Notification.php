@@ -38,6 +38,39 @@ class Notification extends Model
     ];
 
     /**
+     * ลูกจ้างที่ถูกแจ้งออก (terminated_at มีค่า — อยู่ในเมนู "ลูกจ้างที่ถูกแจ้งออก") ยังไม่ได้แจ้งเข้านายจ้างใหม่
+     * → ไม่แสดงการแจ้งเตือนของคนนั้นเลย (90 วัน พาสปอร์ต วีซ่า ใบอนุญาตทำงาน ประกัน ฯลฯ) (2026-12-21 เจ้าของ)
+     * แจ้งเข้านายจ้างใหม่ / กู้คืน / ย้ายนายจ้าง (terminated_at กลับเป็นว่าง) → การแจ้งเตือนกลับมาทันที
+     * ซ่อนตอนอ่านเท่านั้น แถวยังอยู่ (สถานะ "ยกเลิก" ที่ผู้ใช้กดไว้ก็ยังอยู่)
+     * app:check-expiries ปิดกฎนี้ระหว่างทำงาน (ต้องเห็นทุกแถว ไม่งั้นสร้างซ้ำ) — ดู withNotifiedOut()
+     */
+    public static bool $includeNotifiedOut = false;
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('hide_notified_out', function ($q) {
+            if (static::$includeNotifiedOut) {
+                return;
+            }
+            $t = $q->getModel()->getTable();
+            $q->where(fn ($w) => $w->whereNull($t.'.employee_id')->orWhereNotExists(fn ($e) => $e->selectRaw('1')->from('employees')
+                ->whereColumn('employees.id', $t.'.employee_id')->whereNotNull('employees.terminated_at')));
+        });
+    }
+
+    /** ทำงานโดยเห็นแถวของลูกจ้างที่ถูกแจ้งออกด้วย (ใช้ใน app:check-expiries) */
+    public static function withNotifiedOut(callable $fn)
+    {
+        $before = static::$includeNotifiedOut;
+        static::$includeNotifiedOut = true;
+        try {
+            return $fn();
+        } finally {
+            static::$includeNotifiedOut = $before;
+        }
+    }
+
+    /**
      * Get the days remaining dynamically.
      * Overrides the database column value.
      *

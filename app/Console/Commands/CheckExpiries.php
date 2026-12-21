@@ -18,6 +18,12 @@ class CheckExpiries extends Command
 
     public function handle()
     {
+        // ต้องเห็นการแจ้งเตือนของลูกจ้างที่ถูกแจ้งออกด้วย (ซ่อนแค่ตอนแสดงผล — Notification::booted) ไม่งั้นสร้างซ้ำ/ลบไม่ครบ
+        return Notification::withNotifiedOut(fn () => $this->check());
+    }
+
+    protected function check()
+    {
         $employeeId = $this->argument('employee_id');
 
         if ($employeeId) {

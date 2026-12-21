@@ -5,6 +5,9 @@
     The <strong>"Notifications"</strong> menu holds all the alerts the system generates automatically —
     e.g. passports nearing expiry, visas nearing expiry, jobs approaching their deadline, new messages from employers
 </p>
+<div class="alert alert-info small">
+    <strong>Notified-out employees (21/12/2026):</strong> employees in "Notified-Out Employees" who have not been notified in to a new employer <strong>get no alerts at all</strong> (90-day report, passport, visa, work permit, insurance, etc.) — not in this menu, the bell count, the after-login popup, the mobile app or the daily report · once they leave that status (notified in to a new employer, restored, or moved to a new employer) their alerts come back by themselves straight away; alerts you cancelled stay cancelled
+</div>
 
 <h4><i class="bi bi-person-check me-2"></i>Who can access it?</h4>
 <p>Anyone with the <code>view-notifications</code> permission</p>
