@@ -3462,5 +3462,6 @@
     "Pages people moved to another slot (the AI remembers these)": "人工移到其他位置的页面（AI 会记住）",
     "AI thought it was": "AI 认为是",
     "AI put it in": "AI 放在",
-    "People moved it to": "人工移到"
+    "People moved it to": "人工移到",
+    "Showing the :shown most recent people — :more older ones are hidden. Choose a month or dates, or search, to see them.": "显示最近的 :shown 人 — 另有 :more 个较早的已隐藏。请选择月份或日期，或搜索以查看。"
 }

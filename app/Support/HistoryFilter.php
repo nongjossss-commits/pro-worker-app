@@ -69,17 +69,58 @@ class HistoryFilter
         return $d->copy()->locale($locale)->translatedFormat('F') . ' ' . $year;
     }
 
-    /** The month actually used: the request's, else latest (or all when searching / using dates). */
+    /**
+     * The month actually used: the request's, else all months (2026-12-21 owner: open unfiltered,
+     * newest first, so a team finished across weeks / months shows together — was the latest month).
+     */
     public static function selectedMonth(array $params, array $months): string
     {
         if ($params['month'] !== '') {
             return $params['month'];
         }
-        if ($params['q'] !== '' || $params['team'] !== '' || $params['from'] !== '' || $params['to'] !== '') {
-            return 'all';
-        }
 
-        return array_key_first($months) ?? 'all';
+        return 'all';
+    }
+
+    /**
+     * Blocks for the history list (2026-12-21 owner), newest first:
+     *  - one block per team (all its people together, whatever day / month each was finished),
+     *    placed by the team's latest finish;
+     *  - people without a team: one block per finish day;
+     *  - people finished before dates were kept: one block at the end.
+     * 'done' = [employee id => Carbon|null] finish date of each person, for the tile.
+     *
+     * @return array<int, array{team: string, day: ?string, latest: ?Carbon, first: ?Carbon, employees: \Illuminate\Support\Collection, done: array}>
+     */
+    public static function timeline($employees, \Closure $teamOf, \Closure $doneAt): array
+    {
+        $blocks = [];
+        foreach ($employees as $e) {
+            $d = $doneAt($e);
+            $d = $d ? Carbon::parse($d) : null;
+            $team = trim((string) $teamOf($e));
+            $key = $team !== '' ? 'team:'.$team : ($d ? 'day:'.$d->format('Y-m-d') : 'none');
+            $blocks[$key] ??= ['team' => $team, 'day' => ($team === '' && $d) ? $d->format('Y-m-d') : null, 'latest' => null, 'first' => null, 'employees' => collect(), 'done' => []];
+            $blocks[$key]['employees']->push($e);
+            $blocks[$key]['done'][$e->id] = $d;
+            if ($d) {
+                if (! $blocks[$key]['latest'] || $d->gt($blocks[$key]['latest'])) {
+                    $blocks[$key]['latest'] = $d;
+                }
+                if (! $blocks[$key]['first'] || $d->lt($blocks[$key]['first'])) {
+                    $blocks[$key]['first'] = $d;
+                }
+            }
+        }
+        foreach ($blocks as &$b) {   // inside a block: newest finish first
+            $done = $b['done'];
+            $b['employees'] = $b['employees']->sortByDesc(fn ($e) => $done[$e->id]?->timestamp ?? 0)->values();
+        }
+        unset($b);
+        $blocks = array_values($blocks);
+        usort($blocks, fn ($a, $b) => ($b['latest']?->timestamp ?? -1) <=> ($a['latest']?->timestamp ?? -1));
+
+        return $blocks;
     }
 
     /**

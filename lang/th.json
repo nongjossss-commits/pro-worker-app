@@ -4554,5 +4554,6 @@
     "Pages people moved to another slot (the AI remembers these)": "หน้าที่คนย้ายไปช่องอื่น (AI จำไว้ใช้ครั้งหน้า)",
     "AI thought it was": "AI คิดว่าเป็น",
     "AI put it in": "AI ใส่ไว้ที่",
-    "People moved it to": "คนย้ายไปที่"
+    "People moved it to": "คนย้ายไปที่",
+    "Showing the :shown most recent people — :more older ones are hidden. Choose a month or dates, or search, to see them.": "แสดง :shown คนล่าสุด — ยังมีที่เก่ากว่าอีก :more คน เลือกเดือน/ช่วงวันที่ หรือค้นหา เพื่อดูคนที่เก่ากว่า"
 }

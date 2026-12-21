@@ -3,8 +3,8 @@
  *   HistoryPanel.open(bodyElement, url)
  * loads the panel into the popup body, then month / date / search changes
  * reload only the list part ([data-history-list]) so typing isn't lost.
- * Typing a search while the month is still the default switches to
- * "All months", so a search finds people finished in any month.
+ * Opens on "All months" (newest first, grouped by team across months —
+ * 2026-12-21); "Clear" goes back to that.
  * Ticking cards in the popup brings up the page's selection bar
  * (#bulkActionBar — download, export, edit…) above the popup.
  */
@@ -69,7 +69,7 @@
         if (clear) clear.addEventListener('click', () => {
             form.querySelectorAll('[data-hf]').forEach(el => { if (el !== month) el.value = ''; });
             monthTouched = false;
-            if (month && month.options.length > 1) month.selectedIndex = 1; // latest month
+            if (month) month.value = 'all'; // unfiltered, newest first (2026-12-21 — was the latest month)
             load();
         });
     }

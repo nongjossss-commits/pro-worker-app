@@ -70,9 +70,10 @@ class CompletedHistoryTest extends TestCase
         $this->assertTrue(str_contains($saved, 'SEPDONE') && str_contains($saved, 'NODATEDONE'));
 
         $url = route('production.registration.employer.history', [$tab->id, $er->id]);
-        $h = $this->get($url)->assertOk()->getContent(); // default: latest month
-        $this->assertTrue(str_contains($h, 'data-history-filter') && str_contains($h, 'SEPDONE'));
-        $this->assertFalse(str_contains($h, 'AUGDONE') || str_contains($h, 'FRESHDONE'));
+        $h = $this->get($url)->assertOk()->getContent(); // default (2026-12-21): every month, newest first — was the latest month
+        $this->assertTrue(str_contains($h, 'data-history-filter') && str_contains($h, 'SEPDONE') && str_contains($h, 'AUGDONE') && str_contains($h, 'NODATEDONE'));
+        $this->assertFalse(str_contains($h, 'FRESHDONE'));
+        $this->assertTrue(strpos($h, 'SEPDONE') < strpos($h, 'AUGDONE') && strpos($h, 'AUGDONE') < strpos($h, 'NODATEDONE'));
 
         $h = $this->get($url . '?month=2026-08')->getContent();
         $this->assertTrue(str_contains($h, 'AUGDONE') && ! str_contains($h, 'SEPDONE'));
@@ -144,7 +145,9 @@ class CompletedHistoryTest extends TestCase
         $mk('WFAUG', 'completed', '2026-08-03 09:00:00', 'ทีม 2');
 
         $url = route('workflow.history', $order->id);
-        $h = $this->get($url)->assertOk()->getContent();
+        $h = $this->get($url)->assertOk()->getContent();   // default: all, newest first (2026-12-21)
+        $this->assertTrue(str_contains($h, 'WFSEP') && str_contains($h, 'WFAUG') && strpos($h, 'WFSEP') < strpos($h, 'WFAUG'));
+        $h = $this->get($url . '?month=2026-09')->getContent();
         $this->assertTrue(str_contains($h, 'WFSEP') && ! str_contains($h, 'WFAUG'));
         $h = $this->get($url . '?team=' . urlencode('ทีม 2'))->getContent();
         $this->assertTrue(str_contains($h, 'WFAUG') && ! str_contains($h, 'WFSEP'));
@@ -154,5 +157,43 @@ class CompletedHistoryTest extends TestCase
         $this->assertSame('ทีม 1', $sep->fresh()->group_name);
         $this->postJson(route('workflow.item.group', $sep->id), ['group_name' => 'อื่น'])->assertStatus(422);
         $this->assertSame('ทีม 1', $sep->fresh()->group_name);
+    }
+
+    /**
+     * 2026-12-21 (owner): a team finished on different days / across months shows as one block,
+     * placed by its latest finish; each person shows their own finish date; no team = by finish day.
+     */
+    public function test_history_groups_a_team_across_months_and_shows_each_finish_date(): void
+    {
+        $wt = WorkType::firstOrCreate(['slug' => 'notify_in'], ['name' => 'แจ้งเข้า', 'is_system' => true, 'order' => 1]);
+        $er = Employer::factory()->create();
+        $order = ProductionOrder::create(['employer_id' => $er->id, 'work_type_id' => $wt->id, 'status' => 'active']);
+        $mk = fn ($name, $at, $team) => ProductionItem::create([
+            'production_order_id' => $order->id, 'employee_id' => Employee::factory()->create(['employer_id' => $er->id, 'employeeNameEn' => $name])->id,
+            'status' => 'completed', 'completed_at' => $at, 'group_name' => $team,
+        ]);
+        $mk('TEAMXNOV', '2026-11-29 09:00:00', 'ทีมโรงงาน X');
+        $mk('TEAMXDEC', '2026-12-03 09:00:00', 'ทีมโรงGANX');   // other team
+        $mk('TEAMXDEC2', '2026-12-04 09:00:00', 'ทีมโรงงาน X');
+        $mk('LONEOCT', '2026-10-15 09:00:00', null);
+        $mk('LONEDEC', '2026-12-01 09:00:00', '');
+
+        $h = $this->get(route('workflow.history', $order->id))->assertOk()->getContent();
+        // team X block: both people together (Nov + Dec), range in the heading, newest member first
+        $x = strpos($h, 'ทีมโรงงาน X');
+        $this->assertNotFalse($x);
+        $this->assertTrue($x < strpos($h, 'TEAMXDEC2') && strpos($h, 'TEAMXDEC2') < strpos($h, 'TEAMXNOV'));
+        $this->assertStringContainsString('29/11/2026 – 04/12/2026', $h);
+        // nothing else between the two members of team X
+        $between = substr($h, strpos($h, 'TEAMXDEC2'), strpos($h, 'TEAMXNOV') - strpos($h, 'TEAMXDEC2'));
+        $this->assertStringNotContainsString('data-history-block', $between);
+        // blocks newest first: team X (04/12) → other team (03/12) → no-team 01/12 → no-team 15/10
+        $this->assertTrue($x < strpos($h, 'ทีมโรงGANX') && strpos($h, 'ทีมโรงGANX') < strpos($h, 'LONEDEC') && strpos($h, 'LONEDEC') < strpos($h, 'LONEOCT'));
+        // each person shows their finish date
+        $this->assertSame(5, substr_count($h, 'data-history-done'));
+        $this->assertStringContainsString('15/10/2026', $h);
+        // team search finds the whole team across months
+        $h = $this->get(route('workflow.history', $order->id) . '?team=' . urlencode('โรงงาน X'))->getContent();
+        $this->assertTrue(str_contains($h, 'TEAMXNOV') && str_contains($h, 'TEAMXDEC2') && ! str_contains($h, 'LONEOCT'));
     }
 }

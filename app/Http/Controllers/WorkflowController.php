@@ -1328,8 +1328,11 @@ class WorkflowController extends Controller
         $employees = new \Illuminate\Database\Eloquent\Collection($items->pluck('employee')->unique('id')->values()->all());
         $employees->loadMissing(['employer', 'teams.group']);
         Employee::preloadForCards($employees);
-        $teamOf = $items->mapWithKeys(fn ($item) => [$item->employee_id => (string) $item->group_name]);
-        $groups = $employees->groupBy(fn ($e) => $teamOf[$e->id] ?? '');
+        // newest item per person (the list is ordered newest first)
+        $itemOf = $items->unique('employee_id')->keyBy('employee_id');
+        // Grouped by team across days / months, newest first; no team = by finish day (2026-12-21)
+        $blocks = \App\Support\HistoryFilter::timeline($employees,
+            fn ($e) => (string) ($itemOf[$e->id]->group_name ?? ''), fn ($e) => $itemOf[$e->id]->completed_at ?? null);
 
         return view('partials._history_panel', [
             'historyMonths' => $months,
@@ -1337,7 +1340,7 @@ class WorkflowController extends Controller
             'historyParams' => $params,
             'historyCount' => $employees->count(),
             'listView' => 'partials._history_employee_tiles',
-            'listData' => ['groups' => $groups, 'historyEmployerId' => $order->employer_id],
+            'listData' => ['blocks' => $blocks, 'historyEmployerId' => $order->employer_id],
         ]);
     }
 

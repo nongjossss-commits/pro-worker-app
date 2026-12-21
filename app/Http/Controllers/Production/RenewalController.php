@@ -3244,7 +3244,9 @@ class RenewalController extends Controller
             'historyCount' => $employees->count(),
             'listView' => 'partials._history_employee_tiles',
             'listData' => [
-                'groups' => $employees->groupBy(fn ($e) => (string) $e->team_name),
+                // grouped by team across days / months, newest first; no team = by finish day (2026-12-21)
+                'blocks' => \App\Support\HistoryFilter::timeline($employees, fn ($e) => (string) $e->team_name,
+                    fn ($e) => $e->relationLoaded('activeRenewalLink') ? $e->activeRenewalLink?->resolution_completed_at : $e->resolution_completed_at),
                 'historyEmployerId' => $employer->id,
             ],
         ]);
