@@ -106,7 +106,7 @@ abstract class ResolutionController extends Controller
             'upcoming' => $upcoming->map(fn ($e) => [
                 'employee_id' => $e->id,
                 'name' => $e->employeeNameTh ?: $e->employeeNameEn,
-                'employer' => $e->employer ? ['id' => $e->employer->id, 'name' => $e->employer->employerNameTh ?: $e->employer->employerNameEn] : null,
+                'employer' => $e->employer ? ['id' => $e->employer->id, 'name' => $e->employer->display_name] : null,
                 'date' => $e->appointment_date?->toIso8601String(),
                 'location' => $e->appointment_location,
             ])->values(),
@@ -147,7 +147,7 @@ abstract class ResolutionController extends Controller
 
             return [
                 'id' => $er->id,
-                'name' => $er->employerNameTh ?: $er->employerNameEn,
+                'name' => $er->display_name,
                 'name_en' => $er->employerNameEn,
                 'deleted' => $er->trashed(),
                 'active' => $active->count(),
@@ -199,7 +199,7 @@ abstract class ResolutionController extends Controller
 
         return response()->json([
             'tab' => ['id' => $tab->id, 'name' => $tab->name, 'type' => $this->type],
-            'employer' => ['id' => $er->id, 'name' => $er->employerNameTh ?: $er->employerNameEn, 'name_en' => $er->employerNameEn, 'deleted' => $er->trashed()],
+            'employer' => ['id' => $er->id, 'name' => $er->display_name, 'name_en' => $er->employerNameEn, 'deleted' => $er->trashed()],
             'can_tick' => $user->can('update-progress-steps'),
             'steps' => $steps->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'color' => $s->color])->values(),
             'employees' => $members->sortBy(fn ($e) => [$e->tab_state === 'cancelled' ? 1 : 0, $e->employeeNameTh ?: $e->employeeNameEn])

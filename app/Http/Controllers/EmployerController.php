@@ -113,7 +113,7 @@ class EmployerController extends Controller
         foreach ($employers as $er) {
             $results[] = [
                 'id' => $er->id,
-                'label' => $er->employerNameTh ?: $er->employerNameEn ?: '-',
+                'label' => $er->display_name ?: '-',
                 'sub_label' => ($er->employerNameEn && $er->employerNameEn !== $er->employerNameTh) ? $er->employerNameEn : '',
                 'group' => __('นายจ้าง'),
             ];

@@ -478,7 +478,7 @@ class ActivityLogPresenter
         }
         if (in_array($field, ['employer_id'], true)) {
             $e = Employer::withoutGlobalScopes()->withTrashed()->find($value);
-            return $e ? ($e->employerNameTh ?: $e->employerNameEn) . " (รหัส {$value})" : "นายจ้างรหัส {$value}";
+            return $e ? ($e->display_name) . " (รหัส {$value})" : "นายจ้างรหัส {$value}";
         }
         if (in_array($field, ['operator_id', 'assigned_staff_id', 'job_owner_id', 'user_id', 'employer_user_id', 'created_by'], true)) {
             $u = User::find($value);

@@ -22,6 +22,15 @@
     .aia-links { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; }
     .aia-links .btn { text-align: left; white-space: normal; }
     .aia-ask .btn { font-size: 13px; }
+    /* ช่องค้นหา + รายการให้เลือก (เช่น เลือกนายจ้าง) — 2026-12-21 */
+    .aia-combo { position: relative; flex: 1 1 240px; min-width: 220px; }
+    .aia-combo-list { position: absolute; left: 0; right: 0; top: 100%; z-index: 20; max-height: 240px; overflow-y: auto; margin-top: 2px;
+        background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .15); display: none; }
+    .aia-combo.open .aia-combo-list { display: block; }
+    .aia-combo-list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 10px; font-size: 13px; color: var(--bs-body-color); }
+    .aia-combo-list button:hover, .aia-combo-list button.on { background: var(--bs-tertiary-bg); }
+    .aia-combo-list .sub { display: block; font-size: 11px; color: var(--bs-secondary-color); }
+    .aia-combo-list .none { padding: 6px 10px; font-size: 12px; color: var(--bs-secondary-color); }
     #aiaFab .aia-pend, .aia-ibtn .aia-pend { position: absolute; top: -4px; left: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
         background: #dc3545; color: #fff; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px #fff; }
     .aia-ibtn .aia-pend { position: static; display: inline-block; margin-left: 4px; box-shadow: none; }
@@ -156,6 +165,8 @@
 (() => {
     const T = {!! json_encode([
         'online' => __('Online — ready to help'),
+        'searchPick' => __('Type to search, then choose…'),
+        'noMatch' => __('No match'),
         'offline' => __('Offline — the AI computer is switched off. Your question will wait in the queue.'),
         'thinking' => __('Thinking…'),
         'queued' => __('Waiting in queue…'),
@@ -248,8 +259,11 @@
                     if (k.status === 'asking' && k.ask && last) {
                         h += `<div class="aia-ask">`;
                         for (const c of (k.ask.choices || [])) h += `<button type="button" class="btn btn-outline-primary btn-sm" data-aia-ans="${k.id}" data-key="${esc(k.ask.key)}" data-value="${esc(c.value)}" data-label="${esc(c.label)}">${esc(c.label)}</button>`;
-                        if (k.ask.select) h += `<select class="form-select form-select-sm w-auto" id="aiaSel${k.id}"><option value="">${esc(T.choose)}</option>${k.ask.select.map(c => `<option value="${esc(c.value)}">${esc(c.label)}</option>`).join('')}</select>`
-                            + `<button type="button" class="btn btn-primary btn-sm" data-aia-ans="${k.id}" data-key="${esc(k.ask.key)}" data-sel="aiaSel${k.id}">${esc(T.ok)}</button>`;
+                        // ตัวเลือกยาว (เช่น นายจ้างทั้งหมด): ช่องพิมพ์ค้นหา + รายการให้คลิกเลือก แบบช่องค้นหาในโปรแกรม (2026-12-21)
+                        if (k.ask.select) { comboOpts[k.id] = k.ask.select;
+                            h += `<div class="aia-combo" data-aia-combo="${k.id}"><input type="text" class="form-control form-control-sm" data-aia-combo-q="${k.id}" placeholder="${esc(T.searchPick)}" autocomplete="off">`
+                            + `<input type="hidden" id="aiaSel${k.id}"><div class="aia-combo-list"></div></div>`
+                            + `<button type="button" class="btn btn-primary btn-sm" data-aia-ans="${k.id}" data-key="${esc(k.ask.key)}" data-sel="aiaSel${k.id}">${esc(T.ok)}</button>`; }
                         h += `<button type="button" class="btn btn-link btn-sm text-danger" data-aia-ans="${k.id}" data-key="cancel" data-value="1" data-label="${esc(T.cancel)}">${esc(T.cancel)}</button>`
                            + `<div class="w-100 small text-muted"><i class="bi bi-keyboard me-1"></i>${esc(T.orType)}</div></div>`;
                     }
@@ -275,6 +289,7 @@
         const changed = sig !== lastSig;
         const prevTop = log.scrollTop;
         col.innerHTML = h;
+        restoreCombos();
         if (changed && items.length !== lastCount && lastCount !== -1) stick = true;   // มีข้อความใหม่ → ลงไปดู
         if (stick) toBottom();
         else log.scrollTop = prevTop;
@@ -283,6 +298,59 @@
         $('aiaStatus').classList.toggle('on', online);
         $('aiaStatus').textContent = online ? T.online : T.offline;
     }
+
+    // ───── ช่องค้นหา + รายการ (ask.select) ─────
+    const comboOpts = {}, comboState = {};
+    const normQ = t => String(t || '').toLowerCase().replace(/\s+/g, '');
+    function comboMatches(id, q) {
+        const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean).map(normQ);
+        return (comboOpts[id] || []).filter(o => { const hay = normQ(o.label + ' ' + (o.sub || '')); return words.every(w => hay.includes(w)); });
+    }
+    function openCombo(id) {
+        const box = $('aiaLog').querySelector(`[data-aia-combo="${id}"]`); if (!box) return;
+        const q = box.querySelector('[data-aia-combo-q]').value;
+        const list = comboMatches(id, q), more = list.length > 80;
+        box.querySelector('.aia-combo-list').innerHTML = list.length
+            ? list.slice(0, 80).map(o => `<button type="button" data-aia-pick="${id}" data-v="${esc(o.value)}" class="${comboState[id] && String(comboState[id].value) === String(o.value) ? 'on' : ''}">${esc(o.label)}${o.sub ? `<span class="sub">${esc(o.sub)}</span>` : ''}</button>`).join('')
+              + (more ? `<div class="none">… ${esc(T.searchPick)}</div>` : '')
+            : `<div class="none">${esc(T.noMatch)}</div>`;
+        box.classList.add('open');
+    }
+    function closeCombos(except) { $('aiaLog').querySelectorAll('.aia-combo.open').forEach(b => { if (b.dataset.aiaCombo !== except) b.classList.remove('open'); }); }
+    function restoreCombos() {
+        $('aiaLog').querySelectorAll('[data-aia-combo]').forEach(b => {
+            const st = comboState[b.dataset.aiaCombo]; if (!st) return;
+            b.querySelector('[data-aia-combo-q]').value = st.q || '';
+            if (st.value) b.querySelector('input[type=hidden]').value = st.value;
+        });
+    }
+    $('aiaLog').addEventListener('input', e => {
+        const q = e.target.closest('[data-aia-combo-q]'); if (!q) return;
+        const id = q.dataset.aiaComboQ;
+        comboState[id] = { q: q.value, value: '', label: '' };                         // พิมพ์ใหม่ = ยังไม่ได้เลือก
+        openCombo(id);
+    });
+    $('aiaLog').addEventListener('focusin', e => { const q = e.target.closest('[data-aia-combo-q]'); if (q) openCombo(q.dataset.aiaComboQ); });
+    $('aiaLog').addEventListener('keydown', e => {
+        const q = e.target.closest('[data-aia-combo-q]'); if (!q || e.key !== 'Enter') return;
+        e.preventDefault();
+        const first = $('aiaLog').querySelector(`[data-aia-combo="${q.dataset.aiaComboQ}"] [data-aia-pick]`); if (first) first.click();
+    });
+    $('aiaLog').addEventListener('mousedown', e => {
+        const pick = e.target.closest('[data-aia-pick]');
+        if (pick) {
+            e.preventDefault();
+            const id = pick.dataset.aiaPick, o = (comboOpts[id] || []).find(x => String(x.value) === pick.dataset.v);
+            if (!o) return;
+            comboState[id] = { q: o.label, value: o.value, label: o.label };
+            const box = $('aiaLog').querySelector(`[data-aia-combo="${id}"]`);
+            box.querySelector('[data-aia-combo-q]').value = o.label;
+            box.querySelector('input[type=hidden]').value = o.value;
+            box.classList.remove('open');
+            return;
+        }
+        closeCombos(e.target.closest('[data-aia-combo]')?.dataset.aiaCombo);
+    });
 
     async function api(url, opts = {}) {
         const r = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF }, ...opts });
@@ -384,7 +452,11 @@
         const ans = e.target.closest('[data-aia-ans]');
         if (ans) {
             let value = ans.dataset.value, label = ans.dataset.label;
-            if (ans.dataset.sel) { const sel = $(ans.dataset.sel); if (!sel.value) return; value = sel.value; label = sel.options[sel.selectedIndex].text; }
+            if (ans.dataset.sel) {
+                const st = comboState[ans.dataset.aiaAns];
+                if (!st || !st.value) { const q = $('aiaLog').querySelector(`[data-aia-combo-q="${ans.dataset.aiaAns}"]`); if (q) { q.focus(); openCombo(ans.dataset.aiaAns); } return; }
+                value = st.value; label = st.label;
+            }
             ans.disabled = true;
             try {
                 const d = await api(`${URL_ANS}/${ans.dataset.aiaAns}/answer`, { method: 'POST', body: JSON.stringify({ key: ans.dataset.key, value, label }) });

@@ -4464,5 +4464,7 @@
     "Got it — I kept :n file(s) and have not done anything with them yet: :names": "รับไว้แล้ว :n ไฟล์ ยังไม่ได้ทำอะไรกับไฟล์: :names",
     "They stay here for :h hours. Just type what you want, e.g. \"what is wrong in this picture?\" or \"create employees from the files I sent\".": "เก็บไว้ให้ :h ชั่วโมง พิมพ์ถามหรือสั่งต่อได้เลย เช่น \"รูปนี้มีอะไรผิดไหม\" หรือ \"สร้างลูกจ้างจากไฟล์ที่ส่งไว้\" หรือกดปุ่มด้านล่าง",
     "more rows": "ยังมีแถวอื่นอีก",
-    "This file could not be read": "อ่านไฟล์นี้ไม่ได้"
+    "This file could not be read": "อ่านไฟล์นี้ไม่ได้",
+    "Type to search, then choose…": "พิมพ์ค้นหา แล้วเลือก…",
+    "No match": "ไม่พบที่ตรงกัน"
 }

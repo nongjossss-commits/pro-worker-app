@@ -179,8 +179,9 @@ class ChatIntake
 
         // นายจ้าง: ชื่อนายจ้าง (ที่ผู้ใช้มองเห็น) ที่อยู่ในข้อความ
         $nt = ' '.self::norm($text).' ';
-        $hits = Employer::query()->get(['id', 'employerNameTh', 'employerNameEn'])->filter(function ($e) use ($nt) {
-            foreach ([$e->employerNameTh, $e->employerNameEn] as $n) {
+        $hits = Employer::query()->get(['id', 'employerNameTh', 'employerNameEn', 'name_suffix'])->filter(function ($e) use ($nt) {
+            // ชื่อหลัก (ไม่มีชื่อต่อท้าย) / ชื่อเต็มพร้อมชื่อต่อท้าย / ชื่ออังกฤษ — ชื่อหลักซ้ำกันหลายรายจะได้หลายตัวเลือกให้ถาม
+            foreach ([$e->getRawOriginal('employerNameTh'), $e->employerNameTh, $e->employerNameEn] as $n) {
                 $n = self::norm((string) $n);
                 if (mb_strlen($n) >= 3 && mb_strpos($nt, $n) !== false) {
                     return true;
@@ -311,10 +312,13 @@ class ChatIntake
         }
         if (empty($st['employer_id']) && ! in_array($st['action'], ['update_people', 'check_slips', 'check_exists'], true)) {      // อัปเดตคนเดิม: หาเองจากทุกนายจ้างที่มองเห็น
             $ids = $st['employer_choices'] ?? [];
-            $list = Employer::query()->when($ids, fn ($q) => $q->whereIn('id', $ids))->orderBy('employerNameTh')->get(['id', 'employerNameTh', 'employerNameEn']);
+            $list = Employer::query()->when($ids, fn ($q) => $q->whereIn('id', $ids))->orderBy('employerNameTh')->orderBy('name_suffix')
+                ->get(['id', 'employerNameTh', 'employerNameEn', 'name_suffix', 'employerId']);
 
+            // ชื่อต่อท้ายติดมาในชื่อแล้ว (นายจ้างชื่อหลักซ้ำกันจะแยกออก) · บรรทัดรอง = ชื่ออังกฤษ · เลขนิติบุคคล ใช้ค้นในช่องค้นหาได้ (2026-12-21)
             return ['key' => 'employer_id', 'question' => $ids ? __('I found several employers in your message. Which one?') : __('Which employer is this for?'),
-                ($ids ? 'choices' : 'select') => $list->map(fn ($e) => ['value' => $e->id, 'label' => $e->employerNameTh ?: $e->employerNameEn])->values()->all()];
+                ($ids ? 'choices' : 'select') => $list->map(fn ($e) => ['value' => $e->id, 'label' => $e->display_name,
+                    'sub' => trim(implode(' · ', array_filter([$e->employerNameEn !== $e->display_name ? $e->employerNameEn : null, $e->employerId])))])->values()->all()];
         }
         if (in_array($st['action'], ['create', 'update_people', 'check_exists'], true) && empty($st['grouping']) && $docs->count() > 1
             && $docs->whereNotNull('group')->isEmpty() && $docs->where('ext', 'pdf')->count() < $docs->count()) {
@@ -450,7 +454,7 @@ class ChatIntake
             $lines[] = __('Start date').': '.$st['start_date'];
         }
         if ($er) {
-            $lines[] = __('Employer: :name', ['name' => $er->employerNameTh ?: $er->employerNameEn]);
+            $lines[] = __('Employer: :name', ['name' => $er->display_name]);
         }
         $menu = ['employees' => __('Employee list only'), 'workflow' => 'Workflow', 'pre_production' => 'Pre-Production',
             'registration' => __('Registration Resolution'), 'renewal' => __('Renewal Resolution')][$st['destination'] ?? ''] ?? null;

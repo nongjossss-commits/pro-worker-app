@@ -125,7 +125,7 @@ class ShareCardService
             'name_th' => trim(($employee->employeeTitleTh ?? '') . ' ' . ($employee->employeeNameTh ?? '')),
             'nationality' => $employee->employeeNationality,
             'dob' => $this->date($employee->employeeDob, true),
-            'employer' => $employee->employer?->employerNameTh ?: $employee->employer?->employerNameEn,
+            'employer' => $employee->employer?->display_name,
             'job_title' => $employee->job_title ?: $employee->employeePosition,
             'phone' => $employee->employeePhone,
             'email' => $employee->email,
@@ -209,7 +209,7 @@ class ShareCardService
     public function forEmployer(Employer $employer, ?Notification $notification = null): array
     {
         $allowed = self::allowedFields()['employer'];
-        $title = $employer->employerNameTh ?: $employer->employerNameEn ?: __('Employer') . ' #' . $employer->id;
+        $title = $employer->display_name ?: __('Employer') . ' #' . $employer->id;
         $address = optional($employer->addresses()->first())->full_address;
 
         $values = [

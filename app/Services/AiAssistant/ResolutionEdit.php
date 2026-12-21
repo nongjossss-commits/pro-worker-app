@@ -138,7 +138,7 @@ class ResolutionEdit
         }
         foreach ($people as $e) {
             $info = EmployeeQuery::resolutionInfo($e, $tab->id);
-            $r = ['item_id' => $e->id, 'name' => $e->employeeNameEn ?: $e->employeeNameTh, 'employer' => $e->employer?->employerNameTh ?: $e->employer?->employerNameEn,
+            $r = ['item_id' => $e->id, 'name' => $e->employeeNameEn ?: $e->employeeNameTh, 'employer' => $e->employer?->display_name,
                 'work_type' => $tabName, 'step' => $info['step']];
             if ($cmd['action'] === 'appointment') {
                 $ap = EmployeeAppointment::where('employee_id', $e->id)->where('resolution_tab_id', $tab->id)->first();

@@ -233,7 +233,7 @@ class EmployeeQuery
             'id' => $e->id,
             'name' => trim(($e->employeeNameEn ?: $e->employeeNameTh).' '.($e->name_suffix ?? '')),
             'name_th' => $e->employeeNameTh,
-            'employer' => $e->employer?->employerNameTh ?: $e->employer?->employerNameEn,
+            'employer' => $e->employer?->display_name,
             'employer_id' => $e->employer_id,
             'nationality' => $e->employeeNationality,
             'passport' => $e->employeePassport,
@@ -289,7 +289,7 @@ class EmployeeQuery
         if (! empty($f['employer'])) {
             $p[] = 'นายจ้าง "'.$f['employer'].'"';
         } elseif (! empty($f['employer_id']) && ($er = \App\Models\Employer::find($f['employer_id']))) {
-            $p[] = 'นายจ้าง "'.($er->employerNameTh ?: $er->employerNameEn).'"';
+            $p[] = 'นายจ้าง "'.($er->display_name).'"';
         }
         if (! empty($f['doc'])) {
             $label = self::DOCS[$f['doc']][1];

@@ -80,7 +80,7 @@ class GroupTeamController extends Controller
         $results = [];
         foreach ($employers as $er) {
             $results[] = [
-                'label' => $er->employerNameTh ?: $er->employerNameEn ?: '-',
+                'label' => $er->display_name ?: '-',
                 'sub_label' => ($er->employerNameEn && $er->employerNameEn !== $er->employerNameTh) ? $er->employerNameEn : '',
                 'group' => __('นายจ้าง'),
             ];

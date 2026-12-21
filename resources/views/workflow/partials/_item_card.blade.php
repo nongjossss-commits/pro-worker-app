@@ -219,13 +219,13 @@
                         @php
                             $cardEmp = $item->employee;
                             $movedTo = ($cardEmp && $order && $cardEmp->employer_id && (int) $cardEmp->employer_id !== (int) $order->employer_id)
-                                ? ($cardEmp->employer?->employerNameTh ?: $cardEmp->employer?->employerNameEn) : null;
+                                ? ($cardEmp->employer?->display_name) : null;
                         @endphp
                         @php
                             // "แจ้งออก" ⇄ "แจ้งเข้า / เปลี่ยนนายจ้าง": the same employee's other open
                             // job at another employer (App\Support\ChangeEmployerLinks, 2026-11-19)
                             $otherJob = \App\Support\ChangeEmployerLinks::counterpart($item, $order);
-                            $otherEmployer = $otherJob ? ($otherJob->order->employer?->employerNameTh ?: $otherJob->order->employer?->employerNameEn) : null;
+                            $otherEmployer = $otherJob ? ($otherJob->order->employer?->display_name) : null;
                             $otherIsPrep = $otherJob && $otherJob->order->status === 'pre_production';
                         @endphp
                         @if($otherJob)

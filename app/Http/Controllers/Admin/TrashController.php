@@ -122,7 +122,7 @@ class TrashController extends Controller
             foreach ($items as $item) {
                 $label = match ($modelName) {
                     'employees' => $item->employeeNameTh ?: $item->employeeNameEn ?: "#{$item->id}",
-                    'employers' => $item->employerNameTh ?: $item->employerNameEn ?: "#{$item->id}",
+                    'employers' => $item->display_name ?: "#{$item->id}",
                     'agents' => $item->agentNameEn ?: "#{$item->id}",
                     'importers' => $item->importerNameTh ?: $item->importerNameEn ?: "#{$item->id}",
                     'delegates' => $item->delegateNameTh ?: $item->delegateNameEn ?: "#{$item->id}",

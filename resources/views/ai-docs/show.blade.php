@@ -116,7 +116,7 @@
                                     <select class="form-select form-select-sm f-employer">
                                         <option value="">{{ __('-- Select --') }}</option>
                                         @foreach ($employers as $e)
-                                            <option value="{{ $e->id }}" @selected($job->employer_id == $e->id)>{{ $e->employerNameTh ?: $e->employerNameEn }}</option>
+                                            <option value="{{ $e->id }}" @selected($job->employer_id == $e->id)>{{ $e->display_name }}</option>
                                         @endforeach
                                     </select>
                                 </div>

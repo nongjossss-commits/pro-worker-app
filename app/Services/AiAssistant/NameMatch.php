@@ -127,7 +127,7 @@ class NameMatch
         foreach ($rows as $e) {
             $s = $alias === $e->id ? 1.0 : self::score($q, self::keys($e->employerNameTh, $e->employerNameEn, $e->name_suffix));
             if ($s >= self::NEAR) {
-                $scored[] = ['id' => $e->id, 'name' => $e->employerNameTh ?: $e->employerNameEn, 'name_en' => $e->employerNameEn, 'score' => $s];
+                $scored[] = ['id' => $e->id, 'name' => $e->display_name, 'name_en' => $e->employerNameEn, 'score' => $s];
             }
         }
         usort($scored, fn ($a, $b) => $b['score'] <=> $a['score']);
@@ -166,7 +166,7 @@ class NameMatch
             $s = self::score($q, self::keys($e->employeeNameEn, $e->employeeNameTh, $e->name_suffix));
             if ($s >= self::NEAR) {
                 $scored[] = ['id' => $e->id, 'name' => $e->employeeNameEn ?: $e->employeeNameTh, 'name_th' => $e->employeeNameTh,
-                    'employer' => $e->employer?->employerNameTh ?: $e->employer?->employerNameEn, 'status' => EmployeeQuery::statusText($e), 'score' => $s];
+                    'employer' => $e->employer?->display_name, 'status' => EmployeeQuery::statusText($e), 'score' => $s];
             }
         }
         usort($scored, fn ($a, $b) => $b['score'] <=> $a['score']);

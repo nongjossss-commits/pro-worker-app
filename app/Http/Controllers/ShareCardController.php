@@ -70,7 +70,7 @@ class ShareCardController extends Controller
 
         $name = $validated['type'] === 'employee'
             ? ($model->employeeNameEn ?: $model->employeeNameTh)
-            : ($model->employerNameTh ?: $model->employerNameEn);
+            : ($model->display_name);
         $what = $validated['type'] === 'employee' ? 'ลูกจ้าง' : 'นายจ้าง';
 
         ActivityLogHelper::logAction(

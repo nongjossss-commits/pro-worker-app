@@ -21,7 +21,7 @@
                     <div><label class="form-label small mb-0">{{ __('Employer (optional — helps find the person)') }}</label>
                         <select name="employer_id" class="form-select form-select-sm" style="min-width: 16rem">
                             <option value="">{{ __('All employers') }}</option>
-                            @foreach ($employers as $e)<option value="{{ $e->id }}">{{ $e->employerNameTh ?: $e->employerNameEn }}</option>@endforeach
+                            @foreach ($employers as $e)<option value="{{ $e->id }}">{{ $e->display_name }}</option>@endforeach
                         </select></div>
                     <input type="file" name="files[]" class="form-control form-control-sm" style="max-width: 30rem" multiple required accept=".pdf,.jpg,.jpeg,.png">
                     <button class="btn btn-primary btn-sm"><i class="bi bi-upload"></i> {{ __('Send to AI') }}</button>
@@ -36,7 +36,7 @@
                 <label class="form-label">{{ __('Employer') }}</label>
                 <select name="employer_id" class="form-select mb-2" required>
                     <option value="">{{ __('-- Select --') }}</option>
-                    @foreach ($employers as $e)<option value="{{ $e->id }}">{{ $e->employerNameTh ?: $e->employerNameEn }}</option>@endforeach
+                    @foreach ($employers as $e)<option value="{{ $e->id }}">{{ $e->display_name }}</option>@endforeach
                 </select>
                 <input type="file" name="file" class="form-control mb-3" required accept=".xlsx,.xls,.csv">
                 <button class="btn btn-success mt-auto"><i class="bi bi-upload"></i> {{ __('Read the file') }}</button>
@@ -61,7 +61,7 @@
                         <label class="form-label">{{ __('Employer') }}</label>
                         <select name="employer_id" class="form-select" required>
                             <option value="">{{ __('-- Select --') }}</option>
-                            @foreach ($employers as $e)<option value="{{ $e->id }}">{{ $e->employerNameTh ?: $e->employerNameEn }}</option>@endforeach
+                            @foreach ($employers as $e)<option value="{{ $e->id }}">{{ $e->display_name }}</option>@endforeach
                         </select>
                     </div>
                     <div class="col-6" data-for="workflow pre_production">

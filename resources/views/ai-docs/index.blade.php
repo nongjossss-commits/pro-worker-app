@@ -3,7 +3,7 @@
 @section('title', __('AI document hub'))
 
 @php
-    $empName = fn ($e) => $e ? ($e->employerNameTh ?: $e->employerNameEn) : __('Employer not chosen yet');
+    $empName = fn ($e) => $e ? ($e->display_name) : __('Employer not chosen yet');
 @endphp
 
 @section('content')
@@ -37,7 +37,7 @@
                         <label class="form-label small">{{ __('Employer (can be changed per person later)') }}</label>
                         <select name="employer_id" class="form-select">
                             <option value="">{{ __('-- Choose later --') }}</option>
-                            @foreach ($employers as $e)<option value="{{ $e->id }}">{{ $e->employerNameTh ?: $e->employerNameEn }}</option>@endforeach
+                            @foreach ($employers as $e)<option value="{{ $e->id }}">{{ $e->display_name }}</option>@endforeach
                         </select>
                     </div>
                     <div class="col-md-5">

@@ -122,7 +122,7 @@ class WorkflowQuery
             'card_id' => $o?->id,
             'name' => $i->employee->employeeNameEn ?? $i->employee->employeeNameTh ?? '(ไม่มีลูกจ้าง)',
             'passport' => $i->employee->employeePassport ?? '',
-            'employer' => $er ? ($er->employerNameTh ?: $er->employerNameEn) : '',
+            'employer' => $er ? ($er->display_name) : '',
             'work_type' => $o?->workType?->name ?? '',
             'step' => $top ? $top->order.'. '.$top->name : 'ยังไม่เริ่ม',
             'status' => ['pending' => 'กำลังทำ', 'active' => 'กำลังทำ', 'completed' => 'เสร็จแล้ว', 'cancelled' => 'ยกเลิก'][$i->status] ?? (string) $i->status,
@@ -138,7 +138,7 @@ class WorkflowQuery
         $p[] = ['active' => 'งานที่ยังไม่เสร็จ', 'not_started' => 'ยังไม่เริ่ม', 'completed' => 'เสร็จแล้ว', 'cancelled' => 'ยกเลิก', 'all' => 'ทุกสถานะ'][$f['status']];
         if (! empty($f['employer_id'])) {
             $e = Employer::find($f['employer_id']);
-            $p[] = 'นายจ้าง '.($e ? ($e->employerNameTh ?: $e->employerNameEn) : '#'.$f['employer_id']);
+            $p[] = 'นายจ้าง '.($e ? ($e->display_name) : '#'.$f['employer_id']);
         }
         if (! empty($f['employer'])) {
             $p[] = 'นายจ้างชื่อมีคำว่า "'.$f['employer'].'"';

@@ -80,7 +80,7 @@ trait LogActivity
     {
         return match (class_basename($model)) {
             'Employee'  => $model->employeeNameEn ?: $model->employeeNameTh,
-            'Employer'  => $model->employerNameTh ?: $model->employerNameEn,
+            'Employer'  => $model->display_name,
             'Agent'     => $model->agentNameEn ?? null,
             'Importer'  => $model->importerNameTh ?? $model->importerNameEn ?? null,
             'Delegate'  => $model->delegateNameTh ?? $model->delegateNameEn ?? null,

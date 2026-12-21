@@ -140,6 +140,33 @@ class Employer extends Model
         );
     }
 
+    /** ชื่อต่อท้ายต้องติดไปทุกที่ที่โหลดชื่อ — ดู EmployerBuilder (2026-12-21) */
+    public function newEloquentBuilder($query)
+    {
+        return new \App\Models\Builders\EmployerBuilder($query);
+    }
+
+    /**
+     * ชื่อสำหรับแสดง: ชื่อไทย (ต่อท้ายชื่อต่อท้ายแล้ว) หรือชื่ออังกฤษ + (ชื่อต่อท้าย) ถ้าไม่มีชื่อไทย
+     * ใช้แทน "employerNameTh ?: employerNameEn" — แบบเดิมชื่ออังกฤษไม่มีชื่อต่อท้าย
+     */
+    protected function displayName(): Attribute
+    {
+        return Attribute::make(get: function () {
+            $th = $this->employerNameTh;
+            if ($th) {
+                return $th;
+            }
+            $en = $this->attributes['employerNameEn'] ?? null;
+            $suffix = $this->attributes['name_suffix'] ?? null;
+            if (! $en) {
+                return $en;
+            }
+
+            return $suffix && ! str_ends_with(trim($en), '('.$suffix.')') ? $en.' ('.$suffix.')' : $en;
+        });
+    }
+
     public function employees()
     {
         return $this->hasMany(Employee::class);

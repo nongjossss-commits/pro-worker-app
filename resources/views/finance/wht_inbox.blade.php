@@ -39,7 +39,7 @@
                 <option value="">-- {{ __('All Employers') }} --</option>
                 @foreach($employers as $emp)
                     <option value="{{ $emp->id }}" {{ $employerId == $emp->id ? 'selected' : '' }}>
-                        {{ $emp->employerNameTh ?: $emp->employerNameEn }}
+                        {{ $emp->display_name }}
                     </option>
                 @endforeach
             </select>

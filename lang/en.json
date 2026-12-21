@@ -4414,5 +4414,7 @@
     "Got it — I kept :n file(s) and have not done anything with them yet: :names": "Got it — I kept :n file(s) and have not done anything with them yet: :names",
     "They stay here for :h hours. Just type what you want, e.g. \"what is wrong in this picture?\" or \"create employees from the files I sent\".": "They stay here for :h hours. Just type what you want, e.g. \"what is wrong in this picture?\" or \"create employees from the files I sent\".",
     "more rows": "more rows",
-    "This file could not be read": "This file could not be read"
+    "This file could not be read": "This file could not be read",
+    "Type to search, then choose…": "Type to search, then choose…",
+    "No match": "No match"
 }

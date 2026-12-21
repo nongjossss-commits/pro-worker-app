@@ -73,7 +73,7 @@ class NavLinks
             $places[] = ['label' => __('Employee record').': '.$name.($e->employeePassport ? ' · '.$e->employeePassport : ''),
                 'url' => route(Route::has('employees.edit') && $u->can('edit-employees') ? 'employees.edit' : 'employees.show', $e->id), 'detail' => EmployeeQuery::statusText($e)];
             if ($e->employer_id && $u->can('edit-employers') && Route::has('employers.edit')) {
-                $places[] = ['label' => __('Employer').': '.($e->employer?->employerNameTh ?: $e->employer?->employerNameEn), 'url' => route('employers.edit', $e->employer_id), 'detail' => ''];
+                $places[] = ['label' => __('Employer').': '.($e->employer?->display_name), 'url' => route('employers.edit', $e->employer_id), 'detail' => ''];
             }
             if ($staff) {
                 // การ์ดงาน Workflow / Pre-Production ที่มีชื่อลูกจ้างคนนี้ (ยังไม่เสร็จ/ไม่ยกเลิก)
@@ -87,7 +87,7 @@ class NavLinks
                     $wt = $it->order?->workType;
                     $url = $pre ? route('production.index', ['employee_pick_id' => $e->id])
                         : route('workflow.index', array_filter(['tab' => $wt?->slug, 'employee_pick_id' => $e->id]));
-                    $places[] = ['label' => ($pre ? 'Pre-Production' : 'Workflow').': '.($wt?->name ?: 'การ์ดงาน').' · '.($it->order?->employer?->employerNameTh ?: $it->order?->employer?->employerNameEn ?: ''), 'url' => $url,
+                    $places[] = ['label' => ($pre ? 'Pre-Production' : 'Workflow').': '.($wt?->name ?: 'การ์ดงาน').' · '.($it->order?->employer?->display_name ?: ''), 'url' => $url,
                         'detail' => $top ? 'ขั้น '.$top->order.'. '.$top->name : 'ยังไม่เริ่ม'];
                 }
                 // แท็บมติลงทะเบียน / มติต่ออายุ ที่มีชื่อลูกจ้างคนนี้
@@ -111,7 +111,7 @@ class NavLinks
                         'detail' => ['pending' => 'ยังไม่เสร็จ', 'completed' => 'เสร็จแล้ว', 'cancelled' => 'ยกเลิก'][$st]];
                 }
             }
-            $out[] = ['name' => $name, 'passport' => (string) $e->employeePassport, 'employer' => $e->employer?->employerNameTh ?: $e->employer?->employerNameEn,
+            $out[] = ['name' => $name, 'passport' => (string) $e->employeePassport, 'employer' => $e->employer?->display_name,
                 'status' => EmployeeQuery::statusText($e), 'places' => $places];
         }
 

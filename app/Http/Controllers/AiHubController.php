@@ -296,7 +296,7 @@ class AiHubController extends Controller
             ->orderByDesc('active_employees')->limit(20)->get(['id', 'employerNameTh', 'employerNameEn']);
 
         $out = ['results' => $list->map(fn ($e) => [
-            'employer_id' => $e->id, 'employer' => $e->employerNameTh ?: $e->employerNameEn, 'active_employees' => $e->active_employees,
+            'employer_id' => $e->id, 'employer' => $e->display_name, 'active_employees' => $e->active_employees,
         ])];
         // ไม่ตรงตัวอักษร → หาชื่อใกล้เคียง (สะกดผิด/เว้นวรรคต่าง/พิมพ์ตัวย่ออังกฤษเป็นไทย เช่น ซีเคเอ็ม = CKM)
         if ($q !== '' && $list->isEmpty()) {
@@ -411,11 +411,13 @@ class AiHubController extends Controller
         $this->asAsker($aiRequest);
         $data = $request->validate(['typed' => 'required|string|min:2|max:120', 'employer' => 'required|string|max:255']);
         $typed = trim($data['typed']);
-        $e = Employer::query()->where(fn ($x) => $x->where('employerNameTh', $data['employer'])->orWhere('employerNameEn', $data['employer']))->first();
+        // ชื่อที่ส่งมาอาจมีชื่อต่อท้ายแล้ว "ABC (สาขา 2)" → เทียบกับชื่อที่แสดงด้วย
+        $e = Employer::query()->where(fn ($x) => $x->where('employerNameTh', $data['employer'])->orWhere('employerNameEn', $data['employer']))->first()
+            ?? Employer::query()->get(['id', 'employerNameTh', 'employerNameEn', 'name_suffix'])->first(fn ($r) => $r->display_name === trim($data['employer']));
         if (! $e || NameMatch::norm($typed) === '' || isset(\App\Models\AiKnowledge::aliases()[NameMatch::norm($typed)])) {
             return response()->json(['saved' => false]);
         }
-        \App\Models\AiKnowledge::create(['topic' => \App\Models\AiKnowledge::ALIAS_TOPIC, 'rule' => '"'.$typed.'" = '.($e->employerNameTh ?: $e->employerNameEn).' (#'.$e->id.')',
+        \App\Models\AiKnowledge::create(['topic' => \App\Models\AiKnowledge::ALIAS_TOPIC, 'rule' => '"'.$typed.'" = '.($e->display_name).' (#'.$e->id.')',
             'source' => 'chat', 'active' => true, 'created_by' => $aiRequest->user_id]);
 
         return response()->json(['saved' => true]);

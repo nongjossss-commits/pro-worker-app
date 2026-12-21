@@ -289,7 +289,7 @@ class BatchEdit
         $er = optional($j->employer);
 
         return '#'.$j->id.' · '.$j->created_at->format('d/m H:i').' · '.__(':n people', ['n' => count($j->created_employees)])
-            .($er->employerNameTh || $er->employerNameEn ? ' · '.($er->employerNameTh ?: $er->employerNameEn) : '').($wt ? ' · '.$wt : '');
+            .($er->employerNameTh || $er->employerNameEn ? ' · '.($er->display_name) : '').($wt ? ' · '.$wt : '');
     }
 
     /** ใบเสนอแก้ไขของชุดในฮับ */

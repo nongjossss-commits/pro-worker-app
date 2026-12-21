@@ -138,8 +138,10 @@ class DashboardController extends Controller
         $topNames = Employer::query()->whereIn('id', $topRows->pluck('employer_id'))->get()->keyBy('id');
         $topEmployers = $topRows->map(function ($r) use ($topNames) {
             $er = $topNames->get($r->employer_id);
-            $name = $er ? (app()->getLocale() === 'th' ? ($er->employerNameTh ?: $er->employerNameEn) : ($er->employerNameEn ?: $er->employerNameTh)) : '#' . $r->employer_id;
-            return ['label' => trim($name . ($er && $er->name_suffix ? ' ' . $er->name_suffix : '')), 'count' => (int) $r->c];
+            // ชื่อไทยมีชื่อต่อท้ายในตัวแล้ว (accessor) — เดิมต่อซ้ำอีกรอบ · ภาษาอื่น: ชื่ออังกฤษ + (ชื่อต่อท้าย)
+            $name = $er ? (app()->getLocale() === 'th' || ! $er->employerNameEn ? $er->display_name
+                : $er->employerNameEn . ($er->name_suffix ? ' (' . $er->name_suffix . ')' : '')) : '#' . $r->employer_id;
+            return ['label' => trim((string) $name), 'count' => (int) $r->c];
         })->values()->all();
 
         // ---------- 7. Hires vs notified out per month (12 months) ----------

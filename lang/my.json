@@ -3372,5 +3372,7 @@
     "Got it — I kept :n file(s) and have not done anything with them yet: :names": "ဖိုင် :n ခု လက်ခံထားပြီး ဘာမှ မလုပ်ရသေးပါ: :names",
     "They stay here for :h hours. Just type what you want, e.g. \"what is wrong in this picture?\" or \"create employees from the files I sent\".": ":h နာရီ သိမ်းထားပါမယ်။ လိုချင်တာကို ရိုက်ပါ၊ ဥပမာ \"ဒီပုံမှာ ဘာမှားလဲ\" သို့မဟုတ် \"ပို့ထားတဲ့ဖိုင်ကနေ အလုပ်သမား ဖန်တီးပါ\"",
     "more rows": "နောက်ထပ် အတန်းများ",
-    "This file could not be read": "ဤဖိုင်ကို ဖတ်၍မရပါ"
+    "This file could not be read": "ဤဖိုင်ကို ဖတ်၍မရပါ",
+    "Type to search, then choose…": "ရှာရန် ရိုက်ပြီး ရွေးပါ…",
+    "No match": "ကိုက်ညီမှု မရှိပါ"
 }

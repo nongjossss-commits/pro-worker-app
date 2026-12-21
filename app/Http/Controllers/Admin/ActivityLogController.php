@@ -245,7 +245,7 @@ class ActivityLogController extends Controller
                 'type_label' => 'นายจ้าง',
                 'id' => $er->id,
                 'subject_type' => 'App\\Models\\Employer',
-                'name' => $er->employerNameTh ?: $er->employerNameEn ?: '-',
+                'name' => $er->display_name ?: '-',
                 'name_sub' => $er->employerNameEn ?: '',
                 'detail' => "ID: {$er->id}",
                 'employer' => '',
@@ -278,7 +278,7 @@ class ActivityLogController extends Controller
         } elseif ($subjectType === 'App\\Models\\Employer') {
             $subject = Employer::find($subjectId);
             if ($subject) {
-                $subjectLabel = ($subject->employerNameTh ?: $subject->employerNameEn ?: 'นายจ้าง') . " (ID: {$subject->id})";
+                $subjectLabel = ($subject->display_name ?: 'นายจ้าง') . " (ID: {$subject->id})";
             }
         }
 

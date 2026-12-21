@@ -37,7 +37,7 @@
                                  field; the bill is created by the button below. --}}
                             <div class="position-relative mb-picker" x-data="manualEmployerPicker({
                                     url: @js(route('finance.create.employer_options')),
-                                    selected: @js($selectedEmployer ? ['id' => $selectedEmployer->id, 'label' => trim(($selectedEmployer->employerNameTh ?: $selectedEmployer->employerNameEn) . ($selectedEmployer->name_suffix ? ' ' . $selectedEmployer->name_suffix : '')), 'sub' => $selectedEmployer->employerNameEn && $selectedEmployer->employerNameEn !== $selectedEmployer->employerNameTh ? $selectedEmployer->employerNameEn : ''] : null),
+                                    selected: @js($selectedEmployer ? ['id' => $selectedEmployer->id, 'label' => (string) $selectedEmployer->display_name, 'sub' => $selectedEmployer->employerNameEn && $selectedEmployer->employerNameEn !== $selectedEmployer->employerNameTh ? $selectedEmployer->employerNameEn : ''] : null),
                                  })" @click.outside="open = false" @keydown.escape="open = false">
                                 <input type="hidden" name="employer_id" :value="selected ? selected.id : ''">
 

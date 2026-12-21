@@ -63,7 +63,7 @@ class ChatFollowup
             }
             $e = $employers[$p->employer_id] ?? null;
 
-            return $p->employeeNameEn.($e ? ' ('.($e->employerNameTh ?: $e->employerNameEn).')' : '');
+            return $p->employeeNameEn.($e ? ' ('.($e->display_name).')' : '');
         };
         $out = [];
         $notFound = 0;

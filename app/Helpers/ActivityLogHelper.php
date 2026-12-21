@@ -178,7 +178,7 @@ class ActivityLogHelper
 
         return match ($class) {
             'Employee'  => $subject->employeeNameEn ?: $subject->employeeNameTh,
-            'Employer'  => $subject->employerNameTh ?: $subject->employerNameEn,
+            'Employer'  => $subject->display_name,
             'User'      => $subject->name,
             'JobTicket' => $subject->title ?? null,
             'Agent'     => $subject->agentNameEn ?? null,

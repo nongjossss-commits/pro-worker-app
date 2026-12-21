@@ -669,7 +669,7 @@ class FinancialHubController extends Controller
             $seenEmployerIds[$order->employer->id] = true;
             $results[] = [
                 'id' => $order->employer->id,
-                'label' => $order->employer->employerNameTh ?: $order->employer->employerNameEn ?: '-',
+                'label' => $order->employer->display_name ?: '-',
                 'sub_label' => ($order->employer->employerNameEn && $order->employer->employerNameEn !== $order->employer->employerNameTh) ? $order->employer->employerNameEn : '',
                 'group' => __('นายจ้าง'),
             ];
@@ -712,7 +712,7 @@ class FinancialHubController extends Controller
         foreach ($employers as $er) {
             $results[] = [
                 'id' => $er->id,
-                'label' => $er->employerNameTh ?: $er->employerNameEn ?: '-',
+                'label' => $er->display_name ?: '-',
                 'sub_label' => ($er->employerNameEn && $er->employerNameEn !== $er->employerNameTh) ? $er->employerNameEn : '',
                 'group' => __('นายจ้าง'),
             ];
@@ -1226,7 +1226,7 @@ class FinancialHubController extends Controller
         return response()->json([
             'items' => $rows->take($perPage)->map(fn ($er) => [
                 'id' => $er->id,
-                'label' => trim(($er->employerNameTh ?: $er->employerNameEn ?: '-') . ($er->name_suffix ? ' ' . $er->name_suffix : '')),
+                'label' => $er->display_name ?: '-',
                 'sub' => collect([
                     $er->employerNameEn && $er->employerNameEn !== $er->employerNameTh ? $er->employerNameEn : null,
                     $er->employerId ? __('ID') . ' ' . $er->employerId : null,

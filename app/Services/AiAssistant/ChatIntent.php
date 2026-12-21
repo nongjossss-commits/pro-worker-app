@@ -34,7 +34,7 @@ class ChatIntent
                 'files' => collect($in->files)->pluck('name')->take(30)->values()->all(),
                 'choices' => ChatIntake::actionChoices($u, $in->files ?? []),
                 'employers' => Employer::query()->orderBy('employerNameTh')->limit(300)->get(['employerNameTh', 'employerNameEn'])
-                    ->map(fn ($e) => $e->employerNameTh ?: $e->employerNameEn)->filter()->values()->all(),
+                    ->map(fn ($e) => $e->display_name)->filter()->values()->all(),
                 'state' => array_diff_key($in->state ?? [], array_flip(['auto', 'employer_choices', 'ai_question'])),
             ],
         ]]);

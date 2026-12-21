@@ -309,7 +309,7 @@ class WorkflowHandoffController extends Controller
         }
 
         if ($choice === null || $choice === '') {
-            throw new WorkflowHandoffException(__('Choose a card for :name', ['name' => $employer->employerNameTh ?: $employer->employerNameEn]));
+            throw new WorkflowHandoffException(__('Choose a card for :name', ['name' => $employer->display_name]));
         }
         if ($choice === 'new') {
             return ProductionOrder::create([

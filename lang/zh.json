@@ -3372,5 +3372,7 @@
     "Got it — I kept :n file(s) and have not done anything with them yet: :names": "已收到 :n 个文件，尚未做任何处理：:names",
     "They stay here for :h hours. Just type what you want, e.g. \"what is wrong in this picture?\" or \"create employees from the files I sent\".": "文件会保留 :h 小时。直接输入你想做的事，例如“这张图哪里有错？”或“用我发的文件创建员工”。",
     "more rows": "还有更多行",
-    "This file could not be read": "无法读取此文件"
+    "This file could not be read": "无法读取此文件",
+    "Type to search, then choose…": "输入搜索，然后选择…",
+    "No match": "没有匹配项"
 }
