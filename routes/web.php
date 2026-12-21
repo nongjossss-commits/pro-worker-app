@@ -1089,5 +1089,19 @@ Route::middleware(['auth', 'can:use-ai-assistant', 'permission:edit-employees'])
     Route::delete('/knowledge/{knowledge}', [$c, 'destroyKnowledge'])->whereNumber('knowledge')->name('knowledge.destroy');
 });
 
+// ผู้ช่วย AI — สมุดคู่มือเอกสาร: คนสอน AI ทีละแบบเอกสาร (กรอบไฮไลต์ + คำอธิบาย + ช่วงที่ใช้ได้) (2026-12-21)
+Route::middleware(['auth', 'can:use-ai-assistant', 'permission:edit-employees'])->prefix('ai-guides')->name('ai-guides.')->group(function () {
+    $c = \App\Http\Controllers\AiDocGuideController::class;
+    Route::get('/', [$c, 'index'])->name('index');
+    Route::post('/', [$c, 'store'])->name('store');
+    Route::get('/{guide}', [$c, 'edit'])->whereNumber('guide')->name('edit');
+    Route::put('/{guide}', [$c, 'update'])->whereNumber('guide')->name('update');
+    Route::delete('/{guide}', [$c, 'destroy'])->whereNumber('guide')->name('destroy');
+    Route::post('/{guide}/pages', [$c, 'addPage'])->whereNumber('guide')->middleware('throttle:120,1')->name('page.add');
+    Route::get('/{guide}/pages/{page}/image', [$c, 'pageImage'])->whereNumber(['guide', 'page'])->name('page.image');
+    Route::delete('/{guide}/pages/{page}', [$c, 'deletePage'])->whereNumber(['guide', 'page'])->name('page.delete');
+    Route::put('/{guide}/pages/{page}/marks', [$c, 'saveMarks'])->whereNumber(['guide', 'page'])->name('page.marks');
+});
+
 require __DIR__.'/auth.php';
 require __DIR__.'/labor.php';

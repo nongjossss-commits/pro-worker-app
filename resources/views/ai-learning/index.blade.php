@@ -12,6 +12,7 @@
         <h2 class="mb-0"><i class="bi bi-patch-question"></i> {{ __('The AI wants to ask') }}</h2>
         <div class="d-flex gap-2">
             <a href="{{ route('ai-docs.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-inboxes"></i> {{ __('AI document hub') }}</a>
+            <a href="{{ route('ai-guides.index') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-journal-bookmark"></i> {{ __('AI document handbook') }}</a>
             <form method="POST" action="{{ route('ai-learning.run') }}">@csrf
                 <button class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-repeat"></i> {{ __('Review usage now') }}</button></form>
         </div>
