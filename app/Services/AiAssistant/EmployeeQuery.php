@@ -82,7 +82,33 @@ class EmployeeQuery
         $doc = isset($in['doc']) && isset(self::DOCS[$in['doc']]) ? $in['doc'] : null;
         $within = isset($in['within_days']) && is_numeric($in['within_days']) ? max(0, min(3650, (int) $in['within_days'])) : null;
 
+        // นัดในปฏิทินนัดหมายรวม (ทุกเมนู: มติลงทะเบียน มติต่ออายุ Workflow) — เมื่อไม่ได้ระบุแท็บมติ (2026-12-21)
+        // เดิม appointment_on ที่ไม่มีแท็บถูกทิ้งเงียบๆ → ได้ลูกจ้างทั้งหมด (AI ตอบ 4,145 คน) · วันที่อ่านไม่ออก = ไม่มีใคร ไม่ใช่ทุกคน
+        [$calFrom, $calTo, $calBad] = [null, null, null];
+        if (! (isset($in['resolution_tab']) && is_numeric($in['resolution_tab']))) {
+            if (! empty($in['appointment_on'])) {
+                $calFrom = $calTo = \App\Support\ThaiDate::parse((string) $in['appointment_on']);
+                $calBad = $calFrom ? null : true;
+            } elseif (! empty($in['appointment_from']) || ! empty($in['appointment_to'])) {
+                $calFrom = \App\Support\ThaiDate::parse((string) ($in['appointment_from'] ?? $in['appointment_to']));
+                $calTo = \App\Support\ThaiDate::parse((string) ($in['appointment_to'] ?? $in['appointment_from']));
+                $calBad = ($calFrom && $calTo) ? null : true;
+            } elseif (isset($in['appointment_within_days']) && is_numeric($in['appointment_within_days'])) {
+                $calFrom = now()->toDateString();
+                $calTo = now()->addDays(max(0, min(365, (int) $in['appointment_within_days'])))->toDateString();
+            }
+            if ($calFrom && $calTo && $calFrom > $calTo) {
+                [$calFrom, $calTo] = [$calTo, $calFrom];
+            }
+            if ($calBad) {
+                [$calFrom, $calTo] = [null, null];
+            }
+        }
+
         return array_filter([
+            'appointment_from' => $calFrom,
+            'appointment_to' => $calTo,
+            'appointment_bad_date' => $calBad,
             'q' => trim((string) ($in['q'] ?? '')) ?: null,
             'employer_id' => isset($in['employer_id']) && is_numeric($in['employer_id']) ? (int) $in['employer_id'] : null,
             'employer' => trim((string) ($in['employer'] ?? '')) ?: null,
@@ -168,9 +194,23 @@ class EmployeeQuery
             }
         }
 
+        // นัดในปฏิทินรวม: คนเดียวกับที่ปฏิทินนัดหมายรวมแสดง (App\Services\AppointmentFeed) — 2026-12-21
+        if (! empty($f['appointment_bad_date'])) {
+            return $q->whereRaw('1 = 0');
+        }
+        $calendar = ! empty($f['appointment_from']) && ! empty($f['appointment_to']);
+        if ($calendar) {
+            $ids = \App\Services\AppointmentFeed::items(Carbon::parse($f['appointment_from']), Carbon::parse($f['appointment_to']))
+                ->pluck('employee_id')->filter()->unique()->values()->all();
+            $q->whereIn('employees.id', $ids ?: [0]);
+        }
+
         // ค่าเริ่มต้นเหมือนเมนูข้อมูลลูกจ้าง: ไม่รวมคนที่แจ้งออก / ถูกยกเลิกในมติลงทะเบียน
+        // (นัดในปฏิทินรวม: ใครที่ปฏิทินแสดงก็นับ เช่น คนแจ้งออกที่มีนัดแจ้งเข้าใน Workflow)
         // (ค้นในมติ: ไม่ตัดคนที่ถูกยกเลิกในมติ เพราะสถานะของมติบอกอยู่แล้ว — ตัดเฉพาะคนแจ้งออก)
-        if (! empty($f['resolution_tab']) && empty($f['include_inactive'])) {
+        if ($calendar) {
+            // ไม่ตัดใคร
+        } elseif (! empty($f['resolution_tab']) && empty($f['include_inactive'])) {
             $q->whereNull('terminated_at');
         } elseif (empty($f['include_inactive'])) {
             $q->whereNull('terminated_at')
@@ -320,6 +360,13 @@ class EmployeeQuery
             if (! empty($f['billed'])) {
                 $p[] = $f['billed'] === 'yes' ? 'นายจ้างวางบิลในแท็บนี้แล้ว' : 'นายจ้างยังไม่ได้วางบิลในแท็บนี้';
             }
+        }
+        if (! empty($f['appointment_bad_date'])) {
+            $p[] = 'วันที่นัดอ่านไม่ออก (ระบุเป็น วัน/เดือน/ปี)';
+        } elseif (! empty($f['appointment_from'])) {
+            $a = Carbon::parse($f['appointment_from'])->format('d/m/Y');
+            $b = Carbon::parse($f['appointment_to'])->format('d/m/Y');
+            $p[] = 'มีนัดในปฏิทินนัดหมายรวม (ทุกเมนู) '.($a === $b ? 'วันที่ '.$a : "ระหว่าง {$a} – {$b}");
         }
         if (! empty($f['missing_field'])) {
             $p[] = 'ยังไม่ได้กรอก'.self::FIELDS[$f['missing_field']][1];

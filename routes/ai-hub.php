@@ -16,6 +16,7 @@ Route::get('/requests/{aiRequest}/find', [AiHubController::class, 'find'])->wher
 Route::get('/requests/{aiRequest}/employers', [AiHubController::class, 'employers'])->whereNumber('aiRequest')->name('employers');
 Route::get('/requests/{aiRequest}/resolutions', [AiHubController::class, 'resolutions'])->whereNumber('aiRequest')->name('resolutions');
 Route::get('/requests/{aiRequest}/workflow', [AiHubController::class, 'workflow'])->whereNumber('aiRequest')->name('workflow');
+Route::get('/requests/{aiRequest}/appointments', [AiHubController::class, 'appointments'])->whereNumber('aiRequest')->name('appointments');   // ปฏิทินนัดหมายรวม (2026-12-21)
 // ลิงก์พาไปเมนู / ลูกจ้างอยู่ในงานไหน (2026-12-17)
 Route::get('/requests/{aiRequest}/menus', [AiHubController::class, 'menus'])->whereNumber('aiRequest')->name('menus');
 Route::get('/requests/{aiRequest}/whereis', [AiHubController::class, 'whereis'])->whereNumber('aiRequest')->name('whereis');

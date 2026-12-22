@@ -31,20 +31,7 @@ class AppointmentReminderController extends Controller
      */
     private function stillInTab($query, string $type): void
     {
-        $query->where(function ($w) use ($type) {
-            $w->where(function ($p) use ($type) {
-                $p->whereColumn('employees.resolution_tab_id', 'employee_appointments.resolution_tab_id');
-                if ($type === 'renewal') {
-                    $p->whereIn('employees.status', ['renewal_pending', 'renewal_completed']);
-                }
-            });
-            if ($type === 'renewal') {
-                $w->orWhereExists(fn ($l) => $l->from('employee_renewal_links')
-                    ->whereColumn('employee_renewal_links.employee_id', 'employees.id')
-                    ->whereColumn('employee_renewal_links.resolution_tab_id', 'employee_appointments.resolution_tab_id')
-                    ->whereIn('employee_renewal_links.status', ['renewal_pending', 'renewal_completed']));
-            }
-        });
+        \App\Services\AppointmentFeed::stillInTab($query, $type);   // moved there 2026-12-21 (shared with the AI)
     }
 
     public function calendarData(Request $request)
@@ -111,92 +98,8 @@ class AppointmentReminderController extends Controller
         $request->validate(['date' => 'required|date']);
         $date = Carbon::parse($request->date);
 
-        $items = collect();
-
-        foreach (['registration' => 'มติลงทะเบียน', 'renewal' => 'มติต่ออายุ'] as $type => $label) {
-            // Same join as calendarData() — also covers dual-listed
-            // employees, and employees.* is aliased over by
-            // employee_appointments' own columns (including
-            // resolution_tab_id) so the link below points at the exact
-            // tab this appointment belongs to, not necessarily the
-            // employee's home tab.
-            $query = Employee::query()
-                ->join('employee_appointments', 'employee_appointments.employee_id', '=', 'employees.id')
-                ->join('resolution_tabs', 'resolution_tabs.id', '=', 'employee_appointments.resolution_tab_id')
-                ->where('resolution_tabs.type', $type);
-            $this->stillInTab($query, $type);
-            if (auth()->user()->can('manage-tickets')) {
-                $query->withoutGlobalScope('employerTenancy');
-            }
-
-            $query->select(
-                    'employees.*',
-                    'employee_appointments.resolution_tab_id as resolution_tab_id',
-                    'employee_appointments.appointment_date as appointment_date',
-                    'employee_appointments.appointment_location as appointment_location',
-                    'employee_appointments.appointment_completed_at as appointment_completed_at'
-                )
-                ->whereDate('employee_appointments.appointment_date', $date)
-                ->whereNull('employee_appointments.appointment_completed_at')
-                ->with(['employer', 'resolutionTab'])
-                ->orderBy('employee_appointments.appointment_date')
-                ->get()
-                ->each(function ($employee) use (&$items, $type, $label) {
-                    $items->push((object) [
-                        'source' => $type,
-                        'source_label' => $label,
-                        'employee_id' => $employee->id,
-                        'employer_id' => $employee->employer_id,
-                        'name_th' => $employee->employeeNameTh,
-                        'name_en' => $employee->employeeNameEn,
-                        'title_th' => $employee->employeeTitleTh,
-                        'title_en' => $employee->employeeTitleEn,
-                        'passport' => $employee->employeePassport,
-                        'photo_url' => $employee->photo_url,
-                        'company' => $employee->employer->employerNameTh ?? '-',
-                        'appointment_date' => $employee->appointment_date,
-                        'appointment_location' => $employee->appointment_location,
-                        'share_context' => 'tab:' . $employee->resolution_tab_id,
-                        'resolution_tab_id' => $employee->resolution_tab_id,
-                        'link' => route($type === 'registration' ? 'production.registration.index' : 'production.renewal.index', ['resolutionTab' => $employee->resolution_tab_id]),
-                    ]);
-                });
-        }
-
-        $workflowItemsQuery = ProductionItem::whereDate('appointment_date', $date)
-            ->where('status', '!=', 'cancelled')
-            ->whereNull('appointment_completed_at');
-
-        if (!auth()->user()->can('manage-tickets')) {
-            $workflowItemsQuery->visibleToUser();
-        }
-
-        $workflowItemsQuery
-            ->with(['employee', 'order.employer'])
-            ->get()
-            ->each(function ($item) use (&$items) {
-                $employee = $item->employee;
-                $items->push((object) [
-                    'source' => 'workflow',
-                    'source_label' => 'Workflow',
-                    'employee_id' => $employee->id ?? null,
-                    'employer_id' => $item->order->employer_id ?? null,
-                    'name_th' => $employee->employeeNameTh ?? null,
-                    'name_en' => $employee->employeeNameEn ?? null,
-                    'title_th' => $employee->employeeTitleTh ?? null,
-                    'title_en' => $employee->employeeTitleEn ?? null,
-                    'passport' => $employee->employeePassport ?? null,
-                    'photo_url' => $employee->photo_url ?? null,
-                    'company' => $item->order->employer->employerNameTh ?? '-',
-                    'appointment_date' => $item->appointment_date,
-                    'appointment_location' => $item->appointment_location,
-                    'share_context' => 'item:' . $item->id,
-                    'item_id' => $item->id,
-                    'link' => route('workflow.index'),
-                ]);
-            });
-
-        $items = $items->sortBy('appointment_date')->values();
+        // one source shared with the AI assistant (2026-12-21) — App\Services\AppointmentFeed
+        $items = \App\Services\AppointmentFeed::items($date, $date);
 
         $html = view('partials.appointment_reminder.day_list', compact('items'))->render();
 

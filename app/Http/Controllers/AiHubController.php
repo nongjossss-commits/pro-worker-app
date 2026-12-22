@@ -112,7 +112,7 @@ class AiHubController extends Controller
         }
         $byEmployer = (clone $base)->reorder()->selectRaw('employer_id, count(*) as n')->groupBy('employer_id')
             ->orderByDesc('n')->limit(50)->get();
-        $names = Employer::whereIn('id', $byEmployer->pluck('employer_id')->filter())->get(['id', 'employerNameTh', 'employerNameEn'])->keyBy('id');
+        $names = Employer::whereIn('id', $byEmployer->pluck('employer_id')->filter())->get(['id', 'employerNameTh', 'employerNameEn', 'name_suffix'])->keyBy('id');
         $limit = max(1, min(200, (int) $request->query('limit', 50)));
 
         return response()->json([
@@ -121,12 +121,97 @@ class AiHubController extends Controller
             'total' => $total,
             'by_employer' => $byEmployer->map(fn ($r) => [
                 'employer_id' => $r->employer_id,
-                'employer' => $names[$r->employer_id]->employerNameTh ?? $names[$r->employer_id]->employerNameEn ?? '(ไม่มีนายจ้าง)',
+                'employer' => isset($names[$r->employer_id]) ? $names[$r->employer_id]->display_name : '(ไม่มีนายจ้าง)',
                 'count' => (int) $r->n,
             ])->values(),
             'rows' => $base->limit($limit)->get()->map(fn (Employee $e) => EmployeeQuery::row($e, $f['doc'] ?? null, $f))->values(),
             'rows_shown' => min($limit, $total),
         ] + $match);
+    }
+
+    /**
+     * นัดหมายรวมทุกเมนู (ปฏิทินนัดหมายรวม) — 2026-12-21
+     * แหล่งเดียวกับป๊อปอัปปฏิทิน (App\Services\AppointmentFeed) → ตัวเลขตรงหน้าจอเสมอ
+     * on / from / to (วันที่แบบไหนก็ได้ · ไม่ใส่ = วันนี้) · employer · source (registration|renewal|workflow) · q (ชื่อ/พาสปอร์ต)
+     */
+    public function appointments(Request $request, AiRequest $aiRequest): JsonResponse
+    {
+        $user = $this->asAsker($aiRequest);
+        if (! $user->can('edit-employees')) {
+            return $this->noRight('ดูปฏิทินนัดหมาย');
+        }
+        $on = $request->query('on');
+        $from = \App\Support\ThaiDate::parse((string) ($request->query('from') ?? $on ?? ''));
+        $to = \App\Support\ThaiDate::parse((string) ($request->query('to') ?? $on ?? $request->query('from') ?? ''));
+        if (($on || $request->query('from') || $request->query('to')) && (! $from || ! $to)) {
+            return response()->json(['error' => 'อ่านวันที่นัดไม่ออก — ส่งเป็น YYYY-MM-DD หรือ วัน/เดือน/ปี']);
+        }
+        $from ??= now()->toDateString();
+        $to ??= $from;
+        if ($from > $to) {
+            [$from, $to] = [$to, $from];
+        }
+        if (\Carbon\Carbon::parse($from)->diffInDays(\Carbon\Carbon::parse($to)) > 92) {
+            return response()->json(['error' => 'ช่วงวันที่ยาวเกิน 3 เดือน — ถามเป็นช่วงสั้นลง']);
+        }
+        $items = \App\Services\AppointmentFeed::items(\Carbon\Carbon::parse($from), \Carbon\Carbon::parse($to));
+        $source = in_array($request->query('source'), ['registration', 'renewal', 'workflow'], true) ? $request->query('source') : null;
+        if ($source) {
+            $items = $items->where('source', $source)->values();
+        }
+        $emp = trim((string) $request->query('employer'));
+        $empMatch = [];
+        if ($emp !== '') {
+            $ranked = NameMatch::employers($emp, 5);
+            $sure = NameMatch::sure($ranked);
+            if ($sure) {
+                $items = $items->where('employer_id', $sure['id'])->values();
+                $empMatch = ['employer_matched' => $sure['name'] ?? $emp, 'employer_id' => $sure['id']];
+            } else {
+                $needle = mb_strtolower($emp);
+                $items = $items->filter(fn ($i) => str_contains(mb_strtolower($i->employer_display.' '.$i->company), $needle))->values();
+                if ($items->isEmpty() && $ranked) {
+                    $empMatch = ['employer_suggestions' => array_column($ranked, 'name')];
+                }
+            }
+        }
+        $q = trim((string) $request->query('q'));
+        if ($q !== '') {
+            $needle = mb_strtolower($q);
+            $items = $items->filter(fn ($i) => str_contains(mb_strtolower(implode(' ', [$i->name_en, $i->name_th, $i->passport])), $needle))->values();
+        }
+
+        $fmt = fn ($d) => \Carbon\Carbon::parse($d)->format('d/m/Y');
+        $range = $from === $to ? $fmt($from) : $fmt($from).' – '.$fmt($to);
+        $byEmployer = $items->groupBy(fn ($i) => $i->employer_display)->map(fn ($g, $name) => [
+            'employer' => $name, 'count' => $g->count(),
+            'by_menu' => $g->groupBy('source_label')->map->count()->all(),
+        ])->sortByDesc('count')->values();
+        $limit = max(1, min(300, (int) $request->query('limit', 200)));
+
+        return response()->json([
+            'description' => 'นัดหมายในปฏิทินนัดหมายรวม (ทุกเมนู: มติลงทะเบียน มติต่ออายุ Workflow) วันที่ '.$range
+                .($source ? ' · เฉพาะ '.\App\Services\AppointmentFeed::LABELS[$source] : '')
+                .($emp !== '' ? ' · นายจ้าง "'.$emp.'"' : '').($q !== '' ? ' · ค้นหา "'.$q.'"' : ''),
+            'from' => $from, 'to' => $to,
+            'total' => $items->count(),
+            'people' => $items->pluck('employee_id')->filter()->unique()->count(),
+            'employers' => $byEmployer->count(),
+            'by_employer' => $byEmployer,
+            'by_menu' => $items->groupBy('source_label')->map->count()->all(),
+            'by_day' => $from === $to ? null : $items->groupBy(fn ($i) => \Carbon\Carbon::parse($i->appointment_date)->format('d/m/Y'))->map->count()->all(),
+            'rows' => $items->take($limit)->map(fn ($i) => [
+                'name' => trim(($i->title_en ? $i->title_en.' ' : '').($i->name_en ?: $i->name_th ?: '-')),
+                'employer' => $i->employer_display,
+                'menu' => $i->source_label.($i->work ? ' · '.$i->work : ''),
+                'at' => \Carbon\Carbon::parse($i->appointment_date)->format('d/m/Y H:i'),
+                'place' => (string) ($i->appointment_location ?? ''),
+                'passport' => (string) ($i->passport ?? ''),
+            ])->values(),
+            'rows_shown' => min($limit, $items->count()),
+            // ใช้กับปุ่มส่งออก/ดาวน์โหลดในแชท (EmployeeQuery: นัดในปฏิทินรวม)
+            'export_filters' => array_filter(['appointment_from' => $from, 'appointment_to' => $to, 'employer_id' => $empMatch['employer_id'] ?? null]),
+        ] + $empMatch);
     }
 
     /** "ค้นหาแล้วไม่เจอ" — หาให้ทุกสถานะ แล้วบอกว่าทำไมไม่ขึ้นในเมนูปกติ */

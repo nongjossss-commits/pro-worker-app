@@ -7,6 +7,22 @@
 
 ---
 
+## 2026-12-22
+
+### ผู้ช่วย AI: คำถามนัดหมายนับจากปฏิทินนัดหมายรวม (ทุกเมนู)
+- **ปัญหา (เจ้าของ):** "นัดวันที่ 25 ธันวาคม มีกี่ราย นายจ้างไหนบ้าง" — AI ตอบ 4,145 คน (ทั้งโปรแกรม) / 0 คน / 2 คน (ดูแค่ Workflow) ทั้งที่ปฏิทินรวมมี 5 · พอแนบรูปหน้าจอก็อ่านชื่อ/นายจ้างผิดและยืนยันคำตอบผิดซ้ำ
+- **สาเหตุ:** ไม่มีเครื่องมือ "ปฏิทินรวม" ให้ AI มีแต่ employees / workflow / resolutions (เห็นทีละเมนู) · `EmployeeQuery` ทิ้ง `appointment_on` ที่ไม่มีแท็บมติแบบเงียบๆ → ได้ลูกจ้างทั้งหมด · โมเดลเล็กนับ/สรุปเอง
+- **สิ่งที่ทำ:**
+  - `App\Services\AppointmentFeed` — รายการนัดของปฏิทินรวม (ย้ายกฎเดิมจาก `AppointmentReminderController::appointmentsByDate` + `stillInTab` มาไว้ที่เดียว) ป๊อปอัปปฏิทินและ AI ใช้แหล่งเดียวกัน
+  - ทาง AI ใหม่ `GET /ai-hub/requests/{id}/appointments` (on/from/to วันที่แบบไหนก็ได้, employer, source, q) → total, people, by_employer (+ by_menu), by_menu, by_day, rows, export_filters · สิทธิ์ edit-employees (เหมือนปฏิทิน) · ช่วงไม่เกิน 3 เดือน
+  - `EmployeeQuery`: appointment_on / appointment_from–to / appointment_within_days ที่ไม่มีแท็บมติ = คนที่มีนัดในปฏิทินรวม · วันที่อ่านไม่ออก = ไม่มีใคร (ไม่ใช่ทุกคน) · ปุ่มส่งออกในแชทใช้ตัวกรองนี้
+  - `App\Support\ThaiDate::parse` — 2026-12-25 / 25/12/2569 / 25 ธันวาคม 2026 / 25 ธ.ค. 69 / Dec 25, 2026
+  - ทาง employees ของ AI: ชื่อนายจ้างใน by_employer มีชื่อต่อท้าย
+  - **AI Team Hub** (`app/Services/ProWorker/AppointmentAnswer.php` ใหม่ + `AssistantBrain`): ถามนัด + วันที่ (วันนี้/พรุ่งนี้/มะรืน/สัปดาห์นี้-หน้า/เดือนนี้-หน้า/N วัน/วันที่ระบุ/ช่วง) → ดึงปฏิทินรวมแล้วตอบจากตัวเลขจริงทันที ไม่ผ่านโมเดล · ถามต่อ (เฉพาะเมนู/นายจ้าง/Excel/"ไม่ครบ ดูใหม่") ใช้วันเดิม · เครื่องมือ `appointments` ในคำสั่งโมเดล + กฎห้ามนับนัดจาก workflow/employees และห้ามเชื่อการอ่านรูปหน้าจอ
+- **ไฟล์หลัก:** `AppointmentFeed`, `ThaiDate`, `AppointmentReminderController`, `AiHubController`, `routes/ai-hub.php`, `EmployeeQuery`, คู่มือ user_management ×4, `tests/Feature/AiAppointmentsTest.php` · Hub: `AppointmentAnswer.php`, `AssistantBrain.php`
+- **ผลกระทบ:** ไม่มี migration · ป๊อปอัปปฏิทินแสดงเหมือนเดิม (โค้ดย้ายที่ — test ปฏิทินเดิมผ่านทั้งหมด) · ต้องอัปเดตทั้ง Pro Worker (เว็บจริง) และ AI Team Hub
+- **ยังไม่ได้ทดสอบ:** ถามจริงผ่านเครื่อง AI กับข้อมูลจริงของเว็บจริง
+
 ## 2026-12-21
 
 ### ประวัติงานที่เสร็จสิ้น (Workflow / มติลงทะเบียน / มติต่ออายุ): รวมทีมข้ามวัน-ข้ามเดือน
