@@ -2327,48 +2327,64 @@ class WorkflowController extends Controller
 
             $employeeData['status'] = 'onboarding';
 
-            // Create Employee
-            $employee = Employee::create($employeeData);
+            // Create Employee + files + job card as ONE unit (2026-12-22): before, the row was saved first
+            // and the files / card afterwards — a failure in between left a half-saved employee, the
+            // screen said "error", staff pressed again → a 2nd / 3rd copy (owner's report, SEIN MYNT ×3).
+            $storedFiles = [];
+            try {
+                $employee = \Illuminate\Support\Facades\DB::transaction(function () use ($employeeData, $request, $order, &$storedFiles) {
+                    // Create Employee
+                    $employee = Employee::create($employeeData);
 
-            // File Uploads
-            $fileFields = [
-                'employeePhoto', 'insurance_document_path','insurance_document_path_private', 'medical_certificate_path',
-                'employee_doc_1', 'employee_doc_2', 'employee_doc_3', 'employee_doc_4',
-                'employee_doc_5', 'employee_doc_6', 'employee_doc_7', 'employee_doc_8',
-                'employee_doc_9', 'employee_doc_10', 'employee_doc_11', 'employee_doc_12',
-                'employee_doc_13', 'employee_doc_14', 'employee_doc_15', 'employee_doc_16',
-                'employee_doc_17', 'employee_doc_18'
-            ];
+                    // File Uploads
+                    $fileFields = [
+                        'employeePhoto', 'insurance_document_path','insurance_document_path_private', 'medical_certificate_path',
+                        'employee_doc_1', 'employee_doc_2', 'employee_doc_3', 'employee_doc_4',
+                        'employee_doc_5', 'employee_doc_6', 'employee_doc_7', 'employee_doc_8',
+                        'employee_doc_9', 'employee_doc_10', 'employee_doc_11', 'employee_doc_12',
+                        'employee_doc_13', 'employee_doc_14', 'employee_doc_15', 'employee_doc_16',
+                        'employee_doc_17', 'employee_doc_18'
+                    ];
 
-            $filesToUpdate = [];
-            foreach ($fileFields as $field) {
-                if ($request->hasFile($field)) {
-                    $file = $request->file($field);
-                    $filename = \Illuminate\Support\Str::random(20) . '.' . $file->getClientOriginalExtension();
-                    $path = $file->storeAs("employee_files/{$employee->employer_id}", $filename, 'public');
-                    $filesToUpdate[$field] = $path;
+                    $filesToUpdate = [];
+                    foreach ($fileFields as $field) {
+                        if ($request->hasFile($field)) {
+                            $file = $request->file($field);
+                            $filename = \Illuminate\Support\Str::random(20) . '.' . $file->getClientOriginalExtension();
+                            $path = $file->storeAs("employee_files/{$employee->employer_id}", $filename, 'public');
+                            $filesToUpdate[$field] = $path;
+                        }
+                    }
+
+                    // Social-security / hospital document slots of the same form → the
+                    // insurance_document_path column (never saved before, 2026-11-03).
+                    $insuranceSlot = \App\Http\Controllers\EmployeeController::newEmployeeInsuranceSlot($request);
+                    if ($insuranceSlot && empty($filesToUpdate['insurance_document_path'])) {
+                        $file = $request->file($insuranceSlot);
+                        $filesToUpdate['insurance_document_path'] = $file->storeAs("employee_files/{$employee->employer_id}", \Illuminate\Support\Str::random(20) . '.' . $file->getClientOriginalExtension(), 'public');
+                    }
+
+                    $storedFiles = array_values($filesToUpdate);   // removed again if anything below fails
+                    if (!empty($filesToUpdate)) {
+                        $employee->update($filesToUpdate);
+                    }
+
+                    // Add to ProductionItem
+                    ProductionItem::create([
+                        'production_order_id' => $order->id,
+                        'employee_id' => $employee->id,
+                        'group_name' => $request->group_name ?? null,
+                        'status' => 'pending'
+                    ]);
+
+                    return $employee;
+                });
+            } catch (\Throwable $e) {
+                foreach ($storedFiles as $p) {
+                    \Illuminate\Support\Facades\Storage::disk('public')->delete($p);
                 }
+                throw $e;
             }
-
-            // Social-security / hospital document slots of the same form → the
-            // insurance_document_path column (never saved before, 2026-11-03).
-            $insuranceSlot = \App\Http\Controllers\EmployeeController::newEmployeeInsuranceSlot($request);
-            if ($insuranceSlot && empty($filesToUpdate['insurance_document_path'])) {
-                $file = $request->file($insuranceSlot);
-                $filesToUpdate['insurance_document_path'] = $file->storeAs("employee_files/{$employee->employer_id}", \Illuminate\Support\Str::random(20) . '.' . $file->getClientOriginalExtension(), 'public');
-            }
-
-            if (!empty($filesToUpdate)) {
-                $employee->update($filesToUpdate);
-            }
-
-            // Add to ProductionItem
-            ProductionItem::create([
-                'production_order_id' => $order->id,
-                'employee_id' => $employee->id,
-                'group_name' => $request->group_name ?? null,
-                'status' => 'pending'
-            ]);
         }
 
         $slug = $order->workType->slug ?? ($request->work_type_id ? WorkType::find($request->work_type_id)->slug : 'notify_in');

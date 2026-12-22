@@ -229,7 +229,8 @@ class AiDocTest extends TestCase
     {
         $u = $this->staff();
         $emp = Employer::factory()->create();
-        Employee::factory()->create(['employer_id' => $emp->id, 'employeePassport' => 'MG943954', 'employeeNameEn' => 'OLD ONE']);
+        // created long ago (a person saved a few minutes earlier is "already saved", not a duplicate to confirm — EmployeeCreateGuard)
+        Employee::factory()->create(['employer_id' => $emp->id, 'employeePassport' => 'MG943954', 'employeeNameEn' => 'OLD ONE', 'created_at' => now()->subDay()]);
         $job = $this->readyJob($u, $emp);
         $fields = DocDraft::build($job->result['files'][0])['fields'];
         $file = '1. Mr__NAING_LIN_HTUT_1234.pdf';
@@ -297,6 +298,7 @@ class AiDocTest extends TestCase
         $this->assertSame('workflow', $job->fresh()->approvals['1. Mr__NAING_LIN_HTUT_1234.pdf']['destination']);
 
         $tab = \App\Models\ResolutionTab::create(['name' => 'มติ ทดสอบ', 'type' => 'registration', 'slug' => 'reg-ai']);
+        $this->travel(11)->minutes();   // same documents again later (within 10 minutes it is "already saved" — EmployeeCreateGuard)
         $job2 = $this->readyJob($u, $emp);
         $post['fields']['employeePassport'] = 'MG000002';
         $res = $this->actingAs($u)->postJson(route('ai-docs.confirm', $job2), $post + ['destination' => 'registration', 'tab_id' => $tab->id])->assertOk()->json();

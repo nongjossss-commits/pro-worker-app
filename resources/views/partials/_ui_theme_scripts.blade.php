@@ -154,6 +154,34 @@
         });
     }, true);
 
+    // <form data-submit-once> — saving forms that create records (employees…): a second press while the
+    // first save is still on its way is ignored, and the buttons show "saving" (2026-12-22, duplicate
+    // employees from double clicks / slow internet). Runs after data-confirm / the duplicate check
+    // (they cancel the first event and submit again). Buttons come back after 20 s or on Back.
+    document.addEventListener('submit', function (e) {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-submit-once') || e.defaultPrevented) return;
+        if (form.dataset.submitting === '1') { e.preventDefault(); return; }
+        form.dataset.submitting = '1';
+        const buttons = Array.from(form.querySelectorAll('button[type="submit"], input[type="submit"]'))
+            .concat(form.id ? Array.from(document.querySelectorAll('button[type="submit"][form="' + form.id + '"]')) : []);
+        // disable after this tick so the pressed button's own name/value is still sent
+        setTimeout(function () {
+            buttons.forEach(function (b) {
+                b.dataset.submitOnceHtml = b.innerHTML;
+                b.disabled = true;
+                if (b.tagName === 'BUTTON') b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>' + (window.__savingLabel || '...');
+            });
+        }, 0);
+        const reset = function () {
+            delete form.dataset.submitting;
+            buttons.forEach(function (b) { b.disabled = false; if (b.dataset.submitOnceHtml) { b.innerHTML = b.dataset.submitOnceHtml; delete b.dataset.submitOnceHtml; } });
+        };
+        setTimeout(reset, 20000);
+        window.addEventListener('pageshow', function (ev) { if (ev.persisted) reset(); }, { once: true });
+    });
+    window.__savingLabel = {!! json_encode(__('Saving…')) !!};
+
     // <button|a data-confirm="..."> — ask before the click goes through
     // (keeps the clicked submit button's name/value, e.g. action_issue=1).
     document.addEventListener('click', function (e) {

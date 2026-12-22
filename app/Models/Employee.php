@@ -62,6 +62,9 @@ class Employee extends Model
         static::creating(function ($employee) {
             \App\Services\EmployeeQuotaService::ensureCanCreate();
 
+            // กันสร้างคนเดียวกันซ้ำ (กดซ้ำ / เน็ตช้าแล้วกดใหม่ / บันทึกพร้อมกัน) — ทุกเมนู (2026-12-22)
+            \App\Services\EmployeeCreateGuard::check($employee);
+
             // Auto-apply default "other_doc_N_desc" from SuperAdminSetting
             // ONLY for slots not already set on this employee (preserve any explicit value).
             // After creation, the description sticks — Super Admin must re-press the per-slot
@@ -107,6 +110,7 @@ class Employee extends Model
         // without waiting for the 60-second TTL.
         $bust = fn () => \App\Services\EmployeeQuotaService::forgetCache();
         static::created($bust);
+        static::created(fn ($employee) => \App\Services\EmployeeCreateGuard::release($employee));
         static::updated($bust);
         static::deleted($bust);
         static::restored($bust);

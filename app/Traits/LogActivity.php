@@ -149,6 +149,10 @@ trait LogActivity
                 $attributes['password'] = '********';
             }
             $properties = ['attributes' => $attributes];
+            // จากหน้าไหน / เมนูไหน (2026-12-22 — ไว้ตามหาที่มาของข้อมูลซ้ำ) · ไม่อยู่ใน attributes จึงไม่ขึ้นเป็นรายการแก้ไข
+            if (! app()->runningInConsole() && request()->route()) {
+                $properties['source'] = ['route' => request()->route()->getName(), 'path' => '/'.ltrim(request()->path(), '/'), 'ajax' => request()->ajax()];
+            }
         }
 
         // บันทึกที่มาจากงาน AI ที่คนอนุมัติ — ให้ AI แยกค่าที่ตัวเองเติมออกจากที่คนแก้เอง (AiObserver)

@@ -424,6 +424,16 @@
                                 location.reload();
                             }
                         }
+                    } else if (data.duplicate) {
+                        // already saved (double click / pressed again after an error) — EmployeeCreateGuard
+                        const orderId = (form.querySelector('[name="production_order_id"]') || {}).value;
+                        if (orderId && window.refreshOrderContent && document.getElementById(`order-content-${orderId}`)) {
+                            window.refreshOrderContent(orderId);
+                        }
+                        Swal.fire({ icon: 'info', title: {!! json_encode(__('Already saved')) !!}, text: data.message,
+                            showCancelButton: !!data.employee_url, confirmButtonText: '{{ __("OK") }}',
+                            cancelButtonText: {!! json_encode(__('Open employee')) !!} })
+                            .then(r => { if (r.dismiss === Swal.DismissReason.cancel && data.employee_url) window.open(data.employee_url, '_blank'); });
                     } else {
                         let msg = data.message || '{{ __("Something went wrong.") }}';
                         if (data.errors) {
@@ -434,9 +444,15 @@
                 })
                 .catch(err => {
                     console.error(err);
-                    submitBtn.disabled = false;
-                    submitBtn.innerHTML = originalText;
-                    Swal.fire('{{ __("Error") }}', '{{ __("Network error or server error.") }}', 'error');
+                    // The save may have gone through even though no answer came back (slow internet / server).
+                    // Refresh the card first and tell staff to check — pressing again blindly made 2–3 copies
+                    // (2026-12-22). A 2nd press within 10 minutes is now refused by the server anyway.
+                    const orderId = (form.querySelector('[name="production_order_id"]') || {}).value;
+                    if (orderId && window.refreshOrderContent && document.getElementById(`order-content-${orderId}`)) {
+                        window.refreshOrderContent(orderId);
+                    }
+                    Swal.fire('{{ __("Error") }}', {!! json_encode(__('No answer from the server (slow internet or the server is busy). The employee may already be saved — check the list in this job before pressing save again.')) !!}, 'warning');
+                    setTimeout(() => { submitBtn.disabled = false; submitBtn.innerHTML = originalText; }, 3000);
                 });
         }
     });

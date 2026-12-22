@@ -4555,5 +4555,11 @@
     "AI thought it was": "AI คิดว่าเป็น",
     "AI put it in": "AI ใส่ไว้ที่",
     "People moved it to": "คนย้ายไปที่",
-    "Showing the :shown most recent people — :more older ones are hidden. Choose a month or dates, or search, to see them.": "แสดง :shown คนล่าสุด — ยังมีที่เก่ากว่าอีก :more คน เลือกเดือน/ช่วงวันที่ หรือค้นหา เพื่อดูคนที่เก่ากว่า"
+    "Showing the :shown most recent people — :more older ones are hidden. Choose a month or dates, or search, to see them.": "แสดง :shown คนล่าสุด — ยังมีที่เก่ากว่าอีก :more คน เลือกเดือน/ช่วงวันที่ หรือค้นหา เพื่อดูคนที่เก่ากว่า",
+    "This employee is being saved right now (another click or another staff member). Please wait a moment and check the list before saving again.": "ลูกจ้างคนนี้กำลังถูกบันทึกอยู่ (กดซ้ำ หรือมีพนักงานอีกคนกำลังบันทึกคนเดียวกัน) รอสักครู่แล้วตรวจรายชื่อก่อนกดบันทึกอีกครั้ง",
+    ":name was already saved :ago:by — not saved again. Open the existing record instead of saving a second copy.": ":name ถูกบันทึกไปแล้วเมื่อ :ago:by — ระบบไม่บันทึกซ้ำ ให้เปิดรายการเดิมแทนการสร้างอีกรายการ",
+    "by :user": "โดย :user",
+    "No answer from the server (slow internet or the server is busy). The employee may already be saved — check the list in this job before pressing save again.": "ไม่ได้รับคำตอบจากเซิร์ฟเวอร์ (เน็ตช้าหรือเซิร์ฟเวอร์ทำงานหนัก) ลูกจ้างอาจถูกบันทึกไปแล้ว — ตรวจรายชื่อในการ์ดงานนี้ก่อนกดบันทึกอีกครั้ง",
+    "Already saved": "บันทึกไปแล้ว",
+    "Open employee": "เปิดข้อมูลลูกจ้าง"
 }

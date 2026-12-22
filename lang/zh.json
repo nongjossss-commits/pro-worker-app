@@ -3463,5 +3463,11 @@
     "AI thought it was": "AI 认为是",
     "AI put it in": "AI 放在",
     "People moved it to": "人工移到",
-    "Showing the :shown most recent people — :more older ones are hidden. Choose a month or dates, or search, to see them.": "显示最近的 :shown 人 — 另有 :more 个较早的已隐藏。请选择月份或日期，或搜索以查看。"
+    "Showing the :shown most recent people — :more older ones are hidden. Choose a month or dates, or search, to see them.": "显示最近的 :shown 人 — 另有 :more 个较早的已隐藏。请选择月份或日期，或搜索以查看。",
+    "This employee is being saved right now (another click or another staff member). Please wait a moment and check the list before saving again.": "该员工正在保存中（重复点击或另一位员工正在保存同一人）。请稍候，再次保存前先检查列表。",
+    ":name was already saved :ago:by — not saved again. Open the existing record instead of saving a second copy.": ":name 已于 :ago:by 保存 — 不会重复保存。请打开已有记录，不要再建一份。",
+    "by :user": "由 :user",
+    "No answer from the server (slow internet or the server is busy). The employee may already be saved — check the list in this job before pressing save again.": "服务器没有响应（网络慢或服务器繁忙）。员工可能已保存 — 再次保存前请先检查此工作卡中的名单。",
+    "Already saved": "已保存",
+    "Open employee": "打开员工"
 }

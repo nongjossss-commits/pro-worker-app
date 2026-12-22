@@ -114,6 +114,7 @@
 <h5>6. Duplicate employee check</h5>
 <div class="manual-step">
     Every way of creating an employee (this menu, Workflow / Pre-Production, Registration / Renewal, Excel import, Sales transition) compares passport / work permit / pink card / ID number / RA number with existing employees and warns before saving (warning, not a block). Excel import and Sales transition ask you to tick "continue anyway".
+    <br><strong>Saved twice protection (22/12/2026):</strong> if the same person (same passport / ID number / pink card / work permit number) was saved within the last 10 minutes — a double click, pressing again on slow internet, or an error screen although it was saved — the system <strong>does not save it again</strong> and says when and by whom it was saved (no document numbers: same name, same employer, within 2 minutes) · applies to every menu that adds employees · the Save button works once and shows "Saving…" · several staff saving different employees at the same time is not affected · Workflow: if a save fails half-way nothing is left behind, you can save again straight away
 </div>
 
 <h5>7. Not found? — notified-out employees</h5>

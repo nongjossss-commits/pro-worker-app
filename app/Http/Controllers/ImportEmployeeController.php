@@ -697,7 +697,17 @@ class ImportEmployeeController extends Controller
                      $employeeData['passportType'] = $bookType;
                 }
 
-                $employee = Employee::create($employeeData);
+                try {
+                    $employee = Employee::create($employeeData);
+                } catch (\App\Exceptions\DuplicateEmployeeException $dup) {
+                    // same person twice in the file / just saved by someone else (EmployeeCreateGuard, 2026-12-22)
+                    // → skip this row and say so, the rest of the file still imports
+                    $errors[] = "Row $rowIdx: ".$dup->getMessage();
+                    if (! empty($photoPath)) {
+                        \Illuminate\Support\Facades\Storage::disk('public')->delete($photoPath);
+                    }
+                    continue;
+                }
 
                 // If importing for Production, link immediately
                 if ($productionId) {

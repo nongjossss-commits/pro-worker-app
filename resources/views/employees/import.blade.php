@@ -61,7 +61,7 @@
                         </a>
                     </div>
 
-                    <form action="{{ route('employees.import') }}" method="POST" enctype="multipart/form-data">
+                    <form action="{{ route('employees.import') }}" method="POST" enctype="multipart/form-data" data-submit-once>
                         @csrf
 
                         @if(isset($production) && $production)

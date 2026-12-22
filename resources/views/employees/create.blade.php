@@ -20,7 +20,7 @@
         </div>
     @endif
 
-    <form action="{{ route('employees.store') }}" method="POST" enctype="multipart/form-data"
+    <form action="{{ route('employees.store') }}" method="POST" data-submit-once enctype="multipart/form-data"
         data-duplicate-check-url="{{ route('employees.check_duplicate') }}"
         data-duplicate-model-type="employee"
         data-duplicate-fields='["employeePassport","employeeWorkPermit","pinkCardNo","employee_id_number","name_list_number","employeeEmail"]'

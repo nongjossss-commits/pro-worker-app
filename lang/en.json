@@ -4505,5 +4505,11 @@
     "AI thought it was": "AI thought it was",
     "AI put it in": "AI put it in",
     "People moved it to": "People moved it to",
-    "Showing the :shown most recent people — :more older ones are hidden. Choose a month or dates, or search, to see them.": "Showing the :shown most recent people — :more older ones are hidden. Choose a month or dates, or search, to see them."
+    "Showing the :shown most recent people — :more older ones are hidden. Choose a month or dates, or search, to see them.": "Showing the :shown most recent people — :more older ones are hidden. Choose a month or dates, or search, to see them.",
+    "This employee is being saved right now (another click or another staff member). Please wait a moment and check the list before saving again.": "This employee is being saved right now (another click or another staff member). Please wait a moment and check the list before saving again.",
+    ":name was already saved :ago:by — not saved again. Open the existing record instead of saving a second copy.": ":name was already saved :ago:by — not saved again. Open the existing record instead of saving a second copy.",
+    "by :user": "by :user",
+    "No answer from the server (slow internet or the server is busy). The employee may already be saved — check the list in this job before pressing save again.": "No answer from the server (slow internet or the server is busy). The employee may already be saved — check the list in this job before pressing save again.",
+    "Already saved": "Already saved",
+    "Open employee": "Open employee"
 }

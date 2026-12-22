@@ -3463,5 +3463,11 @@
     "AI thought it was": "AI ထင်ခဲ့သည်",
     "AI put it in": "AI ထည့်ခဲ့သည့်နေရာ",
     "People moved it to": "လူများ ရွှေ့ခဲ့သည့်နေရာ",
-    "Showing the :shown most recent people — :more older ones are hidden. Choose a month or dates, or search, to see them.": "နောက်ဆုံး :shown ဦးကို ပြထားသည် — ပိုဟောင်းသော :more ဦး ဖျောက်ထားသည်။ ကြည့်ရန် လ/ရက်စွဲ ရွေးပါ သို့မဟုတ် ရှာပါ။"
+    "Showing the :shown most recent people — :more older ones are hidden. Choose a month or dates, or search, to see them.": "နောက်ဆုံး :shown ဦးကို ပြထားသည် — ပိုဟောင်းသော :more ဦး ဖျောက်ထားသည်။ ကြည့်ရန် လ/ရက်စွဲ ရွေးပါ သို့မဟုတ် ရှာပါ။",
+    "This employee is being saved right now (another click or another staff member). Please wait a moment and check the list before saving again.": "ဤဝန်ထမ်းကို ယခု သိမ်းဆည်းနေဆဲ (ထပ်နှိပ်ခြင်း သို့မဟုတ် အခြားဝန်ထမ်းက သိမ်းနေခြင်း)။ ခဏစောင့်ပြီး ထပ်မသိမ်းမီ စာရင်းကို စစ်ပါ။",
+    ":name was already saved :ago:by — not saved again. Open the existing record instead of saving a second copy.": ":name ကို :ago:by သိမ်းပြီးဖြစ်သည် — ထပ်မသိမ်းပါ။ ဒုတိယမိတ္တူ မဖန်တီးဘဲ ရှိပြီးသားကို ဖွင့်ပါ။",
+    "by :user": ":user မှ",
+    "No answer from the server (slow internet or the server is busy). The employee may already be saved — check the list in this job before pressing save again.": "ဆာဗာမှ အဖြေမရပါ (အင်တာနက်နှေး သို့မဟုတ် ဆာဗာ အလုပ်များ)။ ဝန်ထမ်းကို သိမ်းပြီးဖြစ်နိုင်သည် — ထပ်မသိမ်းမီ ဤအလုပ်ကတ်ရှိ စာရင်းကို စစ်ပါ။",
+    "Already saved": "သိမ်းပြီးဖြစ်သည်",
+    "Open employee": "ဝန်ထမ်းကို ဖွင့်ရန်"
 }

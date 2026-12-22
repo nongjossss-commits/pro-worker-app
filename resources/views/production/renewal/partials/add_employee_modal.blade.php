@@ -56,7 +56,7 @@
                          validation/creation logic and duplicate-check are
                          entirely untouched. --}}
                     <div class="tab-pane fade show active" id="renewal-tab-new" role="tabpanel">
-                        <form action="{{ route('production.renewal.store', ['resolutionTab' => $currentTab->id]) }}" method="POST" enctype="multipart/form-data"
+                        <form action="{{ route('production.renewal.store', ['resolutionTab' => $currentTab->id]) }}" method="POST" data-submit-once enctype="multipart/form-data"
                             data-duplicate-check-url="{{ route('employees.check_duplicate') }}"
                             data-duplicate-model-type="employee"
                             data-duplicate-fields='["employeePassport","employeeWorkPermit","pinkCardNo","employee_id_number","name_list_number","employeeEmail"]'
