@@ -4561,5 +4561,8 @@
     "Tick \"pass\" or \"not pass\" for every employee still to be checked (:n left).": "Tick \"pass\" or \"not pass\" for every employee still to be checked (:n left).",
     "View the expense and proof": "View the expense and proof",
     "Why not pass": "Why not pass",
-    "the other :n passed": "the other :n passed"
+    "the other :n passed": "the other :n passed",
+    "No files": "No files",
+    "Files (QR / proof of work)": "Files (QR / proof of work)",
+    "Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press \"Open\".": "Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press \"Open\"."
 }

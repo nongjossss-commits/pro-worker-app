@@ -3519,5 +3519,8 @@
     "Tick \"pass\" or \"not pass\" for every employee still to be checked (:n left).": "စစ်ဆေးရန် ကျန်သူတိုင်းကို \"အောင်\" သို့မဟုတ် \"မအောင်\" မှတ်ပါ (:n ဦး ကျန်)",
     "View the expense and proof": "အသုံးစရိတ်နှင့် အထောက်အထား ကြည့်ရန်",
     "Why not pass": "မအောင်ရသည့် အကြောင်း",
-    "the other :n passed": "ကျန် :n ဦး အောင်ပြီး"
+    "the other :n passed": "ကျန် :n ဦး အောင်ပြီး",
+    "No files": "ဖိုင်မရှိ",
+    "Files (QR / proof of work)": "ဖိုင်များ (QR / အထောက်အထား)",
+    "Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press \"Open\".": "ဖိုင်ကို မောက်စ်ဖြင့် ထောက်လျှင် ကြီးချဲ့ပြမည် · နှိပ်လျှင် ကြည့်ရှုစက်ဖွင့်ပြီး ← → ဖြင့် ဤလွှာ၏ ဖိုင်အားလုံးကို တစ်ဦးချင်း ကြည့်နိုင် · ပြေစာနှင့် ငွေလွှဲစာများ လွှာစာမျက်နှာအပြည့်တွင် ရှိ — \"ဖွင့်\" ကို နှိပ်ပါ"
 }

@@ -47,9 +47,9 @@
                     </div>
                 </div>
             </div>
-            <div class="table-responsive mt-2">
+            <div class="table-responsive mt-2" data-att-gallery>
                 <table class="table table-sm align-middle mb-0">
-                    <thead class="table-light"><tr><th>{{ __('Employee') }}</th><th>{{ __('Why not pass') }}</th><th>{{ __('Expense items') }}</th><th class="text-end">{{ __('Amount') }}</th><th></th></tr></thead>
+                    <thead class="table-light"><tr><th>{{ __('Employee') }}</th><th>{{ __('Why not pass') }}</th><th>{{ __('Expense items') }}</th><th>{{ __('Files (QR / proof of work)') }}</th><th class="text-end">{{ __('Amount') }}</th><th></th></tr></thead>
                     <tbody>
                         @foreach($failed as $e)
                             <tr>
@@ -64,6 +64,7 @@
                                         <div>{{ $l->description }} <span class="text-muted">· {{ number_format((float) $l->amount, 2) }}</span></div>
                                     @endforeach
                                 </td>
+                                <td>@include('approvals._files', ['e' => $e])</td>
                                 <td class="text-end fw-bold">{{ number_format((float) $e->total, 2) }}</td>
                                 <td class="text-end">
                                     {{-- the same popup as on the job card: lines, QR / account, proof of work --}}

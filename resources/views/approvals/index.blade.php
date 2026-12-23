@@ -175,12 +175,13 @@
                     </div>
                 </div>
                 @php $rv = ! $fin && $it->type === 'expense_claim'; @endphp
-                <div class="collapse mt-2 @if($rv && ! empty($it->resubmitted)) show @endif" id="apd-{{ $it->type }}-{{ $it->id }}">
+                {{-- data-att-gallery: ภาพใหญ่เลื่อนซ้าย/ขวาไปทุกไฟล์ของใบเบิกนี้ (2026-12-23) --}}
+                <div class="collapse mt-2 @if($rv && ! empty($it->resubmitted)) show @endif" id="apd-{{ $it->type }}-{{ $it->id }}" data-att-gallery>
                     {{-- ตรวจทีละคน ผ่าน / ไม่ผ่าน (2026-12-23): ผ่านหมด = อนุมัติ · มีคนไม่ผ่าน = ตีกลับให้แก้ --}}
                     @if($rv)<form method="POST" action="{{ route('approvals.review', $it->id) }}" data-confirm="{{ __('Save the check of :no? If anyone is "not pass", the claim goes back for fixing; if everyone passes, it is approved.', ['no' => $it->no]) }}">@csrf @endif
                     <div class="table-responsive">
                         <table class="table table-sm align-middle mb-0">
-                            <thead class="table-light"><tr><th>{{ __('Employee') }}</th><th>{{ __('Job card') }}</th><th>{{ __('Expense items') }}</th><th class="text-end">{{ __('Amount') }}</th>@if($rv)<th style="min-width:220px">{{ __('Check result') }}</th>@endif</tr></thead>
+                            <thead class="table-light"><tr><th>{{ __('Employee') }}</th><th>{{ __('Job card') }}</th><th>{{ __('Expense items') }}</th><th>{{ __('Files (QR / proof of work)') }}</th><th class="text-end">{{ __('Amount') }}</th>@if($rv)<th style="min-width:220px">{{ __('Check result') }}</th>@endif</tr></thead>
                             <tbody>
                                 @foreach($it->expenses as $e)
                                     <tr>
@@ -196,6 +197,7 @@
                                             @endforeach
                                             @if($e->note)<div class="text-muted fst-italic">{{ $e->note }}</div>@endif
                                         </td>
+                                        <td>@include('approvals._files', ['e' => $e])</td>
                                         <td class="text-end fw-bold">{{ number_format((float) $e->total, 2) }}</td>
                                         @if($rv)
                                             <td class="small">
@@ -228,7 +230,7 @@
                         </div>
                         </form>
                     @endif
-                    <div class="small text-muted mt-1">{{ __('Receipts, slips and proof of work are on the full claim page — press "Open".') }}</div>
+                    <div class="small text-muted mt-1">{{ __('Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press "Open".') }}</div>
                 </div>
             </div>
         </div>

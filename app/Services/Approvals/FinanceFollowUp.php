@@ -61,7 +61,7 @@ class FinanceFollowUp
     public static function pending(array $filters = []): Collection
     {
         $q = self::base()->with(['creator:id,name', 'approver:id,name', 'payer:id,name',
-            'expenses' => fn ($e) => $e->with(['lines', 'employee', 'employer', 'paymentChannel'])]);
+            'expenses' => fn ($e) => $e->with(['lines', 'files', 'employee', 'employer', 'paymentChannel'])]);
         if (! empty($filters['employer'])) {
             $q->whereHas('expenses', fn ($e) => $e->where('employer_id', (int) $filters['employer']));
         }

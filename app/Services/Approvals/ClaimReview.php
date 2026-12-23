@@ -184,7 +184,7 @@ class ClaimReview
     public static function returned(User $u, array $filters = []): Collection
     {
         $q = self::returnedQuery($u)->with(['creator:id,name', 'returnedBy:id,name',
-            'expenses' => fn ($e) => $e->with(['lines', 'employee', 'employer', 'paymentChannel', 'creator:id,name', 'reviewer:id,name'])]);
+            'expenses' => fn ($e) => $e->with(['lines', 'files', 'employee', 'employer', 'paymentChannel', 'creator:id,name', 'reviewer:id,name'])]);
         if (! empty($filters['q'])) {
             $s = '%'.trim($filters['q']).'%';
             $q->where(fn ($w) => $w->where('claim_no', 'like', $s)->orWhere('title', 'like', $s)->orWhere('note', 'like', $s));

@@ -4611,5 +4611,8 @@
     "Tick \"pass\" or \"not pass\" for every employee still to be checked (:n left).": "ติ๊ก \"ผ่าน\" หรือ \"ไม่ผ่าน\" ให้ครบทุกคนที่ยังต้องตรวจ (เหลือ :n คน)",
     "View the expense and proof": "ดูรายการเบิกและหลักฐาน",
     "Why not pass": "เหตุผลที่ไม่ผ่าน",
-    "the other :n passed": "อีก :n คนผ่านแล้ว"
+    "the other :n passed": "อีก :n คนผ่านแล้ว",
+    "No files": "ไม่มีไฟล์",
+    "Files (QR / proof of work)": "ไฟล์แนบ (QR / หลักฐาน)",
+    "Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press \"Open\".": "ชี้เมาส์ที่ไฟล์เพื่อดูภาพขยาย · คลิกเพื่อเปิดภาพใหญ่ แล้วกด ← → เลื่อนดูทุกไฟล์ของใบเบิกนี้ทีละคน · ใบเสร็จและสลิปอยู่ในหน้าใบเบิกเต็ม — กด \"เปิดดู\""
 }

@@ -86,6 +86,14 @@ class ClaimReviewTest extends TestCase
         $stranger = $this->user('คนอื่น', ['create-employee-expenses']);
         $this->actingAs($this->boss)->getJson(route('approvals.count'))->assertJson(['count' => 1]);
         $this->actingAs($this->boss)->get(route('approvals.index'))->assertOk()->assertSee(route('approvals.review', $claim), false);
+        // the QR and proof of work of each person, in one viewer per claim (person by person) — 2026-12-23
+        $html = $this->actingAs($this->boss)->get(route('approvals.index'))->getContent();
+        $this->assertStringContainsString('data-att-gallery', $html);
+        foreach ([$a, $b] as $e) {
+            $this->assertStringContainsString(route('payment-channels.file', [$e->payment_channel_id, 0]).'?for='.$e->id, $html);
+            $this->assertStringContainsString(route('employee-expenses.file', $e->files()->first()), $html);
+        }
+        $this->assertLessThan(strpos($html, route('employee-expenses.file', $b->files()->first())), strpos($html, route('employee-expenses.file', $a->files()->first())));
 
         // A passes, B doesn't (wrong name)
         $this->actingAs($this->boss)->post(route('approvals.review', $claim), [

@@ -3519,5 +3519,8 @@
     "Tick \"pass\" or \"not pass\" for every employee still to be checked (:n left).": "请为每位待核查员工勾选\"通过\"或\"不通过\"（剩 :n 人）。",
     "View the expense and proof": "查看费用及凭证",
     "Why not pass": "不通过原因",
-    "the other :n passed": "其余 :n 人已通过"
+    "the other :n passed": "其余 :n 人已通过",
+    "No files": "无文件",
+    "Files (QR / proof of work)": "附件（QR / 凭证）",
+    "Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press \"Open\".": "鼠标指向文件可放大预览 · 点击打开大图，再用 ← → 逐人浏览本报销单的所有文件 · 收据和转账凭证在完整报销单页面——点击\"打开\""
 }
