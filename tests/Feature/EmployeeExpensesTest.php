@@ -363,7 +363,8 @@ class EmployeeExpensesTest extends TestCase
         $this->assertStringStartsWith('%PDF', $body);
         // summary + 2 channel pages + a: their details with the 1st picture under them, the 2nd picture
         // + b: their details, the notice page for the broken file = 7 (2026-11-30: the 1st picture shares the page)
-        $this->assertSame(7, preg_match_all('/\/Type\s*\/Page[^s]/', $body));
+        // 2026-12-23: the QR takes only the top quarter — each person's page goes under their channel's QR = 5
+        $this->assertSame(5, preg_match_all('/\/Type\s*\/Page[^s]/', $body));
 
         $path = $this->claimDoc($claim, 'per_person');
         $z = new \ZipArchive();
@@ -395,9 +396,10 @@ class EmployeeExpensesTest extends TestCase
 
         $pages = fn (string $path) => preg_match_all('/\/Type\s*\/Page[^s]/', file_get_contents($path));
         // nothing chosen (as before): summary + 2 channel pages + 2 slips + a (2) + b (2) = 9
-        $this->assertSame(9, $pages($this->claimDoc($claim)));
+        // 2026-12-23: a and b start under their channel's QR (top quarter) = 7
+        $this->assertSame(7, $pages($this->claimDoc($claim)));
         // everything ticked = the same
-        $this->assertSame(9, $pages($this->claimDoc($claim, 'single', ['parts_set' => 1, 'parts' => ['evidence', 'qr', 'slips', 'receipts', 'approval']])));
+        $this->assertSame(7, $pages($this->claimDoc($claim, 'single', ['parts_set' => 1, 'parts' => ['evidence', 'qr', 'slips', 'receipts', 'approval']])));
         // nothing ticked: the summary only
         $this->assertSame(1, $pages($this->claimDoc($claim, 'single', ['parts_set' => 1])));
         // only the QR pages
@@ -406,8 +408,8 @@ class EmployeeExpensesTest extends TestCase
         $this->assertSame(3, $pages($this->claimDoc($claim, 'single', ['parts_set' => 1, 'parts' => ['slips']])));
         // only the proof of work
         $this->assertSame(5, $pages($this->claimDoc($claim, 'single', ['parts_set' => 1, 'parts' => ['evidence']])));
-        // QR + slips, no proof of work, an unknown part ignored
-        $this->assertSame(5, $pages($this->claimDoc($claim, 'single', ['parts_set' => 1, 'parts' => ['qr', 'slips', 'nonsense']])));
+        // QR + slips, no proof of work, an unknown part ignored — each slip under its QR (2026-12-23) = 3
+        $this->assertSame(3, $pages($this->claimDoc($claim, 'single', ['parts_set' => 1, 'parts' => ['qr', 'slips', 'nonsense']])));
 
         // per person: still the summary + one PDF each; with nothing ticked each is just the person's page
         $path = $this->claimDoc($claim, 'per_person', ['parts_set' => 1]);

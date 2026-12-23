@@ -139,22 +139,33 @@ class ExpenseClaimPdfService
             $this->cover($pdf, $claim, $expenses, $groups);
             $this->approvalDocPages($pdf, $claim);
             $step();
-            foreach ($groups as $g) {
+            // 2026-12-23 (เจ้าของ): QR ใช้แค่ ~25% บนของหน้า — อีก ~75% เป็นหลักฐานการดำเนินงานของคนแรกในช่องทางนั้น
+            // (ประหยัดกระดาษ) · ลำดับ: ช่องทาง → คนที่จ่ายผ่านช่องทางนั้น → สลิป/ใบเสร็จของช่องทาง
+            // a person gets pages only for their proof-of-work files (2026-11-30)
+            $firstGroup = [];
+            foreach ($groups as $gi => $g) {
+                foreach ($g['expenses'] as $e) {
+                    $firstGroup[$e->employee_id] ??= $gi;
+                }
+            }
+            foreach ($groups as $gi => $g) {
+                $open = false;
                 if ($g['channel'] && $this->wants('qr')) {
-                    $this->channelPages($pdf, $claim, $g['channel'], $g['expenses'], $g['total']);
-                } elseif ($g['channel']) { // QR not ticked: only the slips / receipts (if ticked)
-                    $this->proofPages($pdf, $claim, $g['channel']->id, 'ช่องทาง #' . ($this->channelNo[$g['channel']->id] ?? '?'));
-                } else {
-                    $this->proofPages($pdf, $claim, null, 'ไม่ระบุช่องทาง');
+                    $open = $this->channelPages($pdf, $claim, $g['channel'], $g['expenses'], $g['total'], false);
                 }
                 $step();
-                $flush(false);
-            }
-            // a person gets pages only for their proof-of-work files (2026-11-30) —
-            // the summary list already shows everything else about them
-            foreach ($people as $personExpenses) {
-                $this->personPages($pdf, $claim, $personExpenses, false);
-                $step();
+                foreach ($people as $personExpenses) {
+                    if (($firstGroup[$personExpenses->first()->employee_id] ?? null) !== $gi) {
+                        continue;
+                    }
+                    if ($this->personPages($pdf, $claim, $personExpenses, false, $open)) {
+                        $open = false;   // the room under the QR is used
+                    }
+                    $step();
+                    $flush(false);
+                }
+                // slips / receipts of this channel (a page each) — the room under the QR if nobody used it
+                $this->proofPages($pdf, $claim, $g['channel']?->id, $g['channel'] ? 'ช่องทาง #' . ($this->channelNo[$g['channel']->id] ?? '?') : 'ไม่ระบุช่องทาง', $open);
                 $flush(false);
             }
             $flush(true);
@@ -203,13 +214,23 @@ class ExpenseClaimPdfService
         $n = 0;
         foreach ($people as $personExpenses) {
             $pdf = $this->newPdf();
-            $this->personPages($pdf, $claim, $personExpenses, true); // a file of its own: always the person's page
-            foreach ($personExpenses->pluck('paymentChannel')->filter()->unique('id') as $channel) {
+            $channels = $personExpenses->pluck('paymentChannel')->filter()->unique('id')->values();
+            if ($this->wants('qr') && $channels->count() === 1) {
+                // one channel: QR on the top quarter, the person's page under it (2026-12-23)
+                $channel = $channels->first();
                 $members = $expenses->where('payment_channel_id', $channel->id);
-                if ($this->wants('qr')) {
-                    $this->channelPages($pdf, $claim, $channel, $members, round((float) $members->sum('total'), 2));
-                } else {
-                    $this->proofPages($pdf, $claim, $channel->id, 'ช่องทาง #' . ($this->channelNo[$channel->id] ?? '?'));
+                $open = $this->channelPages($pdf, $claim, $channel, $members, round((float) $members->sum('total'), 2), false);
+                $this->personPages($pdf, $claim, $personExpenses, true, $open);
+                $this->proofPages($pdf, $claim, $channel->id, 'ช่องทาง #' . ($this->channelNo[$channel->id] ?? '?'));
+            } else {
+                $this->personPages($pdf, $claim, $personExpenses, true); // a file of its own: always the person's page
+                foreach ($channels as $channel) {
+                    $members = $expenses->where('payment_channel_id', $channel->id);
+                    if ($this->wants('qr')) {
+                        $this->channelPages($pdf, $claim, $channel, $members, round((float) $members->sum('total'), 2));
+                    } else {
+                        $this->proofPages($pdf, $claim, $channel->id, 'ช่องทาง #' . ($this->channelNo[$channel->id] ?? '?'));
+                    }
                 }
             }
             $emp = $personExpenses->first()->employee;
@@ -696,49 +717,82 @@ class ExpenseClaimPdfService
         $pdf->SetY($y + 2);
     }
 
-    protected function channelPages(Fpdi $pdf, ExpenseClaim $claim, PaymentChannel $channel, Collection $members, float $total): void
+    /**
+     * The payment channel (2026-12-23 compact): details on the left, QR on the right,
+     * together about the top quarter of the page — returns true when the rest of the page
+     * is free for what follows (the first proof of work / slip goes there).
+     * $withProofs: also print this channel's slips / receipts right after (old callers).
+     */
+    protected function channelPages(Fpdi $pdf, ExpenseClaim $claim, PaymentChannel $channel, Collection $members, float $total, bool $withProofs = true): bool
     {
+        $label = 'ช่องทาง #' . ($this->channelNo[$channel->id] ?? '?');
         $pdf->AddPage('P', 'A4');
         $this->band($pdf, 'ช่องทางชำระเงิน #' . ($this->channelNo[$channel->id] ?? '?') . ' — ' . $claim->claim_no);
-        $this->font($pdf, 14);
-        $pdf->Cell(190, 7, $this->t($this->channelText($channel)), 0, 1);
-        if ($channel->note) {
-            $this->font($pdf, 11);
-            $pdf->MultiCell(190, 5, $this->t($channel->note));
-        }
-        $this->font($pdf, 16);
-        $pdf->SetTextColor(...$this->accent);
-        $pdf->Cell(190, 9, $this->t('ยอดชำระผ่านช่องทางนี้: ' . number_format($total, 2) . ' บาท'), 0, 1);
-        $pdf->SetTextColor(0, 0, 0);
-        $this->font($pdf, 10);
-        $names = $members->map(fn ($e) => $this->personName($e) . ' (' . number_format((float) $e->total, 2) . ')')->implode(', ');
-        $pdf->MultiCell(190, 5, $this->t('ลูกจ้าง ' . $members->pluck('employee_id')->unique()->count() . ' คน: ' . $names));
-        $pdf->Ln(2);
-
-        // QR images on this page (as big as fits), PDFs after it
+        $top = 21;
+        $images = [];
+        $pdfs = [];
         foreach ($channel->files ?? [] as $f) {
             $path = Storage::disk('local')->path($f['path']);
             $kind = file_exists($path) ? $this->fileKind($path) : null;
             if ($kind === 'image' && ($img = $this->normalizeImage($path))) {
                 $this->tempImageFiles[] = $img;
-                $top = $pdf->GetY() + 2;
-                if ($top > 200) {
-                    $pdf->AddPage('P', 'A4');
-                    $top = 15;
-                }
-                $this->placeImage($pdf, $img, 30, $top, 150, 280 - $top);
-                $pdf->SetY(280);
+                $images[] = $img;
             } elseif ($kind === 'pdf') {
-                $this->pdfPages($pdf, $path, 'QR / ช่องทางชำระเงิน #' . ($this->channelNo[$channel->id] ?? '?'), $f['name'] ?? '');
+                $pdfs[] = [$path, $f['name'] ?? ''];
             } else {
-                $this->notice($pdf, 'ไฟล์ช่องทางชำระเงินเปิดไม่ได้: ' . ($f['name'] ?? basename($f['path'])));
+                $this->notes[] = 'ไฟล์ช่องทางชำระเงินเปิดไม่ได้: ' . ($f['name'] ?? basename($f['path']));
             }
         }
-        $this->proofPages($pdf, $claim, $channel->id, 'ช่องทาง #' . ($this->channelNo[$channel->id] ?? '?'));
+        // QR box on the right (one or more pictures side by side), 62 mm high
+        $qrH = 62;
+        $textW = $images ? 116 : 186;
+        if ($images) {
+            $boxX = 12 + $textW + 4;
+            $boxW = 198 - $boxX;
+            $each = ($boxW - 2 * (count($images) - 1)) / count($images);
+            foreach ($images as $i => $img) {
+                $this->placeImage($pdf, $img, $boxX + $i * ($each + 2), $top, $each, $qrH);
+            }
+        }
+        // details on the left
+        $pdf->SetXY(12, $top);
+        $this->font($pdf, 13);
+        $pdf->MultiCell($textW, 6, $this->t($this->channelText($channel)), 0, 'L');
+        if ($channel->note) {
+            $this->font($pdf, 10);
+            $pdf->SetX(12);
+            $pdf->MultiCell($textW, 4.6, $this->t($channel->note), 0, 'L');
+        }
+        $this->font($pdf, 14);
+        $pdf->SetTextColor(...$this->accent);
+        $pdf->SetX(12);
+        $pdf->MultiCell($textW, 7, $this->t('ยอดชำระผ่านช่องทางนี้: ' . number_format($total, 2) . ' บาท'), 0, 'L');
+        $pdf->SetTextColor(0, 0, 0);
+        $this->font($pdf, 9.5);
+        $names = $members->map(fn ($e) => $this->personName($e) . ' (' . number_format((float) $e->total, 2) . ')')->implode(', ');
+        $pdf->SetX(12);
+        $pdf->MultiCell($textW, 4.4, $this->t('ลูกจ้าง ' . $members->pluck('employee_id')->unique()->count() . ' คน: ' . $names), 0, 'L');
+        $bottom = max($pdf->GetY(), $images ? $top + $qrH : 0) + 3;
+        $pdf->SetDrawColor(190, 190, 190);
+        $pdf->Line(12, $bottom, 198, $bottom);
+        $pdf->SetDrawColor(0, 0, 0);
+        $pdf->SetY($bottom + 2);
+        $open = $pdf->GetY() < 140;   // a long list of names can fill the page — then what follows starts a new page
+
+        foreach ($pdfs as [$path, $name]) {   // a QR sent as a PDF: its own pages, as before
+            $this->pdfPages($pdf, $path, 'QR / ช่องทางชำระเงิน #' . ($this->channelNo[$channel->id] ?? '?'), $name);
+            $open = false;
+        }
+        if ($withProofs) {
+            $this->proofPages($pdf, $claim, $channel->id, $label, $open);
+            $open = false;
+        }
+
+        return $open;
     }
 
     /** The slips, then the receipts, of one payment channel — one page each (2026-11-28). */
-    protected function proofPages(Fpdi $pdf, ExpenseClaim $claim, ?int $channelId, string $label): void
+    protected function proofPages(Fpdi $pdf, ExpenseClaim $claim, ?int $channelId, string $label, bool $open = false): void
     {
         foreach (['slip' => 'สลิป / หลักฐานการชำระเงิน', 'receipt' => 'ใบเสร็จจากระบบผู้รับเงิน'] as $kind => $kindLabel) {
             if (! $this->wants($kind === 'slip' ? 'slips' : 'receipts')) {
@@ -750,10 +804,17 @@ class ExpenseClaimPdfService
                 $title = $kindLabel . ' — ' . $label . ' — ' . $claim->claim_no;
                 if ($fk === 'image' && ($img = $this->normalizeImage($path))) {
                     $this->tempImageFiles[] = $img;
-                    $pdf->AddPage('P', 'A4');
-                    $this->band($pdf, $title);
-                    $this->placeImage($pdf, $img, 10, 22, 190, 262);
+                    if ($open) {   // under the QR (2026-12-23)
+                        $y = $this->bandAt($pdf, $title, $pdf->GetY());
+                        $this->placeImage($pdf, $img, 12, $y + 1, 186, 284 - $y - 1);
+                        $open = false;
+                    } else {
+                        $pdf->AddPage('P', 'A4');
+                        $this->band($pdf, $title);
+                        $this->placeImage($pdf, $img, 10, 22, 190, 262);
+                    }
                 } elseif ($fk === 'pdf') {
+                    $open = false;
                     $this->pdfPages($pdf, $path, $title, $p->original_name ?? '');
                 } else {
                     $this->notice($pdf, 'ไฟล์เปิดไม่ได้: ' . ($p->original_name ?: basename($p->path)) . ' (' . $kindLabel . ')');
@@ -768,21 +829,26 @@ class ExpenseClaimPdfService
      * The first page starts with the person's row (photo, details, lines);
      * an image fits under it when there is room, else every file has its own page.
      */
-    protected function personPages(Fpdi $pdf, ExpenseClaim $claim, Collection $personExpenses, bool $always = false): void
+    protected function personPages(Fpdi $pdf, ExpenseClaim $claim, Collection $personExpenses, bool $always = false, bool $open = false): bool
     {
         $files = $this->wants('evidence')
             ? $personExpenses->flatMap(fn ($e) => $e->files->map(fn ($f) => [$e, $f]))->values()
             : collect();
         if ($files->isEmpty() && ! $always) {
-            return;
+            return false;
         }
         // pictures first: the first one fits on the page with the person's details
         $files = $files->sortBy(fn ($pair) => $pair[1]->isImage() ? 0 : 1)->values();
         $first = $personExpenses->first();
-        $pdf->AddPage('P', 'A4');
-        $this->band($pdf, ($files->isNotEmpty() ? 'หลักฐานการดำเนินงาน — ' : '') . $this->personName($first) . ' — ' . $claim->claim_no);
+        $title = ($files->isNotEmpty() ? 'หลักฐานการดำเนินงาน — ' : '') . $this->personName($first) . ' — ' . $claim->claim_no;
         $pdf->SetAutoPageBreak(false);
-        $pdf->SetY(21);
+        if ($open) {   // the free part of the QR page (2026-12-23)
+            $pdf->SetY($this->bandAt($pdf, $title, $pdf->GetY()));
+        } else {
+            $pdf->AddPage('P', 'A4');
+            $this->band($pdf, $title);
+            $pdf->SetY(21);
+        }
         $this->personRow($pdf, $personExpenses, null, false, fn () => $this->continuedPage($pdf, $claim));
         if ($always) {
             $this->font($pdf, 10.5);
@@ -811,7 +877,7 @@ class ExpenseClaimPdfService
             $title = 'หลักฐานการดำเนินงาน — ' . $this->personName($e) . ' (' . ($i + 1) . '/' . $files->count() . ')';
             if ($kind === 'image' && ($img = $this->normalizeImage($path))) {
                 $this->tempImageFiles[] = $img;
-                if ($i === 0 && $room >= 110) { // under the person's row
+                if ($i === 0 && $room >= ($open ? 90 : 110)) { // under the person's row
                     $this->placeImage($pdf, $img, 12, $pdf->GetY() + 4, 186, $room - 6);
                 } else {
                     $pdf->AddPage('P', 'A4');
@@ -824,6 +890,7 @@ class ExpenseClaimPdfService
                 $this->notice($pdf, 'ไฟล์หลักฐานเปิดไม่ได้: ' . ($f->original_name ?: basename($f->path)) . ' (' . $this->personName($e) . ')');
             }
         }
+        return $open;
     }
 
     // ── look (2026-11-30) ────────────────────────────────────────────────
@@ -1136,6 +1203,19 @@ class ExpenseClaimPdfService
         } else {
             $this->notice($pdf, 'ไฟล์เอกสารอนุมัติเปิดไม่ได้');
         }
+    }
+
+    /** A thinner title band part-way down a page; returns the Y under it (2026-12-23). */
+    protected function bandAt(Fpdi $pdf, string $title, float $y): float
+    {
+        $this->font($pdf, 11);
+        $pdf->SetFillColor(...$this->accent);
+        $pdf->SetTextColor(255, 255, 255);
+        $pdf->SetXY(12, $y);
+        $pdf->Cell(186, 6.5, $this->fit($pdf, '  ' . $title, 186), 0, 1, 'L', true);
+        $pdf->SetTextColor(0, 0, 0);
+
+        return $y + 8;
     }
 
     protected function band(Fpdi $pdf, string $title): void
