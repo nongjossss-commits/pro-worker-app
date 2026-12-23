@@ -143,6 +143,9 @@ class ExpenseClaimApprovals implements ApprovalType
                 ? "บันทึกการอนุมัติใบเบิก {$claim->claim_no} จากเอกสารที่ลงนามโดย {$signerName}"
                 : "อนุมัติใบเบิก {$claim->claim_no} (อนุมัติในระบบ)";
             ActivityLogHelper::logAction('approve', $msg, ExpenseClaim::class, $claim->id, ['method' => $method, 'approvals' => $have, 'required' => $required]);
+            if ($method === 'direct') {
+                FinanceFollowUp::notify($claim, $approver, 'approved');   // อนุมัติออนไลน์ → แจ้งฝ่ายบัญชี (2026-12-23)
+            }
             ApprovalInbox::forget();
 
             return $method === 'paper' ? __('Approval recorded with the signed document.') : __('Expense claim approved.');

@@ -82,13 +82,18 @@ class AppServiceProvider extends ServiceProvider
             // Super Admin is untouched — still always bypasses.
             // Approving expense claims and handling them (finance officer) are
             // granted per user by a Super Admin — Admin too (2026-11-28).
-            if (in_array($ability, ['move-attachments', 'view-attachment-archive', 'approve-expense-claims', 'manage-expense-claims', 'waive-charges', 'manage-registration-cancelled', 'use-ai-assistant'], true)) {
+            if (in_array($ability, ['move-attachments', 'view-attachment-archive', 'approve-expense-claims', 'manage-expense-claims', 'waive-charges', 'manage-registration-cancelled', 'use-ai-assistant', 'receive-expense-claim-updates'], true)) {
                 // Approving expense claims (2026-11-30): every Super Admin has it by default,
                 // and another Super Admin can take it away per user (users.revoked_permissions)
                 // — and give it back. false = denied outright (Super Admin holds no role
                 // permissions, so nothing before this grants it).
                 if ($ability === 'approve-expense-claims' && $user->hasRole('super-admin')) {
                     return ! $user->hasRevoked('approve-expense-claims');
+                }
+
+                // กล่องฝ่ายบัญชี (2026-12-23): เฉพาะคนที่ได้รับมอบหมาย — Super Admin ก็ไม่ได้อัตโนมัติ (ไม่งั้นกรรมการทุกคนได้แจ้งเตือนบัญชี)
+                if ($ability === 'receive-expense-claim-updates') {
+                    return null;
                 }
 
                 return $user->hasRole('super-admin') ? true : null;

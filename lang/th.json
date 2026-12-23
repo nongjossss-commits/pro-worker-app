@@ -4561,5 +4561,20 @@
     "by :user": "โดย :user",
     "No answer from the server (slow internet or the server is busy). The employee may already be saved — check the list in this job before pressing save again.": "ไม่ได้รับคำตอบจากเซิร์ฟเวอร์ (เน็ตช้าหรือเซิร์ฟเวอร์ทำงานหนัก) ลูกจ้างอาจถูกบันทึกไปแล้ว — ตรวจรายชื่อในการ์ดงานนี้ก่อนกดบันทึกอีกครั้ง",
     "Already saved": "บันทึกไปแล้ว",
-    "Open employee": "เปิดข้อมูลลูกจ้าง"
+    "Open employee": "เปิดข้อมูลลูกจ้าง",
+    "Accounting box": "กล่องฝ่ายบัญชี",
+    "Already marked done by :user at :at.": "มีคนกดเสร็จสิ้นไปแล้ว: :user เมื่อ :at",
+    "Approved by :user at :at": "อนุมัติโดย :user เมื่อ :at",
+    "Approved online": "อนุมัติออนไลน์",
+    "Approved, not paid yet": "อนุมัติแล้ว ยังไม่จ่าย",
+    "Checked :no? Press Done to remove it from the accounting box for everyone.": "ตรวจ :no แล้วใช่ไหม? กดเสร็จสิ้นแล้วรายการนี้จะหายจากกล่องฝ่ายบัญชีของทุกคน",
+    "Checked by accounting: :user at :at": "ฝ่ายบัญชีตรวจแล้ว: :user เมื่อ :at",
+    "Claims an authorised approver approved or paid online. Check them, then press \"Done\" — it leaves the box for everyone in accounting, and records who pressed it.": "ใบเบิกที่ผู้มีอำนาจอนุมัติหรือจ่ายเองทางออนไลน์ ตรวจแล้วกด \"เสร็จสิ้น\" — รายการจะหายจากกล่องของฝ่ายบัญชีทุกคน และบันทึกว่าใครเป็นคนกด",
+    "Marked done — :no left the accounting box.": "เสร็จสิ้นแล้ว — :no ออกจากกล่องฝ่ายบัญชีแล้ว",
+    "Nothing is waiting for accounting.": "ไม่มีรายการรอฝ่ายบัญชีตรวจ",
+    "Paid by :user on :at": "จ่ายโดย :user วันที่ :at",
+    "This claim is not waiting for accounting.": "ใบเบิกนี้ไม่ได้รอฝ่ายบัญชีตรวจ",
+    "Waiting for accounting": "รอบัญชีตรวจ",
+    "Waiting for accounting to check": "รอฝ่ายบัญชีตรวจ",
+    "Work inbox": "กล่องงาน"
 }

@@ -56,6 +56,18 @@ class ApprovalInbox
         Cache::forever('approval-inbox-ver', (int) Cache::get('approval-inbox-ver', 0) + 1);
     }
 
+    /** เปิดกล่องได้ไหม: ผู้มีสิทธิ์อนุมัติ หรือฝ่ายบัญชีที่รับแจ้ง (2026-12-23) */
+    public static function canOpen(?User $u): bool
+    {
+        return self::canApproveAny($u) || FinanceFollowUp::canReceive($u);
+    }
+
+    /** ตัวเลขบนปุ่มด้านบน = รออนุมัติ + รอบัญชีตรวจ */
+    public static function total(User $u): int
+    {
+        return (self::canApproveAny($u) ? self::count($u) : 0) + FinanceFollowUp::count($u);
+    }
+
     /** ต้องอนุมัติกี่คนสำหรับประเภทนี้ (1–3) */
     public static function required(string $type): int
     {

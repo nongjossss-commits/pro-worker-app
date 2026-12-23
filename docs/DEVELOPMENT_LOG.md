@@ -7,6 +7,15 @@
 
 ---
 
+## 2026-12-23
+
+### กล่องฝ่ายบัญชี — ใบเบิกที่ผู้มีอำนาจอนุมัติ/จ่ายเองทางออนไลน์
+- **ปัญหา (เจ้าของ):** เดิมใช้กระดาษ (พิมพ์ → เซ็น → บัญชีบันทึกเอง) พอผู้มีอำนาจอนุมัติออนไลน์ได้ บัญชีไม่รู้ถ้าไม่มีคนบอก → งานตกหล่น/ล่าช้า
+- **ทำ:** สิทธิ์ใหม่ `receive-expense-claim-updates` (Super Admin ติ๊กให้รายคน · Admin/Super Admin ไม่ได้อัตโนมัติ) · อนุมัติในระบบครบจำนวน หรือบันทึกการจ่าย โดยคนที่ไม่มีสิทธิ์นี้ → ใบเบิกเข้า "กล่องฝ่ายบัญชี" · ทุกคนที่ได้รับมอบหมายเห็นเหมือนกัน · คนใดคนหนึ่งกด "เสร็จสิ้น" → หายจากทุกคน + บันทึกว่าใครกด/เมื่อไร (หน้าใบเบิก + ประวัติการใช้งาน) · ใช้หน้า /approvals เดิม เพิ่มแท็บ "รอบัญชีตรวจ" (`?tab=finance`) · ปุ่มบนแถบด้านบน: "กล่องรออนุมัติ" / "กล่องฝ่ายบัญชี" / "กล่องงาน" ตามสิทธิ์ ตัวเลข = รวมทั้งสองแบบ
+- **กติกา:** อนุมัติจากเอกสารกระดาษ และงานที่ฝ่ายบัญชีทำเอง → ไม่เข้ากล่อง · จ่ายหลังบัญชีกดเสร็จสิ้น → เข้ากล่องใหม่ · ยกเลิก / ตีกลับไปรออนุมัติ → ออกจากกล่อง · ใบเบิกเก่าไม่เข้ากล่อง
+- **ไฟล์หลัก:** migration `2026_12_23_100000_add_finance_follow_up_to_expense_claims` (คอลัมน์ finance_notice_at/reason, finance_done_at/by + สิทธิ์) · `app/Services/Approvals/FinanceFollowUp.php` · ExpenseClaimApprovals::vote · ExpenseClaimController (pay, resetApproval) · ApprovalInboxController (index แท็บ, financeDone) · route `approvals.finance-done` · `approvals/index.blade.php` · `expense_claims/show.blade.php` · layouts/app (ปุ่ม) · รายการสิทธิ์ opt-in (AppServiceProvider, Admin/UserController, users/edit, PermissionHelper, Seeder) · `tests/Feature/FinanceFollowUpTest.php`
+- **ต้องรู้:** ต้องรัน `php artisan migrate` ตอน deploy · หลัง deploy Super Admin ต้องติ๊กสิทธิ์ให้พนักงานบัญชีเอง
+
 ## 2026-12-22
 
 ### กันสร้างลูกจ้างซ้ำ (ทุกเมนู) + รายงานลูกจ้างซ้ำ

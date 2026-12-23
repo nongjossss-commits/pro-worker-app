@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Approvals\ApprovalInbox;
+use App\Services\Approvals\FinanceFollowUp;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -17,7 +18,26 @@ class ApprovalInboxController extends Controller
     {
         $u = $request->user();
         $types = ApprovalInbox::forUser($u);
-        abort_if($types === [], 403);
+        $finance = FinanceFollowUp::canReceive($u);
+        abort_if($types === [] && ! $finance, 403);
+        $financeCount = $finance ? FinanceFollowUp::count($u) : 0;
+        $approveCount = $types ? collect($types)->sum(fn ($t) => $t->count($u)) : 0;
+        // แท็บ: approve = รออนุมัติ · finance = รอบัญชีตรวจ (อนุมัติ/จ่ายออนไลน์แล้ว) — 2026-12-23
+        $tab = $request->input('tab');
+        if (! in_array($tab, ['approve', 'finance'], true) || ($tab === 'approve' && ! $types) || ($tab === 'finance' && ! $finance)) {
+            $tab = $types ? ($approveCount === 0 && $financeCount > 0 && $finance ? 'finance' : 'approve') : 'finance';
+        }
+        if ($tab === 'finance') {
+            $filters = $request->only(['employer', 'work', 'q', 'state']);
+            $items = FinanceFollowUp::pending($filters);
+            $options = FinanceFollowUp::filterOptions();
+            $counts = collect();
+            $type = null;
+            $isSuper = false;
+            $policy = collect();
+
+            return view('approvals.index', compact('types', 'items', 'options', 'counts', 'type', 'filters', 'isSuper', 'policy', 'tab', 'finance', 'financeCount', 'approveCount'));
+        }
 
         $type = $request->input('type');
         $filters = $request->only(['employer', 'work', 'q']);
@@ -37,7 +57,7 @@ class ApprovalInboxController extends Controller
         $isSuper = $u->hasRole('super-admin');
         $policy = collect(ApprovalInbox::types())->map(fn ($t, $k) => ['label' => $t->label(), 'required' => ApprovalInbox::required($k)]);
 
-        return view('approvals.index', compact('types', 'items', 'options', 'counts', 'type', 'filters', 'isSuper', 'policy'));
+        return view('approvals.index', compact('types', 'items', 'options', 'counts', 'type', 'filters', 'isSuper', 'policy', 'tab', 'finance', 'financeCount', 'approveCount'));
     }
 
     public function approve(Request $request, string $type, int $id)
@@ -59,7 +79,19 @@ class ApprovalInboxController extends Controller
     {
         $u = $request->user();
 
-        return response()->json(['count' => ApprovalInbox::canApproveAny($u) ? ApprovalInbox::count($u) : 0]);
+        return response()->json(['count' => ApprovalInbox::canOpen($u) ? ApprovalInbox::total($u) : 0]);
+    }
+
+    /** ฝ่ายบัญชีตรวจแล้ว กดเสร็จสิ้น (2026-12-23) */
+    public function financeDone(Request $request, \App\Models\ExpenseClaim $claim)
+    {
+        try {
+            $msg = FinanceFollowUp::done($request->user(), $claim);
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        return back()->with('success', $msg);
     }
 
     public function savePolicy(Request $request)

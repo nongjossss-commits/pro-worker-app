@@ -73,6 +73,8 @@ class PermissionHelper
         'create-employee-expenses' => ['th' => 'บันทึกรายจ่ายในการ์ดงานลูกจ้าง', 'en' => 'Record work expenses on job cards', 'zh' => '在员工工作卡记录费用'],
         // given per user by a Super Admin — Admin too (2026-11-28)
         'manage-expense-claims' => ['th' => 'เจ้าหน้าที่การเงิน: ตั้งเบิก / บันทึกการอนุมัติจากเอกสารที่ผู้มีอำนาจเซ็น / จ่าย / ยกเลิกใบเบิก', 'en' => 'Finance officer: create claims / record an approval signed on paper / pay / cancel', 'zh' => '财务人员：创建报销 / 登记纸质签批 / 付款 / 取消'],
+        // กล่องฝ่ายบัญชี: ใบเบิกที่ผู้มีอำนาจอนุมัติ/จ่ายเองออนไลน์ (2026-12-23) — ติ๊กให้รายคน
+        'receive-expense-claim-updates' => ['th' => 'ฝ่ายบัญชี: รับแจ้งใบเบิกที่ผู้มีอำนาจอนุมัติ/จ่ายเองทางออนไลน์ แล้วกดเสร็จสิ้นเมื่อตรวจแล้ว', 'en' => 'Accounting: get notified of claims approved / paid online by an approver, and mark them done after checking', 'my' => 'စာရင်းကိုင်: အတည်ပြုသူက အွန်လိုင်းတွင် အတည်ပြု/ငွေပေးချေထားသော ငွေတောင်းခံလွှာများကို အသိပေးချက်ရယူပြီး စစ်ဆေးပြီးလျှင် ပြီးဆုံးကြောင်း မှတ်ရန်', 'zh' => '财务：接收审批人在线批准/付款的报销单通知，核对后标记完成'],
         'approve-expense-claims' => ['th' => 'ผู้มีอำนาจอนุมัติใบเบิก (อนุมัติในระบบได้โดยตรง)', 'en' => 'Authorised approver of expense claims (approves in the system)', 'zh' => '报销单审批人（在系统中直接批准）'],
         // "ไม่คิดค่าใช้จ่าย" — Super Admin has it; anyone else only when ticked (2026-11-30)
         'waive-charges' => ['th' => 'ไม่คิดค่าใช้จ่าย: ขอ / อนุมัติ (ต้องเป็นคนละคนกับผู้ขอ) / ยกเลิก', 'en' => 'No charge: request / approve (not your own request) / cancel', 'zh' => '不收费：申请 / 批准（不能批准自己的申请）/ 取消'],

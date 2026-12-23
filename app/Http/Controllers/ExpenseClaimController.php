@@ -104,7 +104,7 @@ class ExpenseClaimController extends Controller
     public function show(ExpenseClaim $claim)
     {
         abort_unless($this->canSee(), 403);
-        $claim->load(['creator', 'approver', 'approvalRecorder', 'payer', 'canceller', 'paidBankAccount', 'proofs']);
+        $claim->load(['creator', 'approver', 'approvalRecorder', 'payer', 'canceller', 'financeDoneBy', 'paidBankAccount', 'proofs']);
         $expenses = $claim->status === 'cancelled'
             ? EmployeeExpense::withTrashed()->with(['lines', 'files', 'paymentChannel', 'employee', 'employer'])->whereIn('id', collect($claim->snapshot['expense_ids'] ?? []))->get()
             : $claim->expenses()->with(['lines', 'files', 'paymentChannel', 'employee', 'employer'])->get();
@@ -253,7 +253,9 @@ class ExpenseClaimController extends Controller
         $claim->update([
             'status' => 'pending', 'approved_by' => null, 'approved_at' => null, 'approval_method' => null,
             'approval_signer_name' => null, 'approval_signed_at' => null, 'approval_doc_path' => null, 'approval_recorded_by' => null,
+            'finance_notice_at' => null, 'finance_notice_reason' => null, 'finance_done_at' => null, 'finance_done_by' => null,   // ออกจากกล่องบัญชีด้วย
         ]);
+        \App\Services\Approvals\FinanceFollowUp::forget();
         \App\Services\Approvals\ApprovalInbox::clearVotes('expense_claim', $claim->id);
         \App\Services\Approvals\ApprovalInbox::forget();
         ActivityLogHelper::logAction('unapprove', "ใบเบิก {$claim->claim_no} กลับไปรออนุมัติ: {$why}", ExpenseClaim::class, $claim->id, []);
@@ -307,6 +309,8 @@ class ExpenseClaimController extends Controller
             throw $e;
         }
         ActivityLogHelper::logAction('pay', "จ่ายใบเบิก {$claim->claim_no} ({$claim->total} บาท)", ExpenseClaim::class, $claim->id, []);
+        // จ่ายเองโดยคนนอกฝ่ายบัญชี (เช่น ผู้มีอำนาจอนุมัติ) → แจ้งฝ่ายบัญชี (2026-12-23)
+        \App\Services\Approvals\FinanceFollowUp::notify($claim->fresh(), auth()->user(), 'paid');
 
         return back()->with('success', __('Payment recorded.'));
     }

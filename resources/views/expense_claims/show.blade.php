@@ -39,6 +39,22 @@
                 @if($claim->paid_at) · {{ __('Paid') }} {{ $claim->paid_at->format('d/m/Y') }} · {{ $claim->payer->name ?? '-' }}@endif
                 @if($claim->cancelled_at) · {{ __('Cancelled') }} {{ $claim->cancelled_at->format('d/m/Y H:i') }} · {{ $claim->canceller->name ?? '-' }}@endif
             </div>
+            {{-- กล่องฝ่ายบัญชี (2026-12-23): อนุมัติ/จ่ายออนไลน์ → บัญชีตรวจแล้วกดเสร็จสิ้น --}}
+            @if($claim->finance_notice_at && in_array($claim->status, ['approved', 'paid'], true))
+                <div class="small mt-1">
+                    @if($claim->finance_done_at)
+                        <span class="text-success"><i class="bi bi-check2-all me-1"></i>{{ __('Checked by accounting: :user at :at', ['user' => $claim->financeDoneBy->name ?? '-', 'at' => $claim->finance_done_at->format('d/m/Y H:i')]) }}</span>
+                    @else
+                        <span class="text-warning-emphasis"><i class="bi bi-hourglass-split me-1"></i>{{ __('Waiting for accounting to check') }}</span>
+                        @if(\App\Services\Approvals\FinanceFollowUp::canReceive(auth()->user()))
+                            <form method="POST" action="{{ route('approvals.finance-done', $claim) }}" class="d-inline ms-1"
+                                  data-confirm="{{ __('Checked :no? Press Done to remove it from the accounting box for everyone.', ['no' => $claim->claim_no]) }}">
+                                @csrf<button class="btn btn-sm btn-success py-0"><i class="bi bi-check2-all me-1"></i>{{ __('Done') }}</button>
+                            </form>
+                        @endif
+                    @endif
+                </div>
+            @endif
         </div>
         <div class="d-flex flex-wrap gap-2">
             <a href="{{ $backUrl }}" class="btn btn-secondary btn-sm fw-semibold px-3" data-claim-back><i class="bi bi-arrow-left-circle-fill me-1"></i>{{ __('Back to expense claims') }}</a>

@@ -3469,5 +3469,20 @@
     "by :user": ":user မှ",
     "No answer from the server (slow internet or the server is busy). The employee may already be saved — check the list in this job before pressing save again.": "ဆာဗာမှ အဖြေမရပါ (အင်တာနက်နှေး သို့မဟုတ် ဆာဗာ အလုပ်များ)။ ဝန်ထမ်းကို သိမ်းပြီးဖြစ်နိုင်သည် — ထပ်မသိမ်းမီ ဤအလုပ်ကတ်ရှိ စာရင်းကို စစ်ပါ။",
     "Already saved": "သိမ်းပြီးဖြစ်သည်",
-    "Open employee": "ဝန်ထမ်းကို ဖွင့်ရန်"
+    "Open employee": "ဝန်ထမ်းကို ဖွင့်ရန်",
+    "Accounting box": "စာရင်းကိုင်ဌာန စာပုံး",
+    "Already marked done by :user at :at.": ":user က :at တွင် ပြီးဆုံးကြောင်း မှတ်ပြီးပါပြီ။",
+    "Approved by :user at :at": ":user က :at တွင် အတည်ပြုခဲ့သည်",
+    "Approved online": "အွန်လိုင်းတွင် အတည်ပြုပြီး",
+    "Approved, not paid yet": "အတည်ပြုပြီး၊ မပေးချေရသေး",
+    "Checked :no? Press Done to remove it from the accounting box for everyone.": ":no ကို စစ်ဆေးပြီးပြီလား? ပြီးဆုံးကို နှိပ်လျှင် စာရင်းကိုင်ဌာန အားလုံး၏ စာပုံးမှ ဖယ်ရှားပါမည်။",
+    "Checked by accounting: :user at :at": "စာရင်းကိုင်က စစ်ဆေးပြီး: :user ၊ :at",
+    "Claims an authorised approver approved or paid online. Check them, then press \"Done\" — it leaves the box for everyone in accounting, and records who pressed it.": "အတည်ပြုခွင့်ရှိသူက အွန်လိုင်းတွင် အတည်ပြု/ငွေပေးချေထားသော ငွေတောင်းခံလွှာများ။ စစ်ဆေးပြီး \"ပြီးဆုံး\" ကို နှိပ်ပါ — စာရင်းကိုင်ဌာန အားလုံး၏ စာပုံးမှ ဖယ်ရှားပြီး နှိပ်သူကို မှတ်တမ်းတင်ပါမည်။",
+    "Marked done — :no left the accounting box.": "ပြီးဆုံးပါပြီ — :no သည် စာရင်းကိုင်စာပုံးမှ ထွက်သွားပါပြီ။",
+    "Nothing is waiting for accounting.": "စာရင်းကိုင် စစ်ဆေးရန် စောင့်နေသည့်အရာ မရှိပါ။",
+    "Paid by :user on :at": ":user က :at တွင် ငွေပေးချေခဲ့သည်",
+    "This claim is not waiting for accounting.": "ဤငွေတောင်းခံလွှာသည် စာရင်းကိုင် စစ်ဆေးရန် မစောင့်ပါ။",
+    "Waiting for accounting": "စာရင်းကိုင် စစ်ဆေးရန် စောင့်ဆိုင်း",
+    "Waiting for accounting to check": "စာရင်းကိုင် စစ်ဆေးရန် စောင့်နေသည်",
+    "Work inbox": "အလုပ်စာပုံး"
 }

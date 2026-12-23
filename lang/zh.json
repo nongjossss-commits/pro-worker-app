@@ -3469,5 +3469,20 @@
     "by :user": "由 :user",
     "No answer from the server (slow internet or the server is busy). The employee may already be saved — check the list in this job before pressing save again.": "服务器没有响应（网络慢或服务器繁忙）。员工可能已保存 — 再次保存前请先检查此工作卡中的名单。",
     "Already saved": "已保存",
-    "Open employee": "打开员工"
+    "Open employee": "打开员工",
+    "Accounting box": "财务收件箱",
+    "Already marked done by :user at :at.": "已由 :user 于 :at 标记完成。",
+    "Approved by :user at :at": "由 :user 于 :at 批准",
+    "Approved online": "在线批准",
+    "Approved, not paid yet": "已批准，未付款",
+    "Checked :no? Press Done to remove it from the accounting box for everyone.": "已核对 :no？点击“完成”后，将从所有财务人员的收件箱中移除。",
+    "Checked by accounting: :user at :at": "财务已核对：:user，:at",
+    "Claims an authorised approver approved or paid online. Check them, then press \"Done\" — it leaves the box for everyone in accounting, and records who pressed it.": "审批人在线批准或付款的报销单。核对后点击“完成”——将从所有财务人员的收件箱中移除，并记录点击人。",
+    "Marked done — :no left the accounting box.": "已完成 — :no 已移出财务收件箱。",
+    "Nothing is waiting for accounting.": "没有待财务核对的项目。",
+    "Paid by :user on :at": "由 :user 于 :at 付款",
+    "This claim is not waiting for accounting.": "此报销单不在等待财务核对。",
+    "Waiting for accounting": "待财务核对",
+    "Waiting for accounting to check": "等待财务核对",
+    "Work inbox": "工作收件箱"
 }

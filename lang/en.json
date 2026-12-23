@@ -4511,5 +4511,20 @@
     "by :user": "by :user",
     "No answer from the server (slow internet or the server is busy). The employee may already be saved — check the list in this job before pressing save again.": "No answer from the server (slow internet or the server is busy). The employee may already be saved — check the list in this job before pressing save again.",
     "Already saved": "Already saved",
-    "Open employee": "Open employee"
+    "Open employee": "Open employee",
+    "Accounting box": "Accounting box",
+    "Already marked done by :user at :at.": "Already marked done by :user at :at.",
+    "Approved by :user at :at": "Approved by :user at :at",
+    "Approved online": "Approved online",
+    "Approved, not paid yet": "Approved, not paid yet",
+    "Checked :no? Press Done to remove it from the accounting box for everyone.": "Checked :no? Press Done to remove it from the accounting box for everyone.",
+    "Checked by accounting: :user at :at": "Checked by accounting: :user at :at",
+    "Claims an authorised approver approved or paid online. Check them, then press \"Done\" — it leaves the box for everyone in accounting, and records who pressed it.": "Claims an authorised approver approved or paid online. Check them, then press \"Done\" — it leaves the box for everyone in accounting, and records who pressed it.",
+    "Marked done — :no left the accounting box.": "Marked done — :no left the accounting box.",
+    "Nothing is waiting for accounting.": "Nothing is waiting for accounting.",
+    "Paid by :user on :at": "Paid by :user on :at",
+    "This claim is not waiting for accounting.": "This claim is not waiting for accounting.",
+    "Waiting for accounting": "Waiting for accounting",
+    "Waiting for accounting to check": "Waiting for accounting to check",
+    "Work inbox": "Work inbox"
 }

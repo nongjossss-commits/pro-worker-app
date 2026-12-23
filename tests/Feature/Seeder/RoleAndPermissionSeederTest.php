@@ -30,7 +30,7 @@ class RoleAndPermissionSeederTest extends TestCase
         //    the two Labor ledger tiers (users.labor_access_level), and
         //    move-attachments / view-attachment-archive / approve- and manage-expense-claims (ticked per user).
         //    Holding any of these at role level would bypass that opt-in.
-        $optIn = ['manage-labor-ledger', 'view-labor-ledger', 'move-attachments', 'view-attachment-archive', 'approve-expense-claims', 'manage-expense-claims'];
+        $optIn = ['manage-labor-ledger', 'view-labor-ledger', 'move-attachments', 'view-attachment-archive', 'approve-expense-claims', 'manage-expense-claims', 'receive-expense-claim-updates'];
         $adminRole = Role::whereName('admin')->first();
         $this->assertEqualsCanonicalizing(
             Permission::whereNotIn('name', $optIn)->pluck('name')->all(),

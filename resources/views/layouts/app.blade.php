@@ -934,11 +934,17 @@
                     </button>
                     @endcan
                     {{-- executive approval inbox — only for people allowed to approve something (2026-12-21) --}}
-                    @if(auth()->check() && \App\Services\Approvals\ApprovalInbox::canApproveAny(auth()->user()))
-                        @php $approvalCount = \App\Services\Approvals\ApprovalInbox::count(auth()->user()); @endphp
+                    {{-- + accounting staff who receive online approvals / payments (2026-12-23) --}}
+                    @if(auth()->check() && \App\Services\Approvals\ApprovalInbox::canOpen(auth()->user()))
+                        @php
+                            $approvalCount = \App\Services\Approvals\ApprovalInbox::total(auth()->user());
+                            $inboxLabel = \App\Services\Approvals\ApprovalInbox::canApproveAny(auth()->user())
+                                ? (\App\Services\Approvals\FinanceFollowUp::canReceive(auth()->user()) ? __('Work inbox') : __('Approval inbox'))
+                                : __('Accounting box');
+                        @endphp
                         <a href="{{ route('approvals.index') }}" id="approvalInboxBtn" class="btn btn-outline-success d-flex align-items-center ms-2 position-relative"
-                           data-count-url="{{ route('approvals.count') }}" title="{{ __('Approval inbox') }}" aria-label="{{ __('Approval inbox') }}">
-                            <i class="bi bi-inbox-fill me-1"></i> <span class="tb-label">{{ __('Approval inbox') }}</span>
+                           data-count-url="{{ route('approvals.count') }}" title="{{ $inboxLabel }}" aria-label="{{ $inboxLabel }}">
+                            <i class="bi bi-inbox-fill me-1"></i> <span class="tb-label">{{ $inboxLabel }}</span>
                             <span class="badge rounded-pill bg-danger ms-1" data-approval-badge @if(! $approvalCount) style="display:none" @endif>{{ $approvalCount }}</span>
                         </a>
                         <script>

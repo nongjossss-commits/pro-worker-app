@@ -656,6 +656,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('approvals/count', [\App\Http\Controllers\ApprovalInboxController::class, 'count'])->name('approvals.count');
     Route::post('approvals/settings', [\App\Http\Controllers\ApprovalInboxController::class, 'savePolicy'])->name('approvals.settings');
     Route::post('approvals/{type}/{id}/approve', [\App\Http\Controllers\ApprovalInboxController::class, 'approve'])->whereNumber('id')->name('approvals.approve');
+    Route::post('approvals/finance/{claim}/done', [\App\Http\Controllers\ApprovalInboxController::class, 'financeDone'])->name('approvals.finance-done');   // กล่องฝ่ายบัญชี (2026-12-23)
     Route::middleware('menu:finance')->group(function () {
         Route::get('finance/expense-claims', [\App\Http\Controllers\ExpenseClaimController::class, 'index'])->name('expense-claims.index');
         Route::get('finance/expense-claims/export/pdf', [\App\Http\Controllers\ExpenseClaimController::class, 'exportPdf'])->name('expense-claims.export.pdf');
