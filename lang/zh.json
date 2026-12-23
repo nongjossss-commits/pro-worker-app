@@ -3522,5 +3522,15 @@
     "the other :n passed": "其余 :n 人已通过",
     "No files": "无文件",
     "Files (QR / proof of work)": "附件（QR / 凭证）",
-    "Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press \"Open\".": "鼠标指向文件可放大预览 · 点击打开大图，再用 ← → 逐人浏览本报销单的所有文件 · 收据和转账凭证在完整报销单页面——点击\"打开\""
+    "Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press \"Open\".": "鼠标指向文件可放大预览 · 点击打开大图，再用 ← → 逐人浏览本报销单的所有文件 · 收据和转账凭证在完整报销单页面——点击\"打开\"",
+    "Files attached here now are also added to this claim's receipts (until the payment is recorded).": "现在在此上传的附件也会加入本报销单的收据（直到记录付款为止）。",
+    "Insurance document": "保险文件",
+    "Private insurance document": "私人保险文件",
+    "RA no.": "RA 号",
+    "Receipts of this claim: :added added, :removed removed (from the employee's attachments).": "本报销单收据：新增 :added 张，移除 :removed 张（来自员工附件）。",
+    "Step ticked — updated in its menu too.": "已勾选步骤 — 所属菜单同步更新。",
+    "Step unticked — updated in its menu too.": "已取消勾选 — 所属菜单同步更新。",
+    "Steps of this job card": "此工作卡的步骤",
+    "You may not tick steps of this menu.": "您无权勾选此菜单的步骤。",
+    "ticking here ticks it in the menu too": "在此勾选即同步至该菜单"
 }

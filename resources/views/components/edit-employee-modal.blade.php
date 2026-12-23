@@ -143,6 +143,12 @@
         form.querySelectorAll('.alert-danger.ajax-error').forEach(el => el.remove());
 
         const formData = new FormData(form);
+        // extra fields a page asks to send with this employee's save (the expense claim page:
+        // expense_claim_id → attachments become the claim's receipts, 2026-12-23)
+        const extra = window.__employeeEditExtra;
+        if (extra && String(extra.employee_id) === String(lastEditedEmployeeId)) {
+            Object.entries(extra).forEach(([k, v]) => { if (k !== 'employee_id') formData.append(k, v); });
+        }
 
         fetch(form.action, {
             method: 'POST', // _method=PUT inside the FormData
@@ -173,7 +179,7 @@
         })
         .then(data => {
             if (data.success) {
-                handleSaveSuccess();
+                handleSaveSuccess(data);
                 // Someone else changed some fields while this form was open — their values were kept
                 // (StaleFormGuard). Shown after the success toast so it isn't replaced by it.
                 if (data.kept_notice && window.appAlert) window.appAlert(data.kept_notice, { icon: 'warning' });
@@ -197,7 +203,7 @@
         });
     }
 
-    function handleSaveSuccess() {
+    function handleSaveSuccess(saved) {
         const modalEl = document.getElementById('editEmployeeModal');
         const modal = bootstrap.Modal.getInstance(modalEl);
 
@@ -232,7 +238,7 @@
         // below can't find the calendar scope on a particular page.
         try {
             window.dispatchEvent(new CustomEvent('employee-saved', {
-                detail: { id: empId }
+                detail: { id: empId, data: saved || null }
             }));
         } catch(_) {}
 

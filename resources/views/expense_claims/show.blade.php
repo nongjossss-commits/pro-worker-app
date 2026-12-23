@@ -357,8 +357,31 @@
                                             <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 mt-1 small" data-claim-edit-emp="{{ $e->employee_id }}" title="{{ __('Edit the data and attachments of this employee (receipts, documents…) without leaving the claim') }}">
                                                 <i class="bi bi-pencil-square me-1"></i>{{ __('Edit employee / attach documents') }}
                                             </button>
+                                            @if($claim->status === 'approved' && $u->can('manage-expense-claims'))
+                                                <div class="small text-success mt-1"><i class="bi bi-link-45deg me-1"></i>{{ __('Files attached here now are also added to this claim\'s receipts (until the payment is recorded).') }}</div>
+                                            @endif
                                         @elseif($e->employee && $e->employee->trashed())
                                             <div class="small text-danger mt-1"><i class="bi bi-trash3 me-1"></i>{{ __('Employee deleted') }}</div>
+                                        @endif
+                                        {{-- the job card right here: numbers to copy, steps to tick — the same as in its menu (2026-12-23) --}}
+                                        @if($wc = $workCards[$e->id] ?? null)
+                                            <div class="claim-wc small mt-2 p-2 rounded border bg-body-tertiary" data-wc="{{ $e->id }}" data-wc-url="{{ $wc['toggle_url'] }}">
+                                                <div class="d-flex flex-wrap gap-3 mb-1">
+                                                    <span>{{ __('Request no.') }}: @if($wc['request_no'])<code class="fs-6">{{ $wc['request_no'] }}</code> <button type="button" class="pv-copy" data-copy="{{ $wc['request_no'] }}" title="{{ __('Copy') }}"><i class="bi bi-copy"></i></button>@else<span class="text-muted">-</span>@endif</span>
+                                                    <span>{{ __('RA no.') }}: @if($wc['ra_no'])<code class="fs-6">{{ $wc['ra_no'] }}</code> <button type="button" class="pv-copy" data-copy="{{ $wc['ra_no'] }}" title="{{ __('Copy') }}"><i class="bi bi-copy"></i></button>@else<span class="text-muted">-</span>@endif</span>
+                                                </div>
+                                                @if($wc['steps'])
+                                                    <div class="fw-bold text-muted mb-1"><i class="bi bi-list-check me-1"></i>{{ __('Steps of this job card') }} <span class="fw-normal">({{ __('ticking here ticks it in the menu too') }})</span></div>
+                                                    <div class="d-flex flex-wrap gap-1">
+                                                        @foreach($wc['steps'] as $st)
+                                                            <label class="btn btn-sm py-0 px-2 claim-wc-step {{ $st['done'] ? 'btn-success' : 'btn-outline-secondary' }}">
+                                                                <input type="checkbox" class="form-check-input me-1 align-middle" data-wc-step="{{ $st['id'] }}" @checked($st['done']) @disabled(! $canTick || ! $wc['toggle_url'])>{{ $st['name'] }}
+                                                            </label>
+                                                        @endforeach
+                                                    </div>
+                                                    @if($wc['note'])<div class="text-muted mt-1">{{ $wc['note'] }}</div>@endif
+                                                @endif
+                                            </div>
                                         @endif
                                     </td>
                                     {{-- back to the job card in its menu (2026-12-04) --}}
@@ -432,12 +455,22 @@ document.addEventListener('click', function (e) {
     const b = e.target.closest('[data-claim-edit-emp]');
     if (!b || typeof window.openEditEmployeeModal !== 'function') return;
     window.editEmployeeLockedNewTab = true; // Employees menu locked by its password: unlock in a new tab, keep this one
+    // files attached now (claim approved, not paid yet) are also this claim's receipts (2026-12-23)
+    window.__employeeEditExtra = { employee_id: b.dataset.claimEditEmp, expense_claim_id: {{ $claim->id }} };
     window.openEditEmployeeModal(parseInt(b.dataset.claimEditEmp, 10));
 });
 // saved → the names / numbers / photos on this page follow, without reloading
 window.addEventListener('employee-saved', function (e) {
     const id = e.detail && e.detail.id;
     if (!id) return;
+    // receipts copied to / taken off this claim: show them in the receipt boxes
+    const rc = e.detail.data && e.detail.data.claim_receipts;
+    if (rc && (rc.added || rc.removed)) {
+        const msg = @js(__('Receipts of this claim: :added added, :removed removed (from the employee\'s attachments).'));
+        if (window.appToast) appToast(msg.replace(':added', rc.added).replace(':removed', rc.removed));
+        setTimeout(() => location.reload(), 1200);
+        return;
+    }
     fetch(location.href, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } })
         .then(r => (r.ok ? r.text() : Promise.reject()))
         .then(html => {
@@ -447,6 +480,29 @@ window.addEventListener('employee-saved', function (e) {
             document.querySelectorAll('[data-emp-person="' + id + '"]').forEach(el => { el.replaceWith(fresh.cloneNode(true)); });
         })
         .catch(() => {});
+});
+// a step ticked on the claim = the same tick as in the job card's menu (same endpoint) — 2026-12-23
+document.addEventListener('change', function (e) {
+    const cb = e.target.closest('[data-wc-step]');
+    if (!cb) return;
+    const box = cb.closest('[data-wc]');
+    const lab = cb.closest('label');
+    const on = cb.checked;
+    cb.disabled = true;
+    fetch(box.dataset.wcUrl, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest',
+                   'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+        body: JSON.stringify({ step_id: +cb.dataset.wcStep, completed: on }),
+    }).then(r => r.json().catch(() => ({})).then(d => {
+        if (!r.ok || d.success === false) throw new Error(d.message || (r.status === 403 ? @js(__('You may not tick steps of this menu.')) : @js(__('Could not save. Please try again.'))));
+        lab.classList.toggle('btn-success', on);
+        lab.classList.toggle('btn-outline-secondary', !on);
+        if (window.appToast) appToast(on ? @js(__('Step ticked — updated in its menu too.')) : @js(__('Step unticked — updated in its menu too.')));
+    })).catch(err => {
+        cb.checked = !on;
+        if (window.appAlert) appAlert(err.message, { icon: 'error' });
+    }).finally(() => { cb.disabled = false; });
 });
 // editable title: show the form, hide it back on cancel (2026-12-04)
 document.addEventListener('click', function (e) {

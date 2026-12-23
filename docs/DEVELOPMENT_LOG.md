@@ -9,6 +9,14 @@
 
 ## 2026-12-23
 
+### ใบเบิก: ทำงานจบในหน้าใบเบิก — ติ๊กขั้นตอนการ์ดงาน, เลขคำขอ/RA, ใบเสร็จรวมอัตโนมัติจากไฟล์แนบลูกจ้าง
+- **ปัญหา (เจ้าของ):** พนักงานทำซ้ำหลายจุด: แนบใบเสร็จในใบเบิก → ไปเมนู Workflow ติ๊กขั้นตอน + แนบใบเสร็จเข้าลูกจ้างอีก + ไปคัดลอกเลขคำขอ · ต้องการรวมศูนย์ จบในครั้งเดียว และหลักฐานบัญชีครบสำหรับตรวจสอบ
+- **ตัดสินใจ (เจ้าของตอบ):** ช่วงเชื่อม = อนุมัติแล้ว จนกด "บันทึกการจ่าย" · ทุกช่องแนบยกเว้นรูปถ่าย · คัดลอกไฟล์เก็บแยก (ไม่ลิงก์)
+- **ทำ:** `ClaimWorkCard` — เลขคำขอ (ProductionItem.request_number / EmployeeRequestNumber ต่อแท็บ), เลข RA (name_list_number), ขั้นตอน (workflowSteps / preparationSteps / RegistrationStep ของแท็บ) + URL ติ๊กของเมนูเดิม (`workflow.step.toggle`, `production.registration.progress.update`, `production.renewal.progress.update`, `production.renewal.link.progress.update` สำหรับลูกจ้างที่เชื่อมมา) · หน้าใบเบิกติ๊กผ่าน endpoint เหล่านั้นโดยตรง (สิทธิ์/บันทึกประวัติ/สถิติเหมือนเมนู) · `ClaimReceiptCollector` — `EmployeeController::update` เทียบช่องแนบก่อน/หลังบันทึก; ถ้าส่งมาจากหน้าใบเบิก (`expense_claim_id` ผ่าน `window.__employeeEditExtra` ใน edit-employee-modal) และใบเบิกสถานะ approved และผู้ใช้มี manage-expense-claims และลูกจ้างอยู่ในใบเบิก → คัดลอกไฟล์ใหม่เป็น proof kind=receipt (employee_id, source_field) · ช่องที่ถูกเอาออก/เปลี่ยน → ลบสำเนาที่มาจากช่องนั้นในใบเบิกนี้ · `employee-saved` event ส่งผลบันทึกมาด้วย → หน้าใบเบิกแจ้งและโหลดใหม่
+- **ไฟล์หลัก:** migration `2026_12_23_150000_add_source_to_expense_claim_proofs` · `app/Services/Expenses/ClaimWorkCard.php`, `ClaimReceiptCollector.php` (ใหม่) · `ExpenseClaimProof` · `ExpenseClaimController::show` · `EmployeeController::update` (เพิ่ม 3 บรรทัด + `claim_receipts` ใน JSON) · `components/edit-employee-modal` (ส่ง extra + ส่งผลใน event) · `expense_claims/show` · tests `ClaimWorkTest` (ใหม่)
+- **ผลกระทบ:** การบันทึกลูกจ้างจากที่อื่นไม่เปลี่ยน (ไม่มี expense_claim_id = ไม่ทำอะไร) · ต้องรัน `php artisan migrate`
+- **ยังไม่ได้ทดสอบ:** หน้าจอจริงกับมติลงทะเบียน/ต่ออายุ (ทดสอบด้วย feature test) · การเลือกไฟล์ผ่านหน้าต่างสแกนเอกสารจริง (ในเครื่องทดสอบโหลด pdf.js ไม่ได้ — ทดสอบโดยใส่ไฟล์ลงช่องแล้วกดบันทึก)
+
 ### กล่องตรวจใบเบิก: ดู QR และหลักฐานการดำเนินงานในหน้าเลย (ชี้ = ขยาย · คลิก = ภาพใหญ่ เลื่อน ← → ทีละคน)
 - **ขอ (เจ้าของ):** ผู้ตรวจส่วนใหญ่ดูแค่หลักฐานการดำเนินงานกับ QR — ไม่อยากโหลด PDF แล้วต้องปิดไปมาเพื่อกดอนุมัติ
 - **ทำ:** partial `approvals/_files` (QR ของช่องทาง แล้วตามด้วยหลักฐาน) เป็นคอลัมน์ "ไฟล์แนบ (QR / หลักฐาน)" ในแท็บรออนุมัติ / รอบัญชีตรวจ / ตีกลับรอแก้ไข · ทั้งใบเบิกเป็น `data-att-gallery` เดียว → ใช้ตัวดูภาพเดิม (`attach-ui.js`: ชี้ = ภาพขยาย, คลิก = viewer ← →) เรียงคนที่ 1 QR → หลักฐาน → คนที่ 2 … · QR ที่ใช้ร่วมกันต่อ `?for=<expense>` เพื่อให้ขึ้นซ้ำในลำดับของแต่ละคน (route เดิมไม่สนใจค่านี้) · eager-load `files` เพิ่มใน FinanceFollowUp / ClaimReview

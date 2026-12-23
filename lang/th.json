@@ -4614,5 +4614,15 @@
     "the other :n passed": "อีก :n คนผ่านแล้ว",
     "No files": "ไม่มีไฟล์",
     "Files (QR / proof of work)": "ไฟล์แนบ (QR / หลักฐาน)",
-    "Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press \"Open\".": "ชี้เมาส์ที่ไฟล์เพื่อดูภาพขยาย · คลิกเพื่อเปิดภาพใหญ่ แล้วกด ← → เลื่อนดูทุกไฟล์ของใบเบิกนี้ทีละคน · ใบเสร็จและสลิปอยู่ในหน้าใบเบิกเต็ม — กด \"เปิดดู\""
+    "Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press \"Open\".": "ชี้เมาส์ที่ไฟล์เพื่อดูภาพขยาย · คลิกเพื่อเปิดภาพใหญ่ แล้วกด ← → เลื่อนดูทุกไฟล์ของใบเบิกนี้ทีละคน · ใบเสร็จและสลิปอยู่ในหน้าใบเบิกเต็ม — กด \"เปิดดู\"",
+    "Files attached here now are also added to this claim's receipts (until the payment is recorded).": "ไฟล์ที่แนบตรงนี้ตอนนี้ จะถูกเพิ่มเข้า \"ใบเสร็จ\" ของใบเบิกนี้ด้วย (จนกว่าจะบันทึกการจ่าย)",
+    "Insurance document": "เอกสารประกัน",
+    "Private insurance document": "เอกสารประกันเอกชน",
+    "RA no.": "เลข RA",
+    "Receipts of this claim: :added added, :removed removed (from the employee's attachments).": "ใบเสร็จของใบเบิกนี้: เพิ่ม :added ใบ ลบ :removed ใบ (จากไฟล์แนบของลูกจ้าง)",
+    "Step ticked — updated in its menu too.": "ติ๊กขั้นตอนแล้ว — อัปเดตในเมนูของการ์ดงานด้วย",
+    "Step unticked — updated in its menu too.": "ยกเลิกติ๊กขั้นตอนแล้ว — อัปเดตในเมนูของการ์ดงานด้วย",
+    "Steps of this job card": "ขั้นตอนของการ์ดงานนี้",
+    "You may not tick steps of this menu.": "คุณไม่มีสิทธิ์ติ๊กขั้นตอนของเมนูนี้",
+    "ticking here ticks it in the menu too": "ติ๊กที่นี่ = ติ๊กในเมนูนั้นด้วย"
 }

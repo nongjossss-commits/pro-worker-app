@@ -116,7 +116,11 @@ class ExpenseClaimController extends Controller
             : collect();
         $missingSlips = collect($groups)->filter(fn ($g) => $claim->proofs->where('payment_channel_id', $g['channel']?->id)->where('kind', 'slip')->isEmpty())->count();
 
-        return view('expense_claims.show', compact('claim', 'expenses', 'groups', 'banks', 'approvers', 'missingSlips'));
+        // each person's job card: request / RA number to copy, the card's steps to tick here (2026-12-23)
+        $workCards = $claim->status === 'cancelled' ? [] : $expenses->mapWithKeys(fn ($e) => [$e->id => \App\Services\Expenses\ClaimWorkCard::for($e)])->all();
+        $canTick = (bool) auth()->user()?->can('update-progress-steps');
+
+        return view('expense_claims.show', compact('claim', 'expenses', 'groups', 'banks', 'approvers', 'missingSlips', 'workCards', 'canTick'));
     }
 
     /** Popup from a selection bar: the selected employees' open expenses, to tick. */

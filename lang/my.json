@@ -3522,5 +3522,15 @@
     "the other :n passed": "ကျန် :n ဦး အောင်ပြီး",
     "No files": "ဖိုင်မရှိ",
     "Files (QR / proof of work)": "ဖိုင်များ (QR / အထောက်အထား)",
-    "Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press \"Open\".": "ဖိုင်ကို မောက်စ်ဖြင့် ထောက်လျှင် ကြီးချဲ့ပြမည် · နှိပ်လျှင် ကြည့်ရှုစက်ဖွင့်ပြီး ← → ဖြင့် ဤလွှာ၏ ဖိုင်အားလုံးကို တစ်ဦးချင်း ကြည့်နိုင် · ပြေစာနှင့် ငွေလွှဲစာများ လွှာစာမျက်နှာအပြည့်တွင် ရှိ — \"ဖွင့်\" ကို နှိပ်ပါ"
+    "Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press \"Open\".": "ဖိုင်ကို မောက်စ်ဖြင့် ထောက်လျှင် ကြီးချဲ့ပြမည် · နှိပ်လျှင် ကြည့်ရှုစက်ဖွင့်ပြီး ← → ဖြင့် ဤလွှာ၏ ဖိုင်အားလုံးကို တစ်ဦးချင်း ကြည့်နိုင် · ပြေစာနှင့် ငွေလွှဲစာများ လွှာစာမျက်နှာအပြည့်တွင် ရှိ — \"ဖွင့်\" ကို နှိပ်ပါ",
+    "Files attached here now are also added to this claim's receipts (until the payment is recorded).": "ယခု ဤနေရာမှ တွဲသောဖိုင်များကို ဤလွှာ၏ ပြေစာများထဲသို့လည်း ထည့်မည် (ငွေပေးချေမှု မှတ်တမ်းမတင်မချင်း)",
+    "Insurance document": "အာမခံစာရွက်",
+    "Private insurance document": "ပုဂ္ဂလိက အာမခံစာရွက်",
+    "RA no.": "RA နံပါတ်",
+    "Receipts of this claim: :added added, :removed removed (from the employee's attachments).": "ဤလွှာ၏ ပြေစာ: :added ခု ထည့်၊ :removed ခု ဖယ် (ဝန်ထမ်း၏ တွဲဖိုင်မှ)",
+    "Step ticked — updated in its menu too.": "အဆင့် မှတ်ပြီး — ၎င်း၏ မီနူးတွင်လည်း အပ်ဒိတ်ဖြစ်ပြီ",
+    "Step unticked — updated in its menu too.": "အဆင့် ဖြုတ်ပြီး — ၎င်း၏ မီနူးတွင်လည်း အပ်ဒိတ်ဖြစ်ပြီ",
+    "Steps of this job card": "ဤအလုပ်ကတ်၏ အဆင့်များ",
+    "You may not tick steps of this menu.": "ဤမီနူး၏ အဆင့်များကို မှတ်ခွင့်မရှိပါ",
+    "ticking here ticks it in the menu too": "ဤနေရာတွင် မှတ်လျှင် မီနူးတွင်လည်း မှတ်ပြီး"
 }

@@ -4564,5 +4564,15 @@
     "the other :n passed": "the other :n passed",
     "No files": "No files",
     "Files (QR / proof of work)": "Files (QR / proof of work)",
-    "Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press \"Open\".": "Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press \"Open\"."
+    "Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press \"Open\".": "Point at a file to see it bigger · click it to open the viewer, then ← → go through every file of this claim, person by person. Receipts and slips are on the full claim page — press \"Open\".",
+    "Files attached here now are also added to this claim's receipts (until the payment is recorded).": "Files attached here now are also added to this claim's receipts (until the payment is recorded).",
+    "Insurance document": "Insurance document",
+    "Private insurance document": "Private insurance document",
+    "RA no.": "RA no.",
+    "Receipts of this claim: :added added, :removed removed (from the employee's attachments).": "Receipts of this claim: :added added, :removed removed (from the employee's attachments).",
+    "Step ticked — updated in its menu too.": "Step ticked — updated in its menu too.",
+    "Step unticked — updated in its menu too.": "Step unticked — updated in its menu too.",
+    "Steps of this job card": "Steps of this job card",
+    "You may not tick steps of this menu.": "You may not tick steps of this menu.",
+    "ticking here ticks it in the menu too": "ticking here ticks it in the menu too"
 }

@@ -1045,12 +1045,16 @@ public function create(Request $request) // เพิ่ม Request $request เ
         }
 
         // --- V6: Step 6: Update Employee ---
+        $attachmentsBefore = \App\Services\Expenses\ClaimReceiptCollector::snapshot($employee);
         $employee->update($validated);
+        // attached from an approved expense claim's page → also the claim's receipts (2026-12-23)
+        $claimReceipts = \App\Services\Expenses\ClaimReceiptCollector::afterEmployeeSave($request, $employee, $attachmentsBefore);
 
         if ($request->ajax()) {
             $fresh = $employee->fresh(['employer']);
             return response()->json([
                 'success' => true,
+                'claim_receipts' => $claimReceipts,
                 'kept_notice' => $keptNotice,
                 'employee' => $fresh, // Return fresh data for frontend update
                 // The work cards' detail lines (partials/_work_card_fields) re-rendered with the new data.
