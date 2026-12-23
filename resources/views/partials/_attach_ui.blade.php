@@ -10,6 +10,7 @@
     'remove' => __('Remove'),
     'removeThis' => __('Remove this file'),
     'tooBig' => __(':name is :size — larger than :max, it cannot be uploaded.'),
+    'notReady' => __('The picture was empty or could not be read (:n) — wait a moment and press Ctrl+V again, or attach the file.'),
     'pasted' => __(':n file(s) added to :field'),
     'armed' => __('Press Ctrl+V to paste a file here'),
     'open' => __('Open in a new tab'),

@@ -364,11 +364,11 @@ class EmployeeExpenseController extends Controller
             'account_number' => 'nullable|string|max:60',
             'channel_note' => 'nullable|string|max:1000',
             'channel_files' => 'nullable|array|max:50',
-            'channel_files.*' => self::FILE_RULE,
+            'channel_files.*' => [...explode('|', self::FILE_RULE), \App\Support\UploadLimit::readable()],
             'remove_channel_files' => 'nullable|array',
             'evidence' => 'nullable|array',
             'evidence.*' => 'array|max:100',
-            'evidence.*.*' => self::FILE_RULE,
+            'evidence.*.*' => [...explode('|', self::FILE_RULE), \App\Support\UploadLimit::readable()],
             'remove_files' => 'nullable|array',
         ], [], ['lines.*.description' => __('Item'), 'people.*.cells.*' => __('Amount')]);
 
@@ -610,9 +610,9 @@ class EmployeeExpenseController extends Controller
             'account_number' => 'nullable|string|max:60',
             'channel_note' => 'nullable|string|max:1000',
             'channel_files' => 'nullable|array|max:50',
-            'channel_files.*' => self::FILE_RULE,
+            'channel_files.*' => [...explode('|', self::FILE_RULE), \App\Support\UploadLimit::readable()],
             'evidence' => 'nullable|array|max:100',
-            'evidence.*' => self::FILE_RULE,
+            'evidence.*' => [...explode('|', self::FILE_RULE), \App\Support\UploadLimit::readable()],
             'remove_files' => 'nullable|array',
         ]), [], [
             'lines.*.description' => __('Item'),

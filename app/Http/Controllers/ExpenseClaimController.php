@@ -215,7 +215,7 @@ class ExpenseClaimController extends Controller
             'signer_user_id' => 'nullable|integer|exists:users,id',
             'signer_name' => 'nullable|required_without:signer_user_id|string|max:255',
             'signed_at' => 'required|date|before_or_equal:today',
-            'document' => 'nullable|' . UploadLimit::rule('jpg,jpeg,png,webp,pdf'),
+            'document' => ['nullable', ...explode('|', UploadLimit::rule('jpg,jpeg,png,webp,pdf')), UploadLimit::readable()],
         ], [], [
             'signer_name' => __('Signed by'), 'signed_at' => __('Date signed'), 'document' => __('Signed approval document'),
         ]);
@@ -274,7 +274,7 @@ class ExpenseClaimController extends Controller
         $data = $request->validate([
             'paid_at' => 'required|date|before_or_equal:today',
             'bank_account_id' => 'nullable|exists:bank_accounts,id',
-            'slip' => 'nullable|' . UploadLimit::rule('jpg,jpeg,png,webp,pdf'),
+            'slip' => ['nullable', ...explode('|', UploadLimit::rule('jpg,jpeg,png,webp,pdf')), UploadLimit::readable()],
             'paid_note' => 'nullable|string|max:1000',
         ]);
 
@@ -428,7 +428,7 @@ class ExpenseClaimController extends Controller
             'account_number' => 'nullable|string|max:60',
             'channel_note' => 'nullable|string|max:1000',
             'files' => 'nullable|array|max:50',
-            'files.*' => UploadLimit::rule(),
+            'files.*' => [...explode('|', UploadLimit::rule()), UploadLimit::readable()],
             'remove_files' => 'nullable|array',
         ]);
         $chId = (int) $data['channel'] ?: null;
@@ -492,8 +492,8 @@ class ExpenseClaimController extends Controller
             'combined' => 'nullable|boolean',   // the whole claim, in one place (2026-12-23)
             'kind' => 'required|in:slip,receipt',
             'files' => 'required|array|min:1|max:100',
-            'files.*' => UploadLimit::rule(),
-        ]);
+            'files.*' => [...explode('|', UploadLimit::rule()), UploadLimit::readable()],
+        ], UploadLimit::messages('files.*'));
         $combined = (bool) ($data['combined'] ?? false);
         $channel = $combined ? null : ((int) ($data['channel'] ?? 0) ?: null);
         if (! $combined && ! $claim->expenses()->where('payment_channel_id', $channel)->exists()) {

@@ -144,12 +144,14 @@
                         $done = $keys->filter(fn ($k) => $claim->channelProofs($k)->pluck('kind')->unique()->count() === 2)->count();
                         $cmb = $claim->combinedProofs();
                     @endphp
+                    <div data-proof-summary>
                     @if($cmb->isNotEmpty())
                         {{-- attached together for the whole claim (2026-12-23) --}}
                         <div class="mt-2 small {{ $cmb->where('kind', 'slip')->isNotEmpty() && $cmb->where('kind', 'receipt')->isNotEmpty() ? 'text-success' : 'text-warning' }}"><i class="bi bi-paperclip me-1"></i>{{ __('Proof of payment of the whole claim') }}: {{ __('slips') }} {{ $cmb->where('kind', 'slip')->count() }} · {{ __('receipts') }} {{ $cmb->where('kind', 'receipt')->count() }}</div>
                     @else
                         <div class="mt-2 small {{ $done === $keys->count() ? 'text-success' : 'text-warning' }}"><i class="bi bi-paperclip me-1"></i>{{ __('Proof of payment (slip + receipt)') }}: {{ $done }}/{{ $keys->count() }} {{ __('payment channels') }}</div>
                     @endif
+                    </div>
                 @endif
                 @if($claim->note)<div class="mt-2 small"><i class="bi bi-chat-left-text me-1"></i>{{ $claim->note }}</div>@endif
                 @if($claim->cancel_reason)<div class="mt-2 small text-danger">{{ __('Reason') }}: {{ $claim->cancel_reason }}</div>@endif
@@ -507,23 +509,29 @@ document.addEventListener('click', function (e) {
 window.addEventListener('employee-saved', function (e) {
     const id = e.detail && e.detail.id;
     if (!id) return;
-    // receipts copied to / taken off this claim: show them in the receipt boxes
+    // receipts copied to / taken off this claim (2026-12-23): no reload — the page stays where it is
+    // (on this person, ready for the next one); only the parts that changed are swapped in
     const rc = e.detail.data && e.detail.data.claim_receipts;
-    if (rc && (rc.added || rc.removed)) {
+    const receipts = rc && (rc.added || rc.removed);
+    if (receipts && window.appToast) {
         const msg = @js(__('Receipts of this claim: :added added, :removed removed (from the employee\'s attachments).'));
-        if (window.appToast) appToast(msg.replace(':added', rc.added).replace(':removed', rc.removed));
-        setTimeout(() => location.reload(), 1200);
-        return;
+        appToast(msg.replace(':added', rc.added).replace(':removed', rc.removed));
     }
     fetch(location.href, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } })
         .then(r => (r.ok ? r.text() : Promise.reject()))
         .then(html => {
             const doc = new DOMParser().parseFromString(html, 'text/html');
-            const fresh = doc.querySelector('[data-emp-person="' + id + '"]');
-            if (!fresh) return;
-            document.querySelectorAll('[data-emp-person="' + id + '"]').forEach(el => { el.replaceWith(fresh.cloneNode(true)); });
+            const swap = sel => {
+                const fresh = doc.querySelector(sel);
+                if (fresh) document.querySelectorAll(sel).forEach(el => { el.replaceWith(fresh.cloneNode(true)); });
+            };
+            swap('[data-emp-person="' + id + '"]');
+            if (receipts) {
+                swap('[data-combined-proofs]');   // the receipt box (attach-ui picks the new box up by itself)
+                swap('[data-proof-summary]');
+            }
         })
-        .catch(() => {});
+        .catch(() => { if (receipts) window.appReloadKeepPlace ? appReloadKeepPlace() : location.reload(); });
 });
 // a step ticked on the claim = the same tick as in the job card's menu (same endpoint) — 2026-12-23
 document.addEventListener('change', function (e) {

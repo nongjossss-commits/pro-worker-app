@@ -4583,5 +4583,8 @@
     "Slip / receipt for this payment channel only (optional — usually attach in \"Proof of payment of the whole claim\" above)": "Slip / receipt for this payment channel only (optional — usually attach in \"Proof of payment of the whole claim\" above)",
     "Attach the transfer slips in \"Proof of payment of the whole claim\" below (or per payment channel) before recording the payment.": "Attach the transfer slips in \"Proof of payment of the whole claim\" below (or per payment channel) before recording the payment.",
     "slips": "slips",
-    "receipts": "receipts"
+    "receipts": "receipts",
+    "The picture was empty or could not be read (:n) — wait a moment and press Ctrl+V again, or attach the file.": "The picture was empty or could not be read (:n) — wait a moment and press Ctrl+V again, or attach the file.",
+    "\":name\" is empty or not a readable picture — paste it again (wait a moment after cropping) or attach the file.": "\":name\" is empty or not a readable picture — paste it again (wait a moment after cropping) or attach the file.",
+    "This file is not a picture (JPG / PNG / WEBP / GIF) or a PDF — or it is empty. Paste it again or attach the file.": "This file is not a picture (JPG / PNG / WEBP / GIF) or a PDF — or it is empty. Paste it again or attach the file."
 }

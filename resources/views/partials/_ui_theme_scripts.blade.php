@@ -199,4 +199,22 @@
         });
     }, true);
 })();
+
+// Keep the place across a reload (2026-12-23 owner: work must flow — after saving one
+// person the screen must not jump back to the top). Prefer updating the page in place;
+// where a reload is really needed, call appReloadKeepPlace(): the page comes back at the
+// same scroll position (same person on screen).
+(function () {
+    const KEY = 'pw-keep-place';
+    window.appReloadKeepPlace = function () {
+        try { sessionStorage.setItem(KEY, JSON.stringify({ path: location.pathname + location.search, y: window.scrollY, t: Date.now() })); } catch (e) { /* private mode */ }
+        location.reload();
+    };
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (e) { saved = null; }
+    if (saved && saved.path === location.pathname + location.search && Date.now() - saved.t < 60000) {
+        const go = () => window.scrollTo(0, saved.y);
+        if (document.readyState === 'complete') go(); else window.addEventListener('load', () => { go(); setTimeout(go, 300); });
+    }
+})();
 </script>

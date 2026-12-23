@@ -4633,5 +4633,8 @@
     "Slip / receipt for this payment channel only (optional — usually attach in \"Proof of payment of the whole claim\" above)": "สลิป / ใบเสร็จเฉพาะช่องทางนี้ (ไม่บังคับ — ปกติแนบที่ \"หลักฐานการชำระเงินรวมของใบเบิก\" ด้านบน)",
     "Attach the transfer slips in \"Proof of payment of the whole claim\" below (or per payment channel) before recording the payment.": "แนบสลิปโอนเงินใน \"หลักฐานการชำระเงินรวมของใบเบิก\" ด้านล่าง (หรือแยกตามช่องทาง) ก่อนบันทึกการจ่าย",
     "slips": "สลิป",
-    "receipts": "ใบเสร็จ"
+    "receipts": "ใบเสร็จ",
+    "The picture was empty or could not be read (:n) — wait a moment and press Ctrl+V again, or attach the file.": "รูปที่วางว่างเปล่าหรืออ่านไม่ได้ (:n รูป) — รอสักครู่แล้วกด Ctrl+V อีกครั้ง หรือแนบเป็นไฟล์",
+    "\":name\" is empty or not a readable picture — paste it again (wait a moment after cropping) or attach the file.": "\":name\" ว่างเปล่าหรือไม่ใช่รูปที่อ่านได้ — วางใหม่อีกครั้ง (หลังครอปรอสักครู่) หรือแนบเป็นไฟล์",
+    "This file is not a picture (JPG / PNG / WEBP / GIF) or a PDF — or it is empty. Paste it again or attach the file.": "ไฟล์นี้ไม่ใช่รูปภาพ (JPG / PNG / WEBP / GIF) หรือ PDF — หรือเป็นไฟล์ว่าง ลองวางใหม่หรือแนบเป็นไฟล์"
 }

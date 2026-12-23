@@ -3541,5 +3541,8 @@
     "Slip / receipt for this payment channel only (optional — usually attach in \"Proof of payment of the whole claim\" above)": "ဤလမ်းကြောင်းအတွက်သာ ငွေလွှဲစာ / ပြေစာ (မဖြစ်မနေ မဟုတ် — ပုံမှန် အပေါ်ရှိ \"ငွေတောင်းခံလွှာတစ်ခုလုံး၏ ငွေပေးချေမှု အထောက်အထား\" တွင် တွဲပါ)",
     "Attach the transfer slips in \"Proof of payment of the whole claim\" below (or per payment channel) before recording the payment.": "ငွေပေးချေမှု မမှတ်မီ အောက်ရှိ \"ငွေတောင်းခံလွှာတစ်ခုလုံး၏ ငွေပေးချေမှု အထောက်အထား\" (သို့ လမ်းကြောင်းအလိုက်) တွင် ငွေလွှဲစာ တွဲပါ",
     "slips": "ငွေလွှဲစာ",
-    "receipts": "ပြေစာ"
+    "receipts": "ပြေစာ",
+    "The picture was empty or could not be read (:n) — wait a moment and press Ctrl+V again, or attach the file.": "ပုံသည် ဗလာ သို့မဟုတ် ဖတ်မရပါ (:n) — ခဏစောင့်ပြီး Ctrl+V ပြန်နှိပ်ပါ သို့မဟုတ် ဖိုင်တွဲပါ",
+    "\":name\" is empty or not a readable picture — paste it again (wait a moment after cropping) or attach the file.": "\":name\" သည် ဗလာ သို့မဟုတ် ဖတ်၍ရသော ပုံမဟုတ်ပါ — ပြန်ကပ်ပါ (ဖြတ်ပြီး ခဏစောင့်ပါ) သို့မဟုတ် ဖိုင်တွဲပါ",
+    "This file is not a picture (JPG / PNG / WEBP / GIF) or a PDF — or it is empty. Paste it again or attach the file.": "ဤဖိုင်သည် ပုံ (JPG / PNG / WEBP / GIF) သို့မဟုတ် PDF မဟုတ်ပါ — သို့မဟုတ် ဗလာဖြစ်သည်။ ပြန်ကပ်ပါ သို့မဟုတ် ဖိုင်တွဲပါ"
 }

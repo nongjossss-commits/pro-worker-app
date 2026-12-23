@@ -222,6 +222,35 @@ class ClaimWorkTest extends TestCase
         $this->post(route('expense-claims.pay', $claim), ['paid_at' => now()->toDateString()])->assertSessionHas('success');
     }
 
+    /** Print Screen → crop → Ctrl+V too early: the browser can hand over an EMPTY picture (2026-12-23 bug) */
+    public function test_an_empty_or_broken_pasted_picture_is_refused_clearly_and_never_saved(): void
+    {
+        $claim = $this->claim([$this->workflowPerson(WorkType::create(['name' => 'w', 'slug' => 'w-'.uniqid()]), 'P1')]);
+        $real = function (string $name, string $bytes) {   // a real upload, so the file is really looked at
+            $p = tempnam(sys_get_temp_dir(), 'pp');
+            file_put_contents($p, $bytes);
+
+            return new UploadedFile($p, $name, 'image/png', null, true);
+        };
+        $im = imagecreatetruecolor(500, 800);
+        imagefill($im, 0, 0, imagecolorallocate($im, 255, 255, 255));
+        ob_start();
+        imagepng($im);
+        $png = ob_get_clean();
+        foreach (['empty' => '', 'half' => substr($png, 0, intdiv(strlen($png), 2)), 'header only' => substr($png, 0, 40)] as $case => $bytes) {
+            $r = $this->postJson(route('expense-claims.proofs.store', $claim), ['combined' => 1, 'kind' => 'slip', 'files' => [$real('pasted-1.png', $bytes)]]);
+            $r->assertStatus(422);
+            $this->assertStringContainsString('paste', strtolower($r->json('message')), $case);
+        }
+        $this->assertSame(0, ExpenseClaimProof::count());
+        // a good screenshot goes in
+        $this->postJson(route('expense-claims.proofs.store', $claim), ['combined' => 1, 'kind' => 'slip', 'files' => [$real('pasted-2.png', $png)]])->assertOk();
+        $this->assertSame(1, ExpenseClaimProof::count());
+        // the page shows the message in Thai for Thai users
+        app()->setLocale('th');
+        $this->assertStringContainsString('Ctrl+V', __('The picture was empty or could not be read (:n) — wait a moment and press Ctrl+V again, or attach the file.'));
+    }
+
     public function test_nothing_is_linked_outside_the_claim_page_or_outside_approved(): void
     {
         $wt = WorkType::create(['name' => 'แจ้งเข้า', 'slug' => 'notify-'.uniqid()]);

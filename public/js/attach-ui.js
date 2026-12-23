@@ -26,7 +26,8 @@
     const T = Object.assign({
         uploading: 'Uploading…', failed: 'Not uploaded', retry: 'Try again', dismiss: 'Dismiss',
         removeTitle: 'Remove this file?', removeText: 'The file :name is removed from here.', remove: 'Remove',
-        tooBig: ':name is :size — larger than :max, it cannot be uploaded.', pasted: ':n file(s) added to :field',
+        tooBig: ':name is :size — larger than :max, it cannot be uploaded.',
+        notReady: 'The picture was empty or could not be read (:n) — wait a moment and press Ctrl+V again, or attach the file.', pasted: ':n file(s) added to :field',
         armed: 'Ctrl+V to paste a file here', open: 'Open in a new tab', close: 'Close', of: 'of',
         error: 'Could not upload the file.', removeFailed: 'Could not remove the file.',
         pages: ':n pages', download: 'Download', removeThis: 'Remove this file', added: ':n file(s) added to :field — the pages are added after the attached ones',
@@ -50,6 +51,41 @@
             files = Array.from(dt.items).filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
         }
         return files.map(nameFile);
+    }
+    /**
+     * A picture from the clipboard / a drop is checked before it is sent (2026-12-23):
+     * Windows screen clipping (Print Screen → crop → Ctrl+V) can hand over an EMPTY
+     * picture when pasted before the clip is ready — the server then refused it
+     * ("must be a file of type … png"). Empty or unreadable → not sent, a clear
+     * message instead; a readable picture in a kind the server does not take
+     * (bmp, tiff …) is turned into PNG.
+     */
+    function checkImage(f) {
+        if (!/^image\//i.test(f.type || '')) return Promise.resolve({ file: f, ok: true });
+        if (!f.size) return Promise.resolve({ file: f, ok: false });
+        if (!window.createImageBitmap) return Promise.resolve({ file: f, ok: true });
+        const usual = /^image\/(png|jpe?g|webp|gif)$/i.test(f.type);
+        return createImageBitmap(f).then(bmp => {
+            const w = bmp.width;   // read before close(): a closed bitmap reports 0
+            if (usual || !w) { if (bmp.close) bmp.close(); return { file: f, ok: w > 0 }; }
+            const c = document.createElement('canvas');
+            c.width = bmp.width; c.height = bmp.height;
+            c.getContext('2d').drawImage(bmp, 0, 0);
+            if (bmp.close) bmp.close();
+            return new Promise(res => c.toBlob(b => res(b
+                ? { file: new File([b], f.name.replace(/\.[^.]+$/, '') + '.png', { type: 'image/png' }), ok: true }
+                : { file: f, ok: false }), 'image/png'));
+        }).catch(() => ({ file: f, ok: false }));
+    }
+    function prepFiles(files) {
+        return Promise.all(files.map(checkImage)).then(rs => {
+            const bad = rs.filter(r => !r.ok).length;
+            if (bad) {
+                const msg = fill(T.notReady, { n: bad });
+                if (window.appAlert) appAlert(msg, { icon: 'warning' }); else alert(msg);
+            }
+            return rs.filter(r => r.ok).map(r => r.file);
+        });
     }
     function accepts(accept, f) {
         if (!accept) return true;
@@ -542,6 +578,9 @@
         xhr.send(fd);
     }
     function addFiles(box, files) {
+        prepFiles(files).then(ok => sendFiles(box, ok));
+    }
+    function sendFiles(box, files) {
         files = files.filter(f => accepts(box.dataset.accept, f) && !tooBig(f));
         // one at a time keeps the server and a slow connection happy
         let chain = Promise.resolve();
@@ -659,11 +698,15 @@
         const files = filesOf(e.clipboardData);
         if (!files.length) return;
         e.preventDefault();
-        const n = putInto(armed.input, files);
-        if (n && window.appToast) {
-            const lab = armed.zone.querySelector('.att-title, label, .form-label');
-            appToast(fill(lastAdded ? T.added : T.pasted, { n: n, field: lab ? lab.textContent.trim().replace(/\s+/g, ' ').slice(0, 60) : '' }), 'success');
-        }
+        const target = armed;
+        prepFiles(files).then(ok => {   // empty / unreadable clipboard picture → not put in (2026-12-23)
+            if (!ok.length) return;
+            const n = putInto(target.input, ok);
+            if (n && window.appToast) {
+                const lab = target.zone.querySelector('.att-title, label, .form-label');
+                appToast(fill(lastAdded ? T.added : T.pasted, { n: n, field: lab ? lab.textContent.trim().replace(/\s+/g, ' ').slice(0, 60) : '' }), 'success');
+            }
+        });
     });
     document.addEventListener('dragover', function (e) {
         if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
@@ -681,7 +724,7 @@
         const files = filesOf(e.dataTransfer);
         if (!files.length) return;
         e.preventDefault();
-        putInto(z.input, files);
+        prepFiles(files).then(ok => { if (ok.length) putInto(z.input, ok); });
     });
 
     function init(root) {
