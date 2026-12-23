@@ -168,6 +168,8 @@ class ExpenseClaimPdfService
                 $this->proofPages($pdf, $claim, $g['channel']?->id, $g['channel'] ? 'ช่องทาง #' . ($this->channelNo[$g['channel']->id] ?? '?') : 'ไม่ระบุช่องทาง', $open);
                 $flush(false);
             }
+            // the slips / receipts attached together for the whole claim, in the order attached (2026-12-23)
+            $this->proofPages($pdf, $claim, null, 'รวมทั้งใบเบิก', false, true);
             $flush(true);
 
             if (count($parts) === 1) {
@@ -489,7 +491,7 @@ class ExpenseClaimPdfService
             $pdf->Cell(130 - $tw, 6, $this->fit($pdf, $this->channelText($ch), 130 - $tw), 0, 0);
         }
         // proof status (slip / receipt) under the title
-        $pk = $claim->proofs->where('payment_channel_id', $ch?->id);
+        $pk = $claim->channelProofs($ch?->id);
         $this->font($pdf, 9);
         $pdf->SetTextColor(110, 110, 110);
         $pdf->SetXY(16, $y + 6.3);
@@ -700,7 +702,7 @@ class ExpenseClaimPdfService
                 $pdf->SetFillColor(248, 248, 250);
                 $pdf->Rect($x, $y, 186, 7, 'F');
             }
-            $pk = $claim->proofs->where('payment_channel_id', $g['channel']?->id);
+            $pk = $claim->channelProofs($g['channel']?->id);
             $this->font($pdf, 10.5);
             $pdf->SetXY($x, $y);
             $pdf->Cell($w[0], 7, $g['channel'] ? $this->t('#' . $this->channelNo[$g['channel']->id]) : '-', 0, 0, 'C');
@@ -708,6 +710,15 @@ class ExpenseClaimPdfService
             $pdf->Cell($w[2], 7, (string) $g['expenses']->pluck('employee_id')->unique()->count(), 0, 0, 'C');
             $pdf->Cell($w[3], 7, number_format($g['total'], 2), 0, 0, 'R');
             $pdf->Cell($w[4], 7, $this->t(($pk->where('kind', 'slip')->count() ? 'มี' : '-') . ' / ' . ($pk->where('kind', 'receipt')->count() ? 'มี' : '-')), 0, 0, 'C');
+            $y += 7;
+        }
+        // slips / receipts attached together for the whole claim (2026-12-23)
+        $cp = $claim->combinedProofs();
+        if ($cp->isNotEmpty()) {
+            $this->font($pdf, 10.5);
+            $pdf->SetXY($x, $y);
+            $pdf->Cell($w[0] + $w[1] + $w[2] + $w[3], 7, $this->t('หลักฐานรวมของทั้งใบเบิก — สลิป ' . $cp->where('kind', 'slip')->count() . ' · ใบเสร็จ ' . $cp->where('kind', 'receipt')->count() . ' (หน้าท้ายเอกสาร)'), 0, 0, 'L');
+            $pdf->Cell($w[4], 7, $this->t(($cp->where('kind', 'slip')->count() ? 'มี' : '-') . ' / ' . ($cp->where('kind', 'receipt')->count() ? 'มี' : '-')), 0, 0, 'C');
             $y += 7;
         }
         $pdf->SetDrawColor(...$this->tint($this->accent, 0.45));
@@ -792,13 +803,14 @@ class ExpenseClaimPdfService
     }
 
     /** The slips, then the receipts, of one payment channel — one page each (2026-11-28). */
-    protected function proofPages(Fpdi $pdf, ExpenseClaim $claim, ?int $channelId, string $label, bool $open = false): void
+    protected function proofPages(Fpdi $pdf, ExpenseClaim $claim, ?int $channelId, string $label, bool $open = false, bool $combined = false): void
     {
+        $proofs = $combined ? $claim->combinedProofs() : $claim->channelProofs($channelId);   // 2026-12-23
         foreach (['slip' => 'สลิป / หลักฐานการชำระเงิน', 'receipt' => 'ใบเสร็จจากระบบผู้รับเงิน'] as $kind => $kindLabel) {
             if (! $this->wants($kind === 'slip' ? 'slips' : 'receipts')) {
                 continue;
             }
-            foreach ($claim->proofs->where('payment_channel_id', $channelId)->where('kind', $kind) as $p) {
+            foreach ($proofs->where('kind', $kind) as $p) {
                 $path = Storage::disk('local')->path($p->path);
                 $fk = file_exists($path) ? $this->fileKind($path) : null;
                 $title = $kindLabel . ' — ' . $label . ' — ' . $claim->claim_no;

@@ -114,7 +114,9 @@ class ExpenseClaimController extends Controller
         $approvers = $claim->status === 'pending' && $this->can('manage-expense-claims')
             ? \App\Models\User::orderBy('name')->get()->filter(fn ($u) => $u->can('approve-expense-claims'))->values()
             : collect();
-        $missingSlips = collect($groups)->filter(fn ($g) => $claim->proofs->where('payment_channel_id', $g['channel']?->id)->where('kind', 'slip')->isEmpty())->count();
+        // one combined slip for the whole claim is enough; otherwise one per payment channel (2026-12-23)
+        $missingSlips = $claim->combinedProofs()->where('kind', 'slip')->isNotEmpty() ? 0
+            : collect($groups)->filter(fn ($g) => $claim->channelProofs($g['channel']?->id)->where('kind', 'slip')->isEmpty())->count();
 
         // each person's job card: request / RA number to copy, the card's steps to tick here (2026-12-23)
         $workCards = $claim->status === 'cancelled' ? [] : $expenses->mapWithKeys(fn ($e) => [$e->id => \App\Services\Expenses\ClaimWorkCard::for($e)])->all();
@@ -277,8 +279,10 @@ class ExpenseClaimController extends Controller
         ]);
 
         // paid = the money went to every payee: a slip for each payment channel first (2026-11-28)
-        $missing = $claim->expenses()->with('paymentChannel')->get()->groupBy(fn ($e) => $e->payment_channel_id ?: 0)
-            ->filter(fn ($g, $ch) => ! $claim->proofs()->where('kind', 'slip')->where('payment_channel_id', $ch ?: null)->exists());
+        // 2026-12-23: or the slips attached together for the whole claim (combined)
+        $combinedSlip = $claim->proofs()->where('combined', true)->where('kind', 'slip')->exists();
+        $missing = $combinedSlip ? collect() : $claim->expenses()->with('paymentChannel')->get()->groupBy(fn ($e) => $e->payment_channel_id ?: 0)
+            ->filter(fn ($g, $ch) => ! $claim->proofs()->where('combined', false)->where('kind', 'slip')->where('payment_channel_id', $ch ?: null)->exists());
         if ($missing->isNotEmpty()) {
             $names = $missing->map(fn ($g, $ch) => $ch ? $g->first()->paymentChannel?->summary() : __('Payment channel not specified yet'))->implode(' · ');
             return back()->with('error', __('Attach the transfer slip of every payment channel first: :list', ['list' => $names]));
@@ -460,7 +464,7 @@ class ExpenseClaimController extends Controller
             if (! $chId) {
                 EmployeeExpense::whereIn('id', $expenses->pluck('id'))->update(['payment_channel_id' => $channel->id]);
                 // proofs already attached to the "no channel" part follow it
-                $claim->proofs()->whereNull('payment_channel_id')->update(['payment_channel_id' => $channel->id]);
+                $claim->proofs()->whereNull('payment_channel_id')->where('combined', false)->update(['payment_channel_id' => $channel->id]);
             }
         });
         ActivityLogHelper::logAction('channel', "ระบุช่องทางชำระเงินในใบเบิก {$claim->claim_no}", ExpenseClaim::class, $claim->id, []);
@@ -484,13 +488,15 @@ class ExpenseClaimController extends Controller
         abort_unless($this->can('manage-expense-claims'), 403);
         $this->expectStatus($claim, ['approved', 'paid']);
         $data = $request->validate([
-            'channel' => 'required|integer|min:0',
+            'channel' => 'nullable|integer|min:0',
+            'combined' => 'nullable|boolean',   // the whole claim, in one place (2026-12-23)
             'kind' => 'required|in:slip,receipt',
             'files' => 'required|array|min:1|max:100',
             'files.*' => UploadLimit::rule(),
         ]);
-        $channel = (int) $data['channel'] ?: null;
-        if (! $claim->expenses()->where('payment_channel_id', $channel)->exists()) {
+        $combined = (bool) ($data['combined'] ?? false);
+        $channel = $combined ? null : ((int) ($data['channel'] ?? 0) ?: null);
+        if (! $combined && ! $claim->expenses()->where('payment_channel_id', $channel)->exists()) {
             if ($request->expectsJson()) {
                 return response()->json(['message' => __('This payment channel is not on this claim.')], 422);
             }
@@ -501,6 +507,7 @@ class ExpenseClaimController extends Controller
         foreach ($request->file('files') as $f) {
             $made[] = $claim->proofs()->create([
                 'payment_channel_id' => $channel,
+                'combined' => $combined,
                 'kind' => $data['kind'],
                 'path' => $f->store('expense_claims/' . $claim->id . '/proofs', 'local'),
                 'original_name' => $f->getClientOriginalName(),

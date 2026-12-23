@@ -107,7 +107,9 @@ class ClaimReceiptCollector
             return false;
         }
         $claim->proofs()->create([
-            'payment_channel_id' => $channelId,
+            // the claim's combined receipts — one place, person after person (2026-12-23)
+            'payment_channel_id' => null,
+            'combined' => true,
             'employee_id' => $employee->id,
             'source_field' => $field,
             'kind' => 'receipt',

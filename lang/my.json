@@ -3532,5 +3532,14 @@
     "Step unticked — updated in its menu too.": "အဆင့် ဖြုတ်ပြီး — ၎င်း၏ မီနူးတွင်လည်း အပ်ဒိတ်ဖြစ်ပြီ",
     "Steps of this job card": "ဤအလုပ်ကတ်၏ အဆင့်များ",
     "You may not tick steps of this menu.": "ဤမီနူး၏ အဆင့်များကို မှတ်ခွင့်မရှိပါ",
-    "ticking here ticks it in the menu too": "ဤနေရာတွင် မှတ်လျှင် မီနူးတွင်လည်း မှတ်ပြီး"
+    "ticking here ticks it in the menu too": "ဤနေရာတွင် မှတ်လျှင် မီနူးတွင်လည်း မှတ်ပြီး",
+    "Proof of payment of the whole claim": "ငွေတောင်းခံလွှာတစ်ခုလုံး၏ ငွေပေးချေမှု အထောက်အထား",
+    "attach every slip and receipt here, in one place (QR codes stay per person below)": "ငွေလွှဲစာနှင့် ပြေစာ အားလုံးကို ဤနေရာ တစ်နေရာတည်းတွင် တွဲပါ (QR များ အောက်တွင် တစ်ဦးချင်း ရှိနေဆဲ)",
+    "Add slips (several at once)": "ငွေလွှဲစာ ထည့် (တစ်ပြိုင်နက် အများအပြား)",
+    "Add receipts": "ပြေစာ ထည့်",
+    "Receipts attached to an employee below (\"Edit employee / attach documents\") are added here by themselves, person after person.": "အောက်ရှိ ဝန်ထမ်းထံ တွဲသော ပြေစာများ (\"ဝန်ထမ်းပြင် / စာရွက်တွဲ\") ဤနေရာသို့ အလိုအလျောက် ရောက်မည် (တစ်ဦးပြီးတစ်ဦး)",
+    "Slip / receipt for this payment channel only (optional — usually attach in \"Proof of payment of the whole claim\" above)": "ဤလမ်းကြောင်းအတွက်သာ ငွေလွှဲစာ / ပြေစာ (မဖြစ်မနေ မဟုတ် — ပုံမှန် အပေါ်ရှိ \"ငွေတောင်းခံလွှာတစ်ခုလုံး၏ ငွေပေးချေမှု အထောက်အထား\" တွင် တွဲပါ)",
+    "Attach the transfer slips in \"Proof of payment of the whole claim\" below (or per payment channel) before recording the payment.": "ငွေပေးချေမှု မမှတ်မီ အောက်ရှိ \"ငွေတောင်းခံလွှာတစ်ခုလုံး၏ ငွေပေးချေမှု အထောက်အထား\" (သို့ လမ်းကြောင်းအလိုက်) တွင် ငွေလွှဲစာ တွဲပါ",
+    "slips": "ငွေလွှဲစာ",
+    "receipts": "ပြေစာ"
 }

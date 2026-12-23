@@ -4574,5 +4574,14 @@
     "Step unticked — updated in its menu too.": "Step unticked — updated in its menu too.",
     "Steps of this job card": "Steps of this job card",
     "You may not tick steps of this menu.": "You may not tick steps of this menu.",
-    "ticking here ticks it in the menu too": "ticking here ticks it in the menu too"
+    "ticking here ticks it in the menu too": "ticking here ticks it in the menu too",
+    "Proof of payment of the whole claim": "Proof of payment of the whole claim",
+    "attach every slip and receipt here, in one place (QR codes stay per person below)": "attach every slip and receipt here, in one place (QR codes stay per person below)",
+    "Add slips (several at once)": "Add slips (several at once)",
+    "Add receipts": "Add receipts",
+    "Receipts attached to an employee below (\"Edit employee / attach documents\") are added here by themselves, person after person.": "Receipts attached to an employee below (\"Edit employee / attach documents\") are added here by themselves, person after person.",
+    "Slip / receipt for this payment channel only (optional — usually attach in \"Proof of payment of the whole claim\" above)": "Slip / receipt for this payment channel only (optional — usually attach in \"Proof of payment of the whole claim\" above)",
+    "Attach the transfer slips in \"Proof of payment of the whole claim\" below (or per payment channel) before recording the payment.": "Attach the transfer slips in \"Proof of payment of the whole claim\" below (or per payment channel) before recording the payment.",
+    "slips": "slips",
+    "receipts": "receipts"
 }

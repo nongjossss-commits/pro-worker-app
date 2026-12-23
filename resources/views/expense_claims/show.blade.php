@@ -141,9 +141,15 @@
                 @if(in_array($claim->status, ['approved', 'paid'], true))
                     @php
                         $keys = collect($groups)->map(fn ($g) => $g['channel']?->id);
-                        $done = $keys->filter(fn ($k) => $claim->proofs->where('payment_channel_id', $k)->pluck('kind')->unique()->count() === 2)->count();
+                        $done = $keys->filter(fn ($k) => $claim->channelProofs($k)->pluck('kind')->unique()->count() === 2)->count();
+                        $cmb = $claim->combinedProofs();
                     @endphp
-                    <div class="mt-2 small {{ $done === $keys->count() ? 'text-success' : 'text-warning' }}"><i class="bi bi-paperclip me-1"></i>{{ __('Proof of payment (slip + receipt)') }}: {{ $done }}/{{ $keys->count() }} {{ __('payment channels') }}</div>
+                    @if($cmb->isNotEmpty())
+                        {{-- attached together for the whole claim (2026-12-23) --}}
+                        <div class="mt-2 small {{ $cmb->where('kind', 'slip')->isNotEmpty() && $cmb->where('kind', 'receipt')->isNotEmpty() ? 'text-success' : 'text-warning' }}"><i class="bi bi-paperclip me-1"></i>{{ __('Proof of payment of the whole claim') }}: {{ __('slips') }} {{ $cmb->where('kind', 'slip')->count() }} · {{ __('receipts') }} {{ $cmb->where('kind', 'receipt')->count() }}</div>
+                    @else
+                        <div class="mt-2 small {{ $done === $keys->count() ? 'text-success' : 'text-warning' }}"><i class="bi bi-paperclip me-1"></i>{{ __('Proof of payment (slip + receipt)') }}: {{ $done }}/{{ $keys->count() }} {{ __('payment channels') }}</div>
+                    @endif
                 @endif
                 @if($claim->note)<div class="mt-2 small"><i class="bi bi-chat-left-text me-1"></i>{{ $claim->note }}</div>@endif
                 @if($claim->cancel_reason)<div class="mt-2 small text-danger">{{ __('Reason') }}: {{ $claim->cancel_reason }}</div>@endif
@@ -217,7 +223,7 @@
                         <div class="text-muted small">{{ __('Waiting for someone allowed to approve expense claims.') }}</div>
                     @endif
                 @elseif($claim->status === 'approved')
-                    <div class="alert alert-warning py-1 px-2 small mb-2" data-missing-slips data-text="{{ __('Attach the transfer slip of every payment channel below before recording the payment (:n missing).') }}" @if($missingSlips === 0) hidden @endif><i class="bi bi-exclamation-triangle me-1"></i><span>{{ __('Attach the transfer slip of every payment channel below before recording the payment (:n missing).', ['n' => $missingSlips]) }}</span></div>
+                    <div class="alert alert-warning py-1 px-2 small mb-2" data-missing-slips data-text="{{ __('Attach the transfer slips in "Proof of payment of the whole claim" below (or per payment channel) before recording the payment.') }}" @if($missingSlips === 0) hidden @endif><i class="bi bi-exclamation-triangle me-1"></i><span>{{ __('Attach the transfer slips in "Proof of payment of the whole claim" below (or per payment channel) before recording the payment.') }}</span></div>
                     @can('manage-expense-claims')
                         <form method="POST" action="{{ route('expense-claims.pay', $claim) }}" enctype="multipart/form-data" class="row g-2 align-items-end" data-confirm="{{ __('Record the payment of :amount baht?', ['amount' => number_format((float) $claim->total, 2)]) }}">
                             @csrf
@@ -257,6 +263,41 @@
             </div></div>
         </div>
     </div>
+
+    {{-- slips / receipts of the whole claim in ONE place, however many people and QR codes (2026-12-23 owner):
+         10 people paid by 10 scans → 10 slips in one box; receipts attached to the people from this page
+         (approved, until the payment is recorded) are collected here too, person after person --}}
+    @php
+        $canProof = in_array($claim->status, ['approved', 'paid'], true) && $u->can('manage-expense-claims');
+        $cmb = $claim->combinedProofs();
+    @endphp
+    @if(in_array($claim->status, ['approved', 'paid'], true) || $cmb->isNotEmpty())
+        <div class="card shadow-sm mb-3 border-primary" data-combined-proofs>
+            <div class="card-header bg-primary-subtle fw-bold"><i class="bi bi-collection me-1"></i>{{ __('Proof of payment of the whole claim') }}
+                <span class="small fw-normal text-muted ms-1">— {{ __('attach every slip and receipt here, in one place (QR codes stay per person below)') }}</span></div>
+            <div class="card-body">
+                <div class="row g-2">
+                    @foreach(['slip' => [__('Transfer slip / proof of payment'), 'bi-receipt', __('Add slips (several at once)')], 'receipt' => [__("Receipt from the payee's system"), 'bi-file-earmark-check', __('Add receipts')]] as $kind => [$label, $icon, $add])
+                        @php $list = $cmb->where('kind', $kind); @endphp
+                        <div class="col-md-6" data-attach-wrap @if($kind === 'slip') data-combined-slip @endif>
+                            <div class="small fw-bold mb-1"><i class="bi {{ $icon }} me-1"></i>{{ $label }}
+                                <span class="badge ms-1 {{ $list->isEmpty() ? 'bg-warning text-dark' : 'bg-success' }}" data-attach-count data-empty-text="{{ __('Not attached yet') }}">{{ $list->isEmpty() ? __('Not attached yet') : $list->count() }}</span>
+                            </div>
+                            <x-attach-box
+                                :files="$list->map(fn ($pf) => \App\Http\Controllers\ExpenseClaimController::proofJson($pf))->values()->all()"
+                                :upload-url="$canProof ? route('expense-claims.proofs.store', $claim) : null"
+                                :extra="['combined' => 1, 'kind' => $kind]"
+                                :can-delete="$canProof"
+                                :add-label="$add" />
+                            @if($kind === 'receipt' && $claim->status === 'approved')
+                                <div class="small text-muted mt-1"><i class="bi bi-link-45deg me-1"></i>{{ __('Receipts attached to an employee below ("Edit employee / attach documents") are added here by themselves, person after person.') }}</div>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+    @endif
 
     @foreach($groups as $gi => $g)
         <div class="card shadow-sm mb-3">
@@ -323,11 +364,13 @@
                 {{-- proof of payment for this channel: the slip + the payee's receipt, kept as a pair (2026-11-28) --}}
                 @php
                     $chKey = $g['channel']?->id;
-                    $chProofs = $claim->proofs->where('payment_channel_id', $chKey);
-                    $canProof = in_array($claim->status, ['approved', 'paid'], true) && $u->can('manage-expense-claims');
+                    $chProofs = $claim->channelProofs($chKey);
                 @endphp
+                {{-- per channel: still possible, folded away unless it already has files (2026-12-23) --}}
                 @if(in_array($claim->status, ['approved', 'paid'], true) || $chProofs->isNotEmpty())
-                    <div class="row g-2 mb-3">
+                    <details class="mb-3" @if($chProofs->isNotEmpty()) open @endif>
+                    <summary class="small text-muted mb-2">{{ __('Slip / receipt for this payment channel only (optional — usually attach in "Proof of payment of the whole claim" above)') }}</summary>
+                    <div class="row g-2">
                         @foreach(['slip' => [__('Transfer slip / proof of payment'), 'bi-receipt'], 'receipt' => [__("Receipt from the payee's system"), 'bi-file-earmark-check']] as $kind => [$label, $icon])
                             @php $list = $chProofs->where('kind', $kind); @endphp
                             {{-- attach box: previews, Ctrl+V / drop, one file per upload, quiet remove (2026-11-28) --}}
@@ -344,6 +387,7 @@
                             </div>
                         @endforeach
                     </div>
+                    </details>
                 @endif
                 <div class="table-responsive">
                     <table class="table table-sm align-middle mb-0">
@@ -525,7 +569,10 @@ document.addEventListener('click', function (e) {
 });
 // a slip added / removed in an attach box: the pay button and the warning follow, without reloading (2026-11-28)
 document.addEventListener('attach-box:changed', function () {
-    const missing = Array.from(document.querySelectorAll('[data-slip-channel]')).filter(w => !w.querySelector('.atb-tile[data-file-id]')).length;
+    // a slip in "the whole claim" box is enough; otherwise one per channel (2026-12-23)
+    const comb = document.querySelector('[data-combined-slip]');
+    const missing = comb && comb.querySelector('.atb-tile[data-file-id]') ? 0
+        : Array.from(document.querySelectorAll('[data-slip-channel]')).filter(w => !w.querySelector('.atb-tile[data-file-id]')).length;
     const btn = document.querySelector('[data-pay-btn]');
     if (btn) btn.disabled = missing > 0;
     const al = document.querySelector('[data-missing-slips]');

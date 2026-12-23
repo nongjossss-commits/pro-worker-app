@@ -4624,5 +4624,14 @@
     "Step unticked — updated in its menu too.": "ยกเลิกติ๊กขั้นตอนแล้ว — อัปเดตในเมนูของการ์ดงานด้วย",
     "Steps of this job card": "ขั้นตอนของการ์ดงานนี้",
     "You may not tick steps of this menu.": "คุณไม่มีสิทธิ์ติ๊กขั้นตอนของเมนูนี้",
-    "ticking here ticks it in the menu too": "ติ๊กที่นี่ = ติ๊กในเมนูนั้นด้วย"
+    "ticking here ticks it in the menu too": "ติ๊กที่นี่ = ติ๊กในเมนูนั้นด้วย",
+    "Proof of payment of the whole claim": "หลักฐานการชำระเงินรวมของใบเบิก",
+    "attach every slip and receipt here, in one place (QR codes stay per person below)": "แนบสลิปและใบเสร็จทั้งหมดที่นี่จุดเดียว (QR ยังแยกรายคนด้านล่าง)",
+    "Add slips (several at once)": "เพิ่มสลิป (เลือกหลายไฟล์พร้อมกันได้)",
+    "Add receipts": "เพิ่มใบเสร็จ",
+    "Receipts attached to an employee below (\"Edit employee / attach documents\") are added here by themselves, person after person.": "ใบเสร็จที่แนบให้ลูกจ้างด้านล่าง (\"แก้ไขข้อมูลลูกจ้าง / แนบเอกสาร\") จะเข้ามาที่นี่เอง เรียงทีละคน",
+    "Slip / receipt for this payment channel only (optional — usually attach in \"Proof of payment of the whole claim\" above)": "สลิป / ใบเสร็จเฉพาะช่องทางนี้ (ไม่บังคับ — ปกติแนบที่ \"หลักฐานการชำระเงินรวมของใบเบิก\" ด้านบน)",
+    "Attach the transfer slips in \"Proof of payment of the whole claim\" below (or per payment channel) before recording the payment.": "แนบสลิปโอนเงินใน \"หลักฐานการชำระเงินรวมของใบเบิก\" ด้านล่าง (หรือแยกตามช่องทาง) ก่อนบันทึกการจ่าย",
+    "slips": "สลิป",
+    "receipts": "ใบเสร็จ"
 }

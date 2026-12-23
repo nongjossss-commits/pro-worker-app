@@ -54,6 +54,18 @@ class ExpenseClaim extends Model
     }
 
     /** Slips / receipts of the payment, per payment channel (2026-11-28). */
+    /** Proofs of one payment channel (null = "not specified yet"), not the combined ones (2026-12-23). */
+    public function channelProofs(?int $channelId): \Illuminate\Support\Collection
+    {
+        return $this->proofs->where('payment_channel_id', $channelId)->where('combined', false)->values();
+    }
+
+    /** Slips / receipts of the whole claim, attached in one place (2026-12-23). */
+    public function combinedProofs(): \Illuminate\Support\Collection
+    {
+        return $this->proofs->where('combined', true)->values();
+    }
+
     public function proofs()
     {
         return $this->hasMany(ExpenseClaimProof::class)->orderBy('id');

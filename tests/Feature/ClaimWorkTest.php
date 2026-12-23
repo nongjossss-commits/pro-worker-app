@@ -128,7 +128,9 @@ class ClaimWorkTest extends TestCase
         $this->assertCount(3, $proofs);
         $this->assertSame([$empA->id, $empA->id, $empB->id], $proofs->pluck('employee_id')->all());
         $this->assertSame(['receipt'], $proofs->pluck('kind')->unique()->values()->all());
-        $this->assertSame([$this->channel->id], $proofs->pluck('payment_channel_id')->unique()->values()->all());
+        // into the claim's combined receipts — one place, not per payment channel (2026-12-23)
+        $this->assertSame([null], $proofs->pluck('payment_channel_id')->unique()->values()->all());
+        $this->assertSame([true], $proofs->pluck('combined')->unique()->values()->all());
         $this->assertStringStartsWith('AUNG KO — ', $proofs[0]->original_name);
         foreach ($proofs as $p) {   // a copy of its own: the claim keeps it whatever happens to the employee's file
             Storage::disk('local')->assertExists($p->path);
@@ -153,6 +155,71 @@ class ClaimWorkTest extends TestCase
         $this->saveEmployee($empB->fresh(), ['employeePhoto' => UploadedFile::fake()->image('me.jpg')], $claim);
         $this->saveEmployee($empB->fresh(), ['name_list_number' => 'RA-NEW'], $claim);
         $this->assertSame(2, ExpenseClaimProof::where('expense_claim_id', $claim->id)->count());
+    }
+
+    public function test_slips_of_many_qr_codes_go_in_one_place_and_let_the_payment_be_recorded(): void
+    {
+        $wt = WorkType::create(['name' => 'แจ้งเข้า', 'slug' => 'notify-'.uniqid()]);
+        // 3 people, 3 QR codes of their own
+        $people = collect([1, 2, 3])->map(function ($n) use ($wt) {
+            $e = $this->workflowPerson($wt, 'P'.$n);
+            $ch = PaymentChannel::create(['kind' => 'qr', 'payee_name' => 'QR '.$n, 'created_by' => auth()->id(),
+                'files' => [['path' => 'payment_channels/q'.$n.'.png', 'name' => 'q.png', 'mime' => 'image/png']]]);
+            Storage::disk('local')->put('payment_channels/q'.$n.'.png', 'x');
+            $e->update(['payment_channel_id' => $ch->id]);
+
+            return $e;
+        });
+        $claim = $this->claim($people->all());
+
+        $page = $this->get(route('expense-claims.show', $claim))->assertOk()->getContent();
+        $this->assertStringContainsString('data-combined-proofs', $page);
+        $this->assertMatchesRegularExpression('/<button[^>]*data-pay-btn[^>]*disabled/', $page);   // no slip yet
+
+        // three slips at once in the whole-claim box (the attach box sends one file per request)
+        foreach ([1, 2, 3] as $n) {
+            $this->postJson(route('expense-claims.proofs.store', $claim), ['combined' => 1, 'kind' => 'slip',
+                'files' => [UploadedFile::fake()->image("slip$n.jpg")]])->assertOk();
+        }
+        $this->assertSame(3, $claim->proofs()->where('combined', true)->where('kind', 'slip')->whereNull('payment_channel_id')->count());
+        $this->assertDoesNotMatchRegularExpression('/<button[^>]*data-pay-btn[^>]*disabled/', $this->get(route('expense-claims.show', $claim))->getContent());
+
+        // enough to record the payment — no slip per QR needed
+        $this->post(route('expense-claims.pay', $claim), ['paid_at' => now()->toDateString()])->assertSessionHas('success');
+        $this->assertSame('paid', $claim->fresh()->status);
+
+        // the PDF has them: one page each after the channels (3 more pages than without them)
+        $pages = function () use ($claim) {
+            $res = $this->postJson(route('expense-claims.pdf', $claim))->assertOk()->json();
+            $task = \App\Models\DownloadTask::findOrFail($res['task_id']);
+            $this->assertSame('completed', $task->status, (string) $task->error_message);
+
+            return preg_match_all('/\/Type\s*\/Page[^s]/', Storage::disk('local')->get($task->file_path));
+        };
+        $with = $pages();
+        $claim->proofs()->where('combined', true)->delete();
+        $this->assertSame($with - 3, $pages());
+    }
+
+    public function test_combined_proofs_never_move_to_a_channel_and_per_channel_still_works(): void
+    {
+        $wt = WorkType::create(['name' => 'แจ้งเข้า', 'slug' => 'notify-'.uniqid()]);
+        $a = $this->workflowPerson($wt, 'AUNG');
+        $a->update(['payment_channel_id' => null]);   // "not specified yet"
+        $claim = $this->claim([$a]);
+        $this->postJson(route('expense-claims.proofs.store', $claim), ['combined' => 1, 'kind' => 'receipt', 'files' => [UploadedFile::fake()->image('r.jpg')]])->assertOk();
+        $this->postJson(route('expense-claims.proofs.store', $claim), ['channel' => 0, 'kind' => 'slip', 'files' => [UploadedFile::fake()->image('s.jpg')]])->assertOk();
+        $this->assertSame(1, $claim->proofs()->where('combined', false)->whereNull('payment_channel_id')->count());
+
+        // the "not specified" part gets a channel: its own slip follows it, the combined receipt stays the claim's
+        $this->post(route('expense-claims.channel', $claim), ['channel' => 0, 'channel_kind' => 'bank', 'payee_name' => 'X', 'account_number' => '123'])->assertRedirect();
+        $chId = $a->fresh()->payment_channel_id;
+        $this->assertNotNull($chId);
+        $this->assertSame(1, $claim->proofs()->where('combined', false)->where('payment_channel_id', $chId)->count());
+        $this->assertSame(1, $claim->proofs()->where('combined', true)->whereNull('payment_channel_id')->count());
+        // a channel slip still lets the payment be recorded, as before (a changed channel asks for approval again)
+        $claim->refresh()->update(['status' => 'approved']);
+        $this->post(route('expense-claims.pay', $claim), ['paid_at' => now()->toDateString()])->assertSessionHas('success');
     }
 
     public function test_nothing_is_linked_outside_the_claim_page_or_outside_approved(): void

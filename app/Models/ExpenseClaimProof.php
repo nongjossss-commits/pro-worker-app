@@ -13,7 +13,10 @@ class ExpenseClaimProof extends Model
 {
     public const KINDS = ['slip', 'receipt'];
 
-    protected $fillable = ['expense_claim_id', 'payment_channel_id', 'employee_id', 'source_field', 'kind', 'path', 'original_name', 'mime', 'size', 'created_by'];   // employee_id + source_field: copied from an employee's attachment on the claim page (2026-12-23)
+    /** combined: proof of the whole claim, attached in one place (2026-12-23) */
+    protected $casts = ['combined' => 'boolean'];
+
+    protected $fillable = ['expense_claim_id', 'payment_channel_id', 'combined', 'employee_id', 'source_field', 'kind', 'path', 'original_name', 'mime', 'size', 'created_by'];   // employee_id + source_field: copied from an employee's attachment on the claim page (2026-12-23)
 
     public function claim()
     {

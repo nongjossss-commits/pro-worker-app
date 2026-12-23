@@ -3532,5 +3532,14 @@
     "Step unticked — updated in its menu too.": "已取消勾选 — 所属菜单同步更新。",
     "Steps of this job card": "此工作卡的步骤",
     "You may not tick steps of this menu.": "您无权勾选此菜单的步骤。",
-    "ticking here ticks it in the menu too": "在此勾选即同步至该菜单"
+    "ticking here ticks it in the menu too": "在此勾选即同步至该菜单",
+    "Proof of payment of the whole claim": "整张报销单的付款凭证",
+    "attach every slip and receipt here, in one place (QR codes stay per person below)": "所有转账凭证和收据都在此一处上传（QR 仍按人显示在下方）",
+    "Add slips (several at once)": "添加转账凭证（可一次多选）",
+    "Add receipts": "添加收据",
+    "Receipts attached to an employee below (\"Edit employee / attach documents\") are added here by themselves, person after person.": "在下方为员工上传的收据（\"编辑员工 / 上传文件\"）会自动逐人加入此处。",
+    "Slip / receipt for this payment channel only (optional — usually attach in \"Proof of payment of the whole claim\" above)": "仅此付款渠道的凭证 / 收据（可选——通常在上方\"整张报销单的付款凭证\"上传）",
+    "Attach the transfer slips in \"Proof of payment of the whole claim\" below (or per payment channel) before recording the payment.": "记录付款前，请在下方\"整张报销单的付款凭证\"（或按渠道）上传转账凭证。",
+    "slips": "转账凭证",
+    "receipts": "收据"
 }

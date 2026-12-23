@@ -172,7 +172,8 @@
                 {{-- how it was approved and paid, with the proof of payment of its payment channel --}}
                 @php
                     $c = $e->claim;
-                    $proofs = $c->proofs->where('payment_channel_id', $e->payment_channel_id);
+                    // its channel's proofs + the ones attached together for the whole claim (2026-12-23)
+                    $proofs = $c->channelProofs($e->payment_channel_id)->concat($c->combinedProofs());
                 @endphp
                 <div class="xp-paybox mt-2 p-2 rounded border {{ $stage === 'paid' ? 'border-success bg-success-subtle' : 'border-info bg-info-subtle' }} bg-opacity-25 small">
                     <div class="d-flex flex-wrap gap-3">
