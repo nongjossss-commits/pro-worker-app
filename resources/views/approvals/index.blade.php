@@ -1,7 +1,11 @@
 @extends('layouts.app')
 
-@php $fin = ($tab ?? 'approve') === 'finance'; @endphp
-@section('title', $fin ? __('Accounting box') : __('Approval inbox'))
+@php
+    $fin = ($tab ?? 'approve') === 'finance';
+    $ret = ($tab ?? 'approve') === 'returned';   // ตีกลับรอแก้ไข (2026-12-23)
+    $pageTitle = $ret ? __('Returned for fixing') : ($fin ? __('Accounting box') : __('Approval inbox'));
+@endphp
+@section('title', $pageTitle)
 
 @section('content')
 {{-- กล่องอนุมัติของผู้บริหาร (2026-12-21): งานที่รอคุณอนุมัติทุกประเภทในหน้าเดียว
@@ -9,30 +13,37 @@
 <div class="container-fluid">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <div>
-            <h1 class="h3 mb-1"><i class="bi bi-inbox-fill me-2 text-success"></i>{{ $fin ? __('Accounting box') : __('Approval inbox') }}
-                <span class="badge bg-danger fs-6 align-middle" data-approval-total>{{ $fin ? $financeCount : $counts->sum() }}</span></h1>
-            <div class="text-muted small">{{ $fin
+            <h1 class="h3 mb-1"><i class="bi bi-inbox-fill me-2 text-success"></i>{{ $pageTitle }}
+                <span class="badge bg-danger fs-6 align-middle" data-approval-total>{{ $tabCounts[$tab] ?? 0 }}</span></h1>
+            <div class="text-muted small">{{ $ret
+                ? __('Claims the approver sent back: the employees marked "not pass" must be fixed. Accounting, the claim maker and whoever recorded those employees all see the same list — anyone may fix them, then press "Send back for checking".')
+                : ($fin
                 ? __('Claims an authorised approver approved or paid online. Check them, then press "Done" — it leaves the box for everyone in accounting, and records who pressed it.')
-                : __('Items waiting for your approval. When someone else approves an item, it leaves this list by itself.') }}</div>
+                : __('Items waiting for your approval. When someone else approves an item, it leaves this list by itself.')) }}</div>
         </div>
-        @if($isSuper && ! $fin)
+        @if($isSuper && $tab === 'approve')
             <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="collapse" data-bs-target="#approvalSettings">
                 <i class="bi bi-gear me-1"></i>{{ __('Approval settings') }}
             </button>
         @endif
     </div>
 
-    {{-- แท็บ: รออนุมัติ / รอบัญชีตรวจ (2026-12-23) — แสดงเมื่อมีสิทธิ์ทั้งสองอย่าง --}}
-    @if($types && ($finance ?? false))
+    {{-- แท็บ: รออนุมัติ / ตีกลับรอแก้ไข / รอบัญชีตรวจ (2026-12-23) — แสดงเมื่อมีมากกว่าหนึ่งแท็บ --}}
+    @if(count($tabs) > 1)
+        @php $tabMeta = ['approve' => ['bi-check2-square', __('Waiting for approval')], 'returned' => ['bi-arrow-return-left', __('Returned for fixing')], 'finance' => ['bi-calculator', __('Waiting for accounting')]]; @endphp
         <ul class="nav nav-tabs mb-3">
-            <li class="nav-item"><a class="nav-link @if(! $fin) active @endif" href="{{ route('approvals.index', ['tab' => 'approve']) }}">
-                <i class="bi bi-check2-square me-1"></i>{{ __('Waiting for approval') }} <span class="badge bg-danger">{{ $approveCount }}</span></a></li>
-            <li class="nav-item"><a class="nav-link @if($fin) active @endif" href="{{ route('approvals.index', ['tab' => 'finance']) }}">
-                <i class="bi bi-calculator me-1"></i>{{ __('Waiting for accounting') }} <span class="badge bg-danger">{{ $financeCount }}</span></a></li>
+            @foreach($tabs as $k => $on)
+                <li class="nav-item"><a class="nav-link @if($tab === $k) active @endif" href="{{ route('approvals.index', ['tab' => $k]) }}">
+                    <i class="bi {{ $tabMeta[$k][0] }} me-1"></i>{{ $tabMeta[$k][1] }} <span class="badge bg-danger">{{ $tabCounts[$k] }}</span></a></li>
+            @endforeach
         </ul>
     @endif
 
-    @if($isSuper && ! $fin)
+    @if($ret)
+        @include('approvals._returned')
+    @else
+
+    @if($isSuper && $tab === 'approve')
         <div class="collapse mb-3" id="approvalSettings">
             <div class="card"><div class="card-body">
                 <div class="fw-bold mb-1">{{ __('How many approvers each type of work needs') }}</div>
@@ -131,6 +142,11 @@
                                 @endif
                             </div>
                         @endif
+                        @if(! $fin && ! empty($it->resubmitted))
+                            {{-- แก้แล้ว ส่งตรวจซ้ำ (2026-12-23) --}}
+                            <div class="small mt-1"><span class="badge bg-warning text-dark"><i class="bi bi-arrow-repeat me-1"></i>{{ __('Fixed and sent back for checking') }}</span>
+                                <span class="text-muted">{{ $it->resubmitted }} · {{ __('Check only the employees not passed yet (:n).', ['n' => $it->expenses->where('review_status', '!=', 'passed')->count()]) }}</span></div>
+                        @endif
                         @if($it->required > 1)
                             <div class="small mt-1 text-info-emphasis"><i class="bi bi-people me-1"></i>{{ __('Needs :n approvers — approved so far: :have', ['n' => $it->required, 'have' => $it->votes->count()]) }}
                                 @if($it->votes->isNotEmpty()) ({{ $it->votes->map(fn ($v) => $v->signer_name ?: ($v->user->name ?? '-'))->implode(', ') }}) @endif
@@ -141,7 +157,7 @@
                         <div class="fs-5 fw-bold">{{ number_format($it->total, 2) }} <span class="small fw-normal">{{ __('baht') }}</span></div>
                         <div class="d-flex gap-1 justify-content-end mt-1">
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#apd-{{ $it->type }}-{{ $it->id }}">
-                                <i class="bi bi-list-ul me-1"></i>{{ __('Details') }} ({{ $it->expenses->count() }})
+                                <i class="bi {{ $fin ? 'bi-list-ul' : 'bi-ui-checks' }} me-1"></i>{{ $fin ? __('Details') : __('Check each employee') }} ({{ $it->expenses->count() }})
                             </button>
                             <a href="{{ $it->url }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-box-arrow-up-right me-1"></i>{{ __('Open') }}</a>
                             @if($fin)
@@ -158,10 +174,13 @@
                         </div>
                     </div>
                 </div>
-                <div class="collapse mt-2" id="apd-{{ $it->type }}-{{ $it->id }}">
+                @php $rv = ! $fin && $it->type === 'expense_claim'; @endphp
+                <div class="collapse mt-2 @if($rv && ! empty($it->resubmitted)) show @endif" id="apd-{{ $it->type }}-{{ $it->id }}">
+                    {{-- ตรวจทีละคน ผ่าน / ไม่ผ่าน (2026-12-23): ผ่านหมด = อนุมัติ · มีคนไม่ผ่าน = ตีกลับให้แก้ --}}
+                    @if($rv)<form method="POST" action="{{ route('approvals.review', $it->id) }}" data-confirm="{{ __('Save the check of :no? If anyone is "not pass", the claim goes back for fixing; if everyone passes, it is approved.', ['no' => $it->no]) }}">@csrf @endif
                     <div class="table-responsive">
                         <table class="table table-sm align-middle mb-0">
-                            <thead class="table-light"><tr><th>{{ __('Employee') }}</th><th>{{ __('Job card') }}</th><th>{{ __('Expense items') }}</th><th class="text-end">{{ __('Amount') }}</th></tr></thead>
+                            <thead class="table-light"><tr><th>{{ __('Employee') }}</th><th>{{ __('Job card') }}</th><th>{{ __('Expense items') }}</th><th class="text-end">{{ __('Amount') }}</th>@if($rv)<th style="min-width:220px">{{ __('Check result') }}</th>@endif</tr></thead>
                             <tbody>
                                 @foreach($it->expenses as $e)
                                     <tr>
@@ -178,11 +197,37 @@
                                             @if($e->note)<div class="text-muted fst-italic">{{ $e->note }}</div>@endif
                                         </td>
                                         <td class="text-end fw-bold">{{ number_format((float) $e->total, 2) }}</td>
+                                        @if($rv)
+                                            <td class="small">
+                                                @if($e->review_status === 'passed')
+                                                    <div class="text-success mb-1"><i class="bi bi-check-circle-fill me-1"></i>{{ __('Passed') }} <span class="text-muted">· {{ $e->reviewer->name ?? '-' }}</span></div>
+                                                @elseif($e->review_status === 'fixed')
+                                                    <div class="text-warning-emphasis mb-1"><i class="bi bi-arrow-repeat me-1"></i>{{ __('Fixed — check again') }}</div>
+                                                    @if($e->review_note)<div class="text-muted fst-italic mb-1">{{ __('Last time') }}: {{ $e->review_note }}</div>@endif
+                                                @endif
+                                                <div class="btn-group btn-group-sm" role="group">
+                                                    <input type="radio" class="btn-check" name="results[{{ $e->id }}]" value="pass" id="rv-p-{{ $e->id }}" @checked($e->review_status === 'passed')>
+                                                    <label class="btn btn-outline-success" for="rv-p-{{ $e->id }}"><i class="bi bi-check-lg"></i> {{ __('Pass') }}</label>
+                                                    <input type="radio" class="btn-check" name="results[{{ $e->id }}]" value="fail" id="rv-f-{{ $e->id }}">
+                                                    <label class="btn btn-outline-danger" for="rv-f-{{ $e->id }}"><i class="bi bi-x-lg"></i> {{ __('Not pass') }}</label>
+                                                </div>
+                                                <input type="text" name="notes[{{ $e->id }}]" maxlength="1000" class="form-control form-control-sm mt-1" placeholder="{{ __('Reason (optional) — e.g. wrong name, amount does not match') }}">
+                                                <button type="button" class="btn btn-link btn-sm p-0 mt-1 js-expense-btn" data-employee-id="{{ $e->employee_id }}" data-context-type="{{ $e->context_type }}" data-context-id="{{ $e->context_id }}">
+                                                    <i class="bi bi-receipt-cutoff me-1"></i>{{ __('View the expense and proof') }}</button>
+                                            </td>
+                                        @endif
                                     </tr>
                                 @endforeach
                             </tbody>
                         </table>
                     </div>
+                    @if($rv)
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
+                            <div class="small text-muted">{{ __('Everyone "pass" = approved. Anyone "not pass" = the claim goes back for fixing (not approved yet).') }}</div>
+                            <button class="btn btn-sm btn-primary"><i class="bi bi-clipboard-check me-1"></i>{{ __('Save check result') }}</button>
+                        </div>
+                        </form>
+                    @endif
                     <div class="small text-muted mt-1">{{ __('Receipts, slips and proof of work are on the full claim page — press "Open".') }}</div>
                 </div>
             </div>
@@ -192,5 +237,6 @@
             <i class="bi bi-check2-all fs-1 d-block mb-2 text-success"></i>{{ $fin ? __('Nothing is waiting for accounting.') : __('Nothing is waiting for your approval.') }}
         </div></div>
     @endforelse
+    @endif
 </div>
 @endsection

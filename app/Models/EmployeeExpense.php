@@ -21,10 +21,18 @@ class EmployeeExpense extends Model
     protected $fillable = [
         'employee_id', 'employer_id', 'menu', 'context_type', 'context_id', 'context_label',
         'payment_channel_id', 'in_group', 'expense_claim_id', 'total', 'note', 'created_by', 'updated_by',
+        'review_status', 'review_note', 'reviewed_by', 'reviewed_at',   // ตรวจรายคน ผ่าน/ไม่ผ่าน (2026-12-23)
     ];
 
     // in_group: made / edited by a group popup (one per member of that shared channel) (2026-11-28)
-    protected $casts = ['total' => 'decimal:2', 'in_group' => 'boolean'];
+    protected $casts = ['total' => 'decimal:2', 'in_group' => 'boolean', 'reviewed_at' => 'datetime'];
+
+    public const REVIEW_LABELS = ['passed' => 'Passed', 'failed' => 'Returned for fixing', 'fixed' => 'Fixed — check again'];
+
+    public function reviewer()
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
+    }
 
     public function employee()
     {
@@ -61,7 +69,18 @@ class EmployeeExpense extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /**
+     * Can't be changed any more: on a claim that is no longer waiting for approval.
+     * 2026-12-23 (owner): while the claim waits for approval its people can still be
+     * fixed — lines, QR, proof (the claim total follows) — see isOnClaim() for delete.
+     */
     public function isLocked(): bool
+    {
+        return $this->expense_claim_id !== null && $this->claim?->status !== 'pending';
+    }
+
+    /** On a claim at all → can't be deleted (take it off the claim instead). */
+    public function isOnClaim(): bool
     {
         return $this->expense_claim_id !== null;
     }

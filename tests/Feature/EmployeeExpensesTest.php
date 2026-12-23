@@ -262,9 +262,7 @@ class EmployeeExpensesTest extends TestCase
         $aExp = EmployeeExpense::where('employee_id', $a->employee_id)->first();
         $this->postJson(route('expense-claims.store'), ['expense_ids' => [$aExp->id]])->assertOk();
 
-        // channel can't change any more
-        $this->saveGroup([['id' => $b->employee_id, 'in' => 1, 'cells' => [500, '', '']]], ['group_id' => $group->id, 'channel_mode' => 'later'])->assertStatus(422);
-        // B can still change; A (claimed) is left alone even if sent
+        // B can still change; A (claimed) is not taken out of the group even if unticked
         $this->saveGroup([
             ['id' => $a->employee_id, 'in' => 0, 'cells' => ['', '', '']],
             ['id' => $b->employee_id, 'in' => 1, 'cells' => [500, '', '']],
@@ -273,6 +271,18 @@ class EmployeeExpensesTest extends TestCase
         $this->assertNotNull($aExp->fresh()->expense_claim_id);
         $this->assertSame('500.00', (string) EmployeeExpense::where('employee_id', $b->employee_id)->first()->total);
         $this->assertSame('999', $group->fresh()->account_number);
+
+        // 2026-12-23: while the claim waits for approval the channel can still be fixed …
+        $this->saveGroup([
+            ['id' => $a->employee_id, 'in' => 1, 'cells' => [450, '', '']],
+            ['id' => $b->employee_id, 'in' => 1, 'cells' => [500, '', '']],
+        ], ['group_id' => $group->id, 'channel_mode' => 'set', 'channel_kind' => 'bank', 'account_number' => '888'])->assertOk();
+        $this->assertSame('888', $group->fresh()->account_number);
+        $this->assertSame('450.00', (string) $aExp->fresh()->total);
+        $this->assertSame('450.00', (string) ExpenseClaim::first()->total);   // the claim follows
+        // … once approved it can't change any more
+        $this->approveByAnother(ExpenseClaim::first());
+        $this->saveGroup([['id' => $b->employee_id, 'in' => 1, 'cells' => [500, '', '']]], ['group_id' => $group->id, 'channel_mode' => 'later'])->assertStatus(422);
     }
 
     public function test_claim_approve_pay_undo_cancel_and_locking(): void
@@ -293,9 +303,11 @@ class EmployeeExpensesTest extends TestCase
         $this->assertStringContainsString($claim->claim_no, $res['message']);
         $this->assertMatchesRegularExpression('/^EC-\d{4}-0001$/', $claim->claim_no);
 
-        // locked: no edit, no delete, no second claim
+        // waiting for approval (2026-12-23): can still be edited (the claim total follows) but not deleted, no second claim
         $e = EmployeeExpense::first();
-        $this->post(route('employee-expenses.update', $e), ['lines' => [['description' => 'x', 'amount' => 1]], 'channel_mode' => 'keep'], ['Accept' => 'application/json'])->assertStatus(422);
+        $lines = $e->lines->map(fn ($l) => ['description' => $l->description, 'amount' => (float) $l->amount])->all();
+        $this->post(route('employee-expenses.update', $e), ['lines' => $lines, 'channel_mode' => 'keep'], ['Accept' => 'application/json'])->assertOk();
+        $this->assertSame('1980.00', (string) $claim->fresh()->total);
         $this->deleteJson(route('employee-expenses.destroy', $e))->assertStatus(422);
         $this->postJson(route('expense-claims.store'), ['expense_ids' => [$e->id]])->assertStatus(422);
         // nothing left to claim for these people
@@ -313,6 +325,8 @@ class EmployeeExpensesTest extends TestCase
         $this->assertSame('approved', $claim->status);
         $this->assertSame('direct', $claim->approval_method);
         $this->assertNotSame($claim->created_by, $claim->approved_by);
+        // approved → locked: no edit
+        $this->post(route('employee-expenses.update', $e), ['lines' => [['description' => 'x', 'amount' => 1]], 'channel_mode' => 'keep'], ['Accept' => 'application/json'])->assertStatus(422);
 
         // no slip for the channels yet → not paid
         $this->post(route('expense-claims.pay', $claim), ['paid_at' => now()->toDateString(), 'bank_account_id' => $bank->id])->assertRedirect();

@@ -9,6 +9,14 @@
 
 ## 2026-12-23
 
+### ใบเบิก: แก้ได้ระหว่างรออนุมัติ + ผู้มีอำนาจตรวจรายคน ผ่าน/ไม่ผ่าน + ตีกลับให้แก้ไข
+- **ขอ (เจ้าของ):** กล่องตรวจงานเป็นทางเดียว (ผ่านอย่างเดียว) — ตรวจออนไลน์แล้วเจอลูกจ้างบางคนเอกสารผิด ต้องตีกลับให้แก้ได้ และลูกจ้างที่อยู่ในใบเบิกแล้วต้องยังแก้รายการ/QR/หลักฐานได้
+- **ตัดสินใจ (เจ้าของตอบ):** แก้ได้ระหว่างรออนุมัติ · เหตุผลไม่บังคับ · แจ้งฝ่ายบัญชีที่ได้รับมอบหมาย + คนสร้างใบเบิก + คนบันทึกรายการ โดยทุกคนเห็นรายการเดียวกัน (สถานะเดียว) · ตรวจซ้ำเฉพาะคนที่ไม่ผ่าน
+- **ทำ:** `EmployeeExpense::isLocked()` = อยู่ในใบเบิกที่ไม่ใช่ "รออนุมัติ" (เดิม = อยู่ในใบเบิกใดก็ตาม) · `isOnClaim()` ใหม่ ใช้กันการลบ · `PaymentChannel::isLocked()` ตามกัน · แก้รายการ → `ClaimReview::expenseEdited` (ยอดใบเบิก + snapshot ใหม่, ล้างการอนุมัติบางส่วน, คนที่ผ่านแล้วต้องตรวจใหม่) · `ClaimReview::review/approveAll/resubmit/sync` · ใบเบิกที่ถูกตีกลับไม่อยู่ในกล่องรออนุมัติ และอนุมัติ (รวมกระดาษ) ไม่ได้จนกว่าจะส่งตรวจอีกครั้ง · แท็บ "ตีกลับรอแก้ไข" ใน /approvals · ปุ่ม "แก้ไข" เปิดหน้าต่างรายจ่ายเดิม (`.js-expense-btn`) จากกล่องและหน้าใบเบิก · ยกเลิกใบเบิก / เอาคนออก → ล้างผลตรวจของรายการนั้น
+- **ไฟล์หลัก:** migration `2026_12_23_130000_add_review_to_expense_claims` · `app/Services/Approvals/ClaimReview.php` · EmployeeExpense, PaymentChannel, ExpenseClaim (models) · EmployeeExpenseController (update/destroy/bulk) · ExpenseClaimController (approve/cancel/removeExpense) · ExpenseClaimApprovals · ApprovalInbox · ApprovalInboxController (review/resubmit/tabs) · routes `approvals.review`, `approvals.resubmit` · views approvals/index, approvals/_returned (ใหม่), expense_claims/show, employee_expenses/panel, layouts/app · tests `ClaimReviewTest` (ใหม่) + แก้ `EmployeeExpensesTest` 2 ข้อตามกฎใหม่
+- **ผลกระทบ:** เปลี่ยน business logic ตามที่เจ้าของสั่ง: ยอดใบเบิกที่รออนุมัติเปลี่ยนได้เมื่อแก้รายการ (บันทึกในประวัติการใช้งาน) · ต้องรัน `php artisan migrate` ตอน deploy
+- **ยังไม่ได้ทดสอบ:** การแก้กลุ่ม (QR ร่วมหลายคน) ผ่านหน้าจอจริง — ทดสอบด้วย feature test เท่านั้น
+
 ### PDF ใบเบิก: หน้า QR ใช้ 1/4 บน อีก 3/4 เป็นหลักฐานการดำเนินงาน (ประหยัดกระดาษ)
 - **ขอ (เจ้าของ):** QR ไม่ต้องใหญ่เต็มหน้า ให้ประมาณ 25% ที่เหลือ 75% เป็นหลักฐาน — ลดจำนวนหน้าตอนพิมพ์
 - **ทำ:** `channelPages` แบบกะทัดรัด (รายละเอียดซ้าย · QR ขวา สูง 62 มม.) คืนค่า "ยังมีที่ว่าง" · `personPages` / `proofPages` ต่อในที่ว่างใต้ QR ได้ (แถบหัวเรื่องบาง `bandAt`) · ลำดับไฟล์รวมเปลี่ยนเป็น ช่องทาง → คนในช่องทางนั้น → สลิป/ใบเสร็จ · ไฟล์แยกรายคน (ช่องทางเดียว) ใช้แบบเดียวกัน · QR ที่เป็น PDF ยังเต็มหน้า

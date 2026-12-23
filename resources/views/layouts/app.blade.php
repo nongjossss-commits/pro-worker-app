@@ -938,9 +938,10 @@
                     @if(auth()->check() && \App\Services\Approvals\ApprovalInbox::canOpen(auth()->user()))
                         @php
                             $approvalCount = \App\Services\Approvals\ApprovalInbox::total(auth()->user());
-                            $inboxLabel = \App\Services\Approvals\ApprovalInbox::canApproveAny(auth()->user())
-                                ? (\App\Services\Approvals\FinanceFollowUp::canReceive(auth()->user()) ? __('Work inbox') : __('Approval inbox'))
-                                : __('Accounting box');
+                            $isApprover = \App\Services\Approvals\ApprovalInbox::canApproveAny(auth()->user());
+                            $isFinance = \App\Services\Approvals\FinanceFollowUp::canReceive(auth()->user());
+                            $inboxLabel = $isApprover && $isFinance ? __('Work inbox')
+                                : ($isApprover ? __('Approval inbox') : ($isFinance ? __('Accounting box') : __('Returned for fixing')));   // + ตีกลับรอแก้ไข (2026-12-23)
                         @endphp
                         <a href="{{ route('approvals.index') }}" id="approvalInboxBtn" class="btn btn-outline-success d-flex align-items-center ms-2 position-relative"
                            data-count-url="{{ route('approvals.count') }}" title="{{ $inboxLabel }}" aria-label="{{ $inboxLabel }}">

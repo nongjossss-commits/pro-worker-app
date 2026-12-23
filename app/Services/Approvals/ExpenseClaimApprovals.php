@@ -39,6 +39,7 @@ class ExpenseClaimApprovals implements ApprovalType
     private function base(User $u)
     {
         return ExpenseClaim::where('status', 'pending')
+            ->whereNull('review_returned_at')   // sent back for fixing → not here until sent back (2026-12-23)
             ->where(fn ($q) => $q->whereNull('created_by')->orWhere('created_by', '!=', $u->id))
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('approval_votes')
                 ->where('approval_votes.approvable_type', self::KEY)
@@ -53,7 +54,7 @@ class ExpenseClaimApprovals implements ApprovalType
 
     public function pending(User $u, array $filters = []): Collection
     {
-        $q = $this->base($u)->with(['creator:id,name', 'expenses' => fn ($e) => $e->with(['lines', 'employee', 'employer', 'paymentChannel'])]);
+        $q = $this->base($u)->with(['creator:id,name', 'resubmittedBy:id,name', 'expenses' => fn ($e) => $e->with(['lines', 'employee', 'employer', 'paymentChannel', 'files', 'reviewer:id,name'])]);
         if (! empty($filters['employer'])) {
             $q->whereHas('expenses', fn ($e) => $e->where('employer_id', (int) $filters['employer']));
         }
@@ -85,6 +86,7 @@ class ExpenseClaimApprovals implements ApprovalType
                 'expenses' => $c->expenses,
                 'votes' => $votes,
                 'required' => $required,
+                'resubmitted' => $c->resubmitted_at ? ($c->resubmittedBy?->name ?? '-').' · '.$c->resubmitted_at->format('d/m/Y H:i') : null,
             ];
         });
     }
@@ -103,7 +105,7 @@ class ExpenseClaimApprovals implements ApprovalType
     {
         $claim = ExpenseClaim::findOrFail($id);
 
-        return self::vote($claim, $u, 'direct');
+        return ClaimReview::approveAll($claim, $u);   // "Approve" = everybody passes (2026-12-23)
     }
 
     /**
@@ -114,6 +116,9 @@ class ExpenseClaimApprovals implements ApprovalType
     {
         if ($claim->status !== 'pending') {
             throw ValidationException::withMessages(['claim' => __('This claim is :status — that is not possible now.', ['status' => $claim->statusLabel()])]);
+        }
+        if ($claim->isReturned()) {
+            throw ValidationException::withMessages(['claim' => __('This claim was sent back for fixing — it can be checked again after it is sent back for checking.')]);
         }
         if ($method === 'direct' && $approver && (int) $claim->created_by === (int) $approver->id) {
             throw ValidationException::withMessages(['claim' => __('You made this claim, so you cannot approve it yourself — another authorised approver must, or record an approval signed on paper.')]);

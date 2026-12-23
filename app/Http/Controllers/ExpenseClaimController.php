@@ -104,7 +104,7 @@ class ExpenseClaimController extends Controller
     public function show(ExpenseClaim $claim)
     {
         abort_unless($this->canSee(), 403);
-        $claim->load(['creator', 'approver', 'approvalRecorder', 'payer', 'canceller', 'financeDoneBy', 'paidBankAccount', 'proofs']);
+        $claim->load(['creator', 'approver', 'approvalRecorder', 'payer', 'canceller', 'financeDoneBy', 'returnedBy', 'resubmittedBy', 'paidBankAccount', 'proofs']);
         $expenses = $claim->status === 'cancelled'
             ? EmployeeExpense::withTrashed()->with(['lines', 'files', 'paymentChannel', 'employee', 'employer'])->whereIn('id', collect($claim->snapshot['expense_ids'] ?? []))->get()
             : $claim->expenses()->with(['lines', 'files', 'paymentChannel', 'employee', 'employer'])->get();
@@ -187,7 +187,7 @@ class ExpenseClaimController extends Controller
         }
         // through the approval rules (how many approvers — set by Super Admin, default 1) (2026-12-21)
         try {
-            $msg = \App\Services\Approvals\ExpenseClaimApprovals::vote($claim, auth()->user(), 'direct');
+            $msg = \App\Services\Approvals\ClaimReview::approveAll($claim, auth()->user());   // = everybody passes (2026-12-23)
         } catch (ValidationException $e) {
             return back()->with('error', collect($e->errors())->flatten()->first());
         }
@@ -340,8 +340,9 @@ class ExpenseClaimController extends Controller
         abort_unless($this->can('manage-expense-claims'), 403);
         $this->expectStatus($claim, ['pending', 'approved']);
         $data = $request->validate(['cancel_reason' => 'nullable|string|max:1000']);
+        $claim->update(['review_returned_at' => null, 'review_returned_by' => null]);
         DB::transaction(function () use ($claim, $data) {
-            EmployeeExpense::where('expense_claim_id', $claim->id)->update(['expense_claim_id' => null]);
+            EmployeeExpense::where('expense_claim_id', $claim->id)->update(['expense_claim_id' => null, 'review_status' => null, 'review_note' => null, 'reviewed_by' => null, 'reviewed_at' => null]);
             $claim->update(['status' => 'cancelled', 'cancelled_by' => auth()->id(), 'cancelled_at' => now(), 'cancel_reason' => $data['cancel_reason'] ?? null]);
         });
         ActivityLogHelper::logAction('cancel', "ยกเลิกใบเบิก {$claim->claim_no}", ExpenseClaim::class, $claim->id, []);
@@ -364,7 +365,7 @@ class ExpenseClaimController extends Controller
         $wasApproved = $claim->status === 'approved';
         $employeeName = $expense->employee ? ($expense->employee->employeeNameTh ?: $expense->employee->employeeNameEn) : ('#' . $expense->employee_id);
         DB::transaction(function () use ($claim, $expense) {
-            $expense->update(['expense_claim_id' => null]);
+            $expense->update(['expense_claim_id' => null, 'review_status' => null, 'review_note' => null, 'reviewed_by' => null, 'reviewed_at' => null]);
             $remaining = $claim->expenses()->get();
             if ($remaining->isEmpty()) {
                 $claim->update(['status' => 'cancelled', 'cancelled_by' => auth()->id(), 'cancelled_at' => now(), 'cancel_reason' => __('Last employee removed from the claim.')]);
@@ -373,6 +374,7 @@ class ExpenseClaimController extends Controller
             $claim->update(['total' => round((float) $remaining->sum('total'), 2)]);
         });
         $claim->refresh();
+        \App\Services\Approvals\ClaimReview::sync($claim);   // nobody left to fix → back to the reviewers (2026-12-23)
         if ($wasApproved && $claim->status === 'approved') {
             $this->resetApproval($claim, __('An employee was removed from the claim — the amount changed.'));
         }

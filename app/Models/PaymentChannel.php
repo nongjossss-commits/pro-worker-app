@@ -45,9 +45,9 @@ class PaymentChannel extends Model
         return $this->kind !== 'none';
     }
 
-    /** Some expense using it is on a claim → the channel can't change any more. */
+    /** Some expense using it is on a claim past "waiting for approval" → the channel can't change any more (2026-12-23). */
     public function isLocked(): bool
     {
-        return $this->expenses()->whereNotNull('expense_claim_id')->exists();
+        return $this->expenses()->whereHas('claim', fn ($c) => $c->where('status', '!=', 'pending'))->exists();
     }
 }

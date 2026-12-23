@@ -60,7 +60,7 @@ class EmployeeExpenseController extends Controller
         ]);
         $ctx = ExpenseCardContext::resolve((int) $data['employee_id'], $data['context_type'], (int) $data['context_id']);
 
-        $expenses = EmployeeExpense::with(['lines', 'files', 'paymentChannel', 'claim.proofs', 'claim.payer', 'claim.approver', 'claim.paidBankAccount', 'creator'])
+        $expenses = EmployeeExpense::with(['lines', 'files', 'paymentChannel', 'reviewer:id,name', 'claim.proofs', 'claim.payer', 'claim.approver', 'claim.paidBankAccount', 'creator'])
             ->where('employee_id', $ctx->employee->id)
             ->where('context_type', $ctx->type)->where('context_id', $ctx->id)
             ->orderByDesc('id')->get();
@@ -140,6 +140,8 @@ class EmployeeExpenseController extends Controller
             }
             $this->storeEvidence($expense, $request->file('evidence', []));
         });
+        // on a claim waiting for approval: its total follows, approvals start again (2026-12-23)
+        \App\Services\Approvals\ClaimReview::expenseEdited($expense);
 
         return response()->json(['success' => true, 'message' => __('Expense updated')]);
     }
@@ -148,6 +150,7 @@ class EmployeeExpenseController extends Controller
     {
         abort_unless($this->canRecord(), 403);
         $this->refuseLocked($expense);
+        $this->refuseOnClaim($expense);
         $this->refuseGroup($expense);
         DB::transaction(function () use ($expense) {
             foreach ($expense->files as $f) {
@@ -205,8 +208,8 @@ class EmployeeExpenseController extends Controller
     /** @return array{success: bool, message: string, deleted: int, locked: array} */
     private function deleteOpen($expenses, string $what): array
     {
-        $locked = $expenses->filter(fn ($e) => $e->isLocked());
-        $open = $expenses->reject(fn ($e) => $e->isLocked());
+        $locked = $expenses->filter(fn ($e) => $e->isOnClaim());
+        $open = $expenses->reject(fn ($e) => $e->isOnClaim());
         DB::transaction(function () use ($open) {
             $channels = [];
             foreach ($open as $e) {
@@ -404,7 +407,8 @@ class EmployeeExpenseController extends Controller
         }
 
         $report = ['saved' => 0, 'removed' => 0, 'skipped' => []];
-        $channel = DB::transaction(function () use ($request, $data, $group, $locked, $want, &$report) {
+        $onClaim = [];
+        $channel = DB::transaction(function () use ($request, $data, $group, $locked, $want, &$report, &$onClaim) {
             $channel = $group ?? PaymentChannel::create(['kind' => 'none', 'is_shared' => true, 'created_by' => auth()->id()]);
             if (! $locked) {
                 $this->applyGroupChannel($request, $channel, $data);
@@ -417,6 +421,9 @@ class EmployeeExpenseController extends Controller
                     continue; // on a claim — not touched
                 }
                 if ($items === []) {
+                    if ($existing && $existing->isOnClaim()) {
+                        continue; // on a claim waiting for approval: take them off the claim instead (2026-12-23)
+                    }
                     if ($existing) {
                         $this->deleteExpense($existing);
                         $report['removed']++;
@@ -446,6 +453,9 @@ class EmployeeExpenseController extends Controller
                     $f->delete();
                 }
                 $this->storeEvidence($existing, $request->file('evidence.' . $empId, []));
+                if ($existing->isOnClaim()) {
+                    $onClaim[] = $existing;
+                }
                 $report['saved']++;
             }
 
@@ -459,6 +469,15 @@ class EmployeeExpenseController extends Controller
             return $channel;
         });
 
+        foreach ($onClaim as $e) {
+            \App\Services\Approvals\ClaimReview::expenseEdited($e);   // their claim's total follows (2026-12-23)
+        }
+        if ($channel && $group && ! $locked && $channel->expenses()->whereNotNull('expense_claim_id')->exists()) {
+            // the QR / account of people on a claim waiting for approval may have changed
+            foreach ($channel->expenses()->whereNotNull('expense_claim_id')->get()->unique('expense_claim_id') as $e) {
+                \App\Services\Approvals\ClaimReview::expenseEdited($e);
+            }
+        }
         if (! $channel && ! $report['removed']) {
             throw ValidationException::withMessages(['people' => __('None of the selected employees has an open job card here.')]);
         }
@@ -688,6 +707,13 @@ class EmployeeExpenseController extends Controller
     {
         if ($expense->in_group) {
             abort(response()->json(['success' => false, 'message' => __('This expense belongs to a group — change it in the group (button "Open group").')], 422));
+        }
+    }
+
+    private function refuseOnClaim(EmployeeExpense $expense): void
+    {
+        if ($expense->isOnClaim()) {
+            abort(response()->json(['success' => false, 'message' => __('This expense is on expense claim :no — take it off the claim first (on the claim page).', ['no' => $expense->claim?->claim_no])], 422));
         }
     }
 

@@ -79,7 +79,7 @@
                 <span class="small text-muted">{{ $e->created_at->format('d/m/Y H:i') }} · {{ $e->creator->name ?? '-' }}</span>
                 @php $stage = $e->stage(); @endphp
                 <span class="badge bg-{{ \App\Models\EmployeeExpense::STAGE_COLORS[$stage] }} {{ $stage === 'open' ? 'text-dark' : '' }}">
-                    <i class="bi {{ $stage === 'paid' ? 'bi-check-circle-fill' : ($stage === 'open' ? 'bi-hourglass' : 'bi-lock-fill') }} me-1"></i>{{ \App\Models\EmployeeExpense::stageLabel($stage) }}@if($stage === 'paid' && $e->claim?->paid_at) · {{ $e->claim->paid_at->format('d/m/Y') }}@endif
+                    <i class="bi {{ $stage === 'paid' ? 'bi-check-circle-fill' : ($stage === 'open' ? 'bi-hourglass' : ($e->isLocked() ? 'bi-lock-fill' : 'bi-unlock')) }} me-1"></i>{{ \App\Models\EmployeeExpense::stageLabel($stage) }}@if($stage === 'paid' && $e->claim?->paid_at) · {{ $e->claim->paid_at->format('d/m/Y') }}@endif
                 </span>
                 @if($e->claim && $stage !== 'open')
                     {{-- the whole claim (it may hold other people's expenses too) in Finance --}}
@@ -96,7 +96,7 @@
                 @endif
                 <span class="ms-auto d-flex flex-wrap gap-1">
                     {{-- shortcut to the Expense Claims page, this expense (or its whole group) ticked (2026-12-04) --}}
-                    @if($canSeeClaims && ! $e->isLocked())
+                    @if($canSeeClaims && ! $e->isOnClaim())
                         <a href="{{ route('expense-claims.index', $e->in_group ? ['view' => 'waiting', 'wgroup' => $e->payment_channel_id] : ['view' => 'waiting', 'wexp' => [$e->id]]) }}" class="btn btn-sm btn-outline-secondary py-0" title="{{ __('Open on the Expense Claims page, ticked and ready to claim') }}">
                             <i class="bi bi-receipt me-1"></i>{{ $e->in_group ? __('Group on Expense Claims') : __('Go to Expense Claims') }}
                         </a>
@@ -106,16 +106,30 @@
                         <button type="button" class="btn btn-sm btn-outline-info py-0" @click="window.expenseOpenGroup({{ $e->payment_channel_id }}, @js($ctx->menu), @js($ctx->tab), [])"><i class="bi bi-folder2-open me-1"></i>{{ __('Open group') }}</button>
                     @elseif($canRecord && ! $e->isLocked())
                         <button type="button" class="btn btn-sm btn-outline-primary py-0" @click="startEdit(@js($json))"><i class="bi bi-pencil"></i> {{ __('Edit') }}</button>
-                        <button type="button" class="btn btn-sm btn-outline-danger py-0" @click="remove(@js(['id' => $e->id]))"><i class="bi bi-trash"></i></button>
+                        @unless($e->isOnClaim())
+                            <button type="button" class="btn btn-sm btn-outline-danger py-0" @click="remove(@js(['id' => $e->id]))"><i class="bi bi-trash"></i></button>
+                        @endunless
                     @endif
-                    @if($canDelete && $e->in_group && ! $e->isLocked())
+                    @if($canDelete && $e->in_group && ! $e->isOnClaim())
                         {{-- take just this person out of the group: their expense is deleted, nothing left waiting (2026-12-04) --}}
                         <button type="button" class="btn btn-sm btn-outline-danger py-0" @click="window.expenseDeleteMany([{{ $e->id }}], @js(__('Take this person out of group #:id? Their expense in the group is deleted — nothing stays waiting to be claimed.', ['id' => $e->payment_channel_id])))"><i class="bi bi-person-dash me-1"></i>{{ __('Remove from group') }}</button>
-                    @elseif($canDelete && ! $canRecord && ! $e->isLocked())
+                    @elseif($canDelete && ! $canRecord && ! $e->isOnClaim())
                         <button type="button" class="btn btn-sm btn-outline-danger py-0" @click="window.expenseDeleteMany([{{ $e->id }}])"><i class="bi bi-trash"></i></button>
                     @endif
                 </span>
             </div>
+            {{-- ตรวจรายคน / ตีกลับ (2026-12-23) --}}
+            @if($e->isOnClaim() && ! $e->isLocked())
+                @if($e->review_status === 'failed')
+                    <div class="alert alert-danger py-1 px-2 small mb-2"><i class="bi bi-arrow-return-left me-1"></i><strong>{{ __('Returned for fixing') }}</strong>
+                        — {{ $e->review_note ?: __('No reason given') }} <span class="text-muted">({{ $e->reviewer->name ?? '-' }} · {{ $e->reviewed_at?->format('d/m/Y H:i') }})</span>
+                        <div>{{ __('Fix it here, then press "Send back for checking" in "Returned for fixing" (top bar) or on the claim page.') }}</div></div>
+                @else
+                    <div class="small text-muted mb-2"><i class="bi bi-unlock me-1"></i>{{ __('On claim :no, waiting for approval — it can still be changed; the claim total follows.', ['no' => $e->claim?->claim_no]) }}
+                        @if($e->review_status === 'passed')<span class="text-success ms-1"><i class="bi bi-check-circle-fill"></i> {{ __('Passed') }}</span>@elseif($e->review_status === 'fixed')<span class="text-warning-emphasis ms-1"><i class="bi bi-arrow-repeat"></i> {{ __('Fixed — check again') }}</span>@endif
+                    </div>
+                @endif
+            @endif
             <table class="table table-sm mb-2 small">
                 @foreach($e->lines as $l)
                     <tr><td>{{ $l->description }}</td><td class="text-end" style="width:130px">{{ number_format((float) $l->amount, 2) }}</td></tr>

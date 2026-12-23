@@ -39,6 +39,22 @@
                 @if($claim->paid_at) · {{ __('Paid') }} {{ $claim->paid_at->format('d/m/Y') }} · {{ $claim->payer->name ?? '-' }}@endif
                 @if($claim->cancelled_at) · {{ __('Cancelled') }} {{ $claim->cancelled_at->format('d/m/Y H:i') }} · {{ $claim->canceller->name ?? '-' }}@endif
             </div>
+            {{-- ตีกลับรอแก้ไข (2026-12-23) --}}
+            @if($claim->isReturned())
+                <div class="alert alert-danger py-2 px-3 small mt-2 mb-0 d-flex flex-wrap align-items-center gap-2">
+                    <div><i class="bi bi-arrow-return-left me-1"></i><strong>{{ __('Returned for fixing') }}</strong>
+                        — {{ __('Sent back by :user at :at', ['user' => $claim->returnedBy->name ?? '-', 'at' => $claim->review_returned_at->format('d/m/Y H:i')]) }}
+                        · {{ __(':n employee(s) to fix', ['n' => $claim->expenses->where('review_status', 'failed')->count()]) }}</div>
+                    @if(\App\Services\Approvals\ClaimReview::canFix(auth()->user(), $claim))
+                        <form method="POST" action="{{ route('approvals.resubmit', $claim) }}" class="ms-auto"
+                              data-confirm="{{ __('Fixed everything in :no? It goes back to the approvers to check the employees again.', ['no' => $claim->claim_no]) }}">
+                            @csrf<button class="btn btn-sm btn-success"><i class="bi bi-send-check me-1"></i>{{ __('Send back for checking') }}</button>
+                        </form>
+                    @endif
+                </div>
+            @elseif($claim->status === 'pending' && $claim->resubmitted_at)
+                <div class="small mt-1 text-warning-emphasis"><i class="bi bi-arrow-repeat me-1"></i>{{ __('Fixed and sent back for checking') }} — {{ $claim->resubmittedBy->name ?? '-' }} · {{ $claim->resubmitted_at->format('d/m/Y H:i') }}</div>
+            @endif
             {{-- กล่องฝ่ายบัญชี (2026-12-23): อนุมัติ/จ่ายออนไลน์ → บัญชีตรวจแล้วกดเสร็จสิ้น --}}
             @if($claim->finance_notice_at && in_array($claim->status, ['approved', 'paid'], true))
                 <div class="small mt-1">
@@ -350,7 +366,23 @@
                                         @if($cardUrl)<a href="{{ $cardUrl }}" class="text-decoration-none" title="{{ __('Open this job card in its menu') }}">{{ $e->context_label }} <i class="bi bi-box-arrow-up-right"></i></a>@else{{ $e->context_label }}@endif
                                         @if($e->in_group)<div><span class="badge bg-info-subtle text-info-emphasis border">{{ __('Group') }} #{{ $e->payment_channel_id }}</span></div>@endif
                                         <div class="text-muted">{{ $e->created_at->format('d/m/Y') }}</div></td>
-                                    <td class="small">@foreach($e->lines as $l)<div>{{ $l->description }} <span class="text-muted">{{ number_format((float) $l->amount, 2) }}</span></div>@endforeach</td>
+                                    <td class="small">@foreach($e->lines as $l)<div>{{ $l->description }} <span class="text-muted">{{ number_format((float) $l->amount, 2) }}</span></div>@endforeach
+                                        {{-- ผลตรวจรายคน + แก้ได้ระหว่างรออนุมัติ (2026-12-23) --}}
+                                        @if($claim->status === 'pending')
+                                            @if($e->review_status === 'failed')
+                                                <div class="text-danger mt-1"><i class="bi bi-x-circle-fill me-1"></i>{{ __('Not pass') }}: {{ $e->review_note ?: __('No reason given') }}</div>
+                                            @elseif($e->review_status === 'passed')
+                                                <div class="text-success mt-1"><i class="bi bi-check-circle-fill me-1"></i>{{ __('Passed') }}</div>
+                                            @elseif($e->review_status === 'fixed')
+                                                <div class="text-warning-emphasis mt-1"><i class="bi bi-arrow-repeat me-1"></i>{{ __('Fixed — check again') }}</div>
+                                            @endif
+                                            @if($u->can('create-employee-expenses'))
+                                                <button type="button" class="btn btn-sm {{ $e->review_status === 'failed' ? 'btn-warning' : 'btn-outline-secondary' }} py-0 px-2 mt-1 js-expense-btn"
+                                                        data-employee-id="{{ $e->employee_id }}" data-context-type="{{ $e->context_type }}" data-context-id="{{ $e->context_id }}">
+                                                    <i class="bi bi-pencil-square me-1"></i>{{ $e->review_status === 'failed' ? __('Fix') : __('Edit expense / QR / proof') }}</button>
+                                            @endif
+                                        @endif
+                                    </td>
                                     <td><div class="xp-thumbs" data-att-gallery>
                                         @forelse($e->files as $f)
                                             <a class="xp-thumb" style="width:56px;height:56px" href="{{ $fileUrl($f) }}" target="_blank" title="{{ $f->original_name }}" data-att-view="{{ $fileUrl($f) }}" data-att-name="{{ $f->original_name }}" data-att-image="{{ $f->isImage() ? 1 : 0 }}" @unless($f->isImage()) data-pdf-thumb="{{ $fileUrl($f) }}" @endunless>
@@ -390,6 +422,11 @@
 @endif
 @push('scripts')
 <script>
+// an expense fixed in the popup (claim waiting for approval) → new amounts and status on this page (2026-12-23)
+document.addEventListener('DOMContentLoaded', function () {
+    const m = document.getElementById('expenseModal');
+    if (m) m.addEventListener('hidden.bs.modal', function () { if (window.__expensesChanged) location.reload(); });
+});
 // "Edit employee" on a row: the same edit pop-up as the menus; the claim page stays (2026-11-28)
 document.addEventListener('click', function (e) {
     const b = e.target.closest('[data-claim-edit-emp]');
