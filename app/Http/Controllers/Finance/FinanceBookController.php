@@ -193,7 +193,7 @@ class FinanceBookController extends Controller
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
-        $filename = sprintf('finance-book_%s_%s.xlsx', \Illuminate\Support\Str::slug($accountLabel), now()->format('Ymd_His'));
+        $filename = sprintf('finance-book %s %s.xlsx', \Illuminate\Support\Str::slug($accountLabel), now()->format('Ymd_His'));
 
         return response()->streamDownload(function () use ($spreadsheet) {
             $writer = new Xlsx($spreadsheet);

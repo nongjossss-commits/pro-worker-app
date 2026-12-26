@@ -85,7 +85,7 @@ class DocumentDownloadTest extends TestCase
 
         // It uses constructed filename, not stored filename.
         $this->assertStringContainsString('inline', $response->headers->get('Content-Disposition'));
-        // Check for constructed name part (Company_Registration)
-        $this->assertStringContainsString('Company_Registration', $response->headers->get('Content-Disposition'));
+        // Check for constructed name part — spaces, no underscores (2026-12-26)
+        $this->assertStringContainsString('Company%20Registration', $response->headers->get('Content-Disposition'));
     }
 }

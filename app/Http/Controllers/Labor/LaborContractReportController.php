@@ -68,7 +68,7 @@ class LaborContractReportController extends Controller
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
-        $filename = sprintf('proworker-contract-stats_%s_%s.xlsx', $from->format('Ymd'), $to->format('Ymd'));
+        $filename = sprintf('proworker-contract-stats %s %s.xlsx', $from->format('Ymd'), $to->format('Ymd'));
 
         return response()->streamDownload(function () use ($spreadsheet) {
             $writer = new Xlsx($spreadsheet);

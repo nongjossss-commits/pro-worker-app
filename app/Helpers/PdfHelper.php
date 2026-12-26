@@ -42,10 +42,11 @@ class PdfHelper
         // This prevents header encoding issues in some browsers/servers.
         // Also fix regex delimiter issue.
         $filename = preg_replace('/[^\x20-\x7E]/', '', $filename); // Remove non-ASCII
-        $filename = preg_replace('/[\\\\\/:\*\?"<>\|]/', '_', $filename); // Remove reserved chars
+        $filename = preg_replace('/[\\\\\/:\*\?"<>\|]/', ' ', $filename); // Remove reserved chars (space, not "_" — 2026-12-26)
+        $filename = \App\Support\DownloadFileName::spaced($filename);
         $filename = trim($filename);
         if (empty($filename) || $filename === '.pdf') {
-            $filename = 'document_' . time() . '.pdf';
+            $filename = 'document ' . time() . '.pdf';
         }
 
         $mimeType = Storage::disk($disk)->mimeType($filePath);

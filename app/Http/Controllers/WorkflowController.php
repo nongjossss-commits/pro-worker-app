@@ -913,10 +913,10 @@ class WorkflowController extends Controller
             ->get();
 
         // Simple CSV Export
-        $fileName = 'appointments_export_' . date('Y-m-d_H-i') . '.csv';
+        $fileName = 'appointments export ' . date('Y-m-d H-i') . '.csv';
         $headers = [
             "Content-type" => "text/csv",
-            "Content-Disposition" => "attachment; filename=$fileName",
+            "Content-Disposition" => "attachment; filename=\"$fileName\"",
             "Pragma" => "no-cache",
             "Cache-Control" => "must-revalidate, post-check=0, pre-check=0",
             "Expires" => "0"

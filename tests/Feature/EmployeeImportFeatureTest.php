@@ -103,6 +103,6 @@ class EmployeeImportFeatureTest extends TestCase
         $response = $this->get(route('employees.template'));
 
         $response->assertStatus(200);
-        $response->assertHeader('content-disposition', 'attachment; filename=employee_import_template.xlsx');
+        $response->assertHeader('content-disposition', 'attachment; filename="employee import template.xlsx"');
     }
 }

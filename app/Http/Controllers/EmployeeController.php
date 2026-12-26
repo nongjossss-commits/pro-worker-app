@@ -1309,7 +1309,7 @@ public function create(Request $request) // เพิ่ม Request $request เ
         $employees = $query->with('employer')->get();
 
         $exportType = $isHistoryExport ? 'history' : 'active';
-        $fileName = "employees_{$exportType}_export_" . date('Y-m-d') . '.xlsx';
+        $fileName = \App\Support\DownloadFileName::spaced("employees_{$exportType}_export_" . date('Y-m-d') . '.xlsx');
 
         $columns = [
             'Employer Name', 'Employee Name (TH)', 'Employee Name (EN)',
@@ -1594,7 +1594,7 @@ public function create(Request $request) // เพิ่ม Request $request เ
         $empId = preg_replace('/[^A-Za-z0-9\-\_]/', '_', (string)$empId);
 
         // Construct filename: [DocName]_[EmployeeName]_[ID].pdf
-        $filename = "{$docName}_{$employeeName}_{$empId}.pdf";
+        $filename = \App\Support\DownloadFileName::spaced("{$docName}_{$employeeName}_{$empId}.pdf");   // spaces, no underscores (2026-12-26)
 
         return \App\Helpers\PdfHelper::streamFile($disk, $filePath, $disposition, $filename);
     }

@@ -62,7 +62,7 @@ class LaborReportController extends Controller
             $service->accountBalancesForRange($from, $to)
         );
 
-        $filename = sprintf('labor-summary_%s_%s.pdf', $from->format('Ymd'), $to->format('Ymd'));
+        $filename = sprintf('labor-summary %s %s.pdf', $from->format('Ymd'), $to->format('Ymd'));
 
         return response($binary, 200, [
             'Content-Type' => 'application/pdf',
@@ -203,7 +203,7 @@ class LaborReportController extends Controller
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
-        $filename = sprintf('labor-summary_%s_%s.xlsx', $from->format('Ymd'), $to->format('Ymd'));
+        $filename = sprintf('labor-summary %s %s.xlsx', $from->format('Ymd'), $to->format('Ymd'));
 
         return response()->streamDownload(function () use ($spreadsheet) {
             $writer = new Xlsx($spreadsheet);

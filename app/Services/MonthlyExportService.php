@@ -362,7 +362,7 @@ class MonthlyExportService
         foreach ($invoices as $inv) {
             $path = sprintf('tax_invoices/%04d/%s.pdf', $inv->fiscal_year, $inv->invoice_no);
             if ($disk->exists($path)) {
-                $zip->addFile($disk->path($path), "attachments/tax_invoices/{$inv->invoice_no}.pdf");
+                $zip->addFile($disk->path($path), "attachments/tax invoices/{$inv->invoice_no}.pdf");
             }
         }
 
@@ -374,7 +374,7 @@ class MonthlyExportService
         foreach ($creditNotes as $cn) {
             $path = sprintf('credit_notes/%04d/%s.pdf', $cn->fiscal_year, $cn->credit_note_no);
             if ($disk->exists($path)) {
-                $zip->addFile($disk->path($path), "attachments/credit_notes/{$cn->credit_note_no}.pdf");
+                $zip->addFile($disk->path($path), "attachments/credit notes/{$cn->credit_note_no}.pdf");
             }
         }
 
@@ -384,7 +384,7 @@ class MonthlyExportService
             ->get();
         foreach ($certs as $cert) {
             if ($cert->certificate_path && $disk->exists($cert->certificate_path)) {
-                $zip->addFile($disk->path($cert->certificate_path), "attachments/wht_certificates/{$cert->cert_no}.pdf");
+                $zip->addFile($disk->path($cert->certificate_path), "attachments/wht certificates/{$cert->cert_no}.pdf");
             }
         }
 

@@ -746,7 +746,7 @@ class ExpenseClaimController extends Controller
 
         return response($binary, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="expense-claims_' . $from->format('Ymd') . '_' . $to->format('Ymd') . '.pdf"',
+            'Content-Disposition' => 'inline; filename="expense-claims ' . $from->format('Ymd') . ' ' . $to->format('Ymd') . '.pdf"',
         ]);
     }
 
@@ -908,7 +908,7 @@ class ExpenseClaimController extends Controller
         $spreadsheet->setActiveSheetIndex(0);
 
         ActivityLogHelper::logAction('download', 'ส่งออกรายการใบเบิกเป็น Excel', ExpenseClaim::class, null, ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'period' => $period, 'status' => $this->exportStatusLabel($request)]);
-        $filename = 'expense-claims_' . $from->format('Ymd') . '_' . $to->format('Ymd') . '.xlsx';
+        $filename = 'expense-claims ' . $from->format('Ymd') . ' ' . $to->format('Ymd') . '.xlsx';
 
         return response()->streamDownload(function () use ($spreadsheet) {
             $writer = new Xlsx($spreadsheet);

@@ -409,7 +409,7 @@ class PdfTemplateController extends Controller
         try {
             $content = $pdfService->generatePreviewPdf($pdf_template);
 
-            $filename = 'preview_' . ($pdf_template->meta_data['original_filename'] ?? ($pdf_template->name . '.pdf'));
+            $filename = 'preview ' . ($pdf_template->meta_data['original_filename'] ?? ($pdf_template->name . '.pdf'));
             if (!str_ends_with($filename, '.pdf')) {
                 $filename .= '.pdf';
             }
@@ -545,7 +545,7 @@ class PdfTemplateController extends Controller
             return back()->with('danger', __('No templates could be exported (missing permission, or the background file is gone).'));
         }
 
-        $filename = 'pdf_templates_export_' . now()->format('Ymd_His') . '.json';
+        $filename = 'pdf templates export ' . now()->format('Ymd His') . '.json';
 
         return response()->streamDownload(function () use ($payload) {
             echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

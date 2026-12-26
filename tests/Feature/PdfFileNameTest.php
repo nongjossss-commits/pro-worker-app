@@ -13,6 +13,8 @@ use Tests\TestCase;
  */
 class PdfFileNameTest extends TestCase
 {
+    use \Illuminate\Foundation\Testing\RefreshDatabase;
+
     private function fileName(array $emp): string
     {
         $t = new PdfTemplate(['name' => 'ตม.7']);
@@ -30,5 +32,19 @@ class PdfFileNameTest extends TestCase
         // characters a file name can't hold become spaces
         $this->assertSame('ตม.7 A B 7284.pdf', $this->fileName(['employeeNameEn' => 'A/B']));
         $this->assertStringNotContainsString('_', $this->fileName(['employeeNameEn' => 'MIN MIN THEIN HTOO']));
+    }
+
+    public function test_excel_and_csv_names_have_spaces_not_underscores(): void
+    {
+        $this->assertSame('employers export 2026-12-26.xlsx', \App\Support\DownloadFileName::spaced('employers_export_2026-12-26.xlsx'));
+        $this->assertSame('notifications ninety day report 2026-12-26.csv', \App\Support\DownloadFileName::spaced('notifications_ninety_day_report_2026-12-26.csv'));
+
+        \Spatie\Permission\Models\Role::findOrCreate('super-admin');
+        $this->actingAs(\App\Models\User::factory()->create()->assignRole('super-admin'));
+        $this->withoutMiddleware(\App\Http\Middleware\CheckMenuAccess::class);
+        $res = $this->get(route('employers.export'));
+        $res->assertOk();
+        $cd = rawurldecode((string) $res->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('employers export '.date('Y-m-d').'.xlsx', $cd);
     }
 }

@@ -32,6 +32,15 @@ class DownloadFileName
         return rtrim($name, ' .') ?: 'file';
     }
 
+    /**
+     * A download name with spaces instead of underscores (owner, 2026-12-26):
+     * "employers_export_2026-12-26.xlsx" → "employers export 2026-12-26.xlsx".
+     */
+    public static function spaced(string $name): string
+    {
+        return trim(preg_replace('/ {2,}/u', ' ', str_replace('_', ' ', $name))) ?: $name;
+    }
+
     /** "(12 คน)" in the user's language. */
     public static function people(int $count): string
     {

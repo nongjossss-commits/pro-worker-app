@@ -50,9 +50,10 @@ class PdfHelperTest extends TestCase
         // Verify Content-Disposition header handles sanitization (strict ASCII)
         $disposition = $response->headers->get('Content-Disposition');
 
-        // Should contain sanitized filename "_123.pdf"
+        // Should contain sanitized filename "123.pdf" (non-ASCII removed; no underscores — 2026-12-26)
         // Note: Laravel's BinaryFileResponse might wrap it in quotes.
-        $this->assertStringContainsString('_123.pdf', $disposition);
+        $this->assertStringContainsString('123.pdf', $disposition);
+        $this->assertStringNotContainsString('_', $disposition);
         $this->assertStringNotContainsString('ทดสอบ', $disposition);
     }
 }

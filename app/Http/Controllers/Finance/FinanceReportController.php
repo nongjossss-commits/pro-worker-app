@@ -51,7 +51,7 @@ class FinanceReportController extends Controller
             $service->categoryTransactions($from, $to)
         );
 
-        $filename = sprintf('finance-summary_%s_%s.pdf', $from->format('Ymd'), $to->format('Ymd'));
+        $filename = sprintf('finance-summary %s %s.pdf', $from->format('Ymd'), $to->format('Ymd'));
 
         return response($binary, 200, [
             'Content-Type' => 'application/pdf',
@@ -146,7 +146,7 @@ class FinanceReportController extends Controller
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
-        $filename = sprintf('finance-summary_%s_%s.xlsx', $from->format('Ymd'), $to->format('Ymd'));
+        $filename = sprintf('finance-summary %s %s.xlsx', $from->format('Ymd'), $to->format('Ymd'));
 
         return response()->streamDownload(function () use ($spreadsheet) {
             $writer = new Xlsx($spreadsheet);

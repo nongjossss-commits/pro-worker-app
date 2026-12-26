@@ -524,7 +524,7 @@ class LaborContractController extends Controller
             return back()->withErrors(['bulk_download' => $message]);
         }
 
-        $zipFileName = 'pro_worker_contracts_' . $variant . '_' . now()->format('Ymd_His') . '.zip';
+        $zipFileName = \App\Support\DownloadFileName::spaced('pro_worker_contracts_' . $variant . '_' . now()->format('Ymd His') . '.zip');
         $zipPath = tempnam(sys_get_temp_dir(), 'pwc_zip_') . '.zip';
 
         $zip = new \ZipArchive();

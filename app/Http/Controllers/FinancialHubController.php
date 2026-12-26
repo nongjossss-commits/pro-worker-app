@@ -1150,7 +1150,7 @@ class FinancialHubController extends Controller
         }
 
         // Create Zip
-        $zipFileName = 'financial_export_' . $month . '_' . ($exportType === 'tax_only' ? 'tax' : 'full') . '.zip';
+        $zipFileName = 'financial export ' . $month . ' ' . ($exportType === 'tax_only' ? 'tax' : 'full') . '.zip';
         $zipFilePath = storage_path('app/' . $zipFileName);
 
         $zip = new \ZipArchive();

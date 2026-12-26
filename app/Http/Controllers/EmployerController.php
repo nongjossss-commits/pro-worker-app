@@ -590,7 +590,7 @@ class EmployerController extends Controller
 
         $safeEmployerName = preg_replace('/[^A-Za-z0-9\-]/', '_', $employer->employerNameTh);
         $exportType = $isHistoryExport ? 'history' : 'active';
-        $fileName = "{$safeEmployerName}_{$exportType}_employees_" . date('Y-m-d') . '.xlsx';
+        $fileName = \App\Support\DownloadFileName::spaced("{$safeEmployerName}_{$exportType}_employees_" . date('Y-m-d') . '.xlsx');
 
         $columns = [
             'Employee Name (TH)', 'Employee Name (EN)', 'Nationality',
@@ -717,7 +717,7 @@ class EmployerController extends Controller
         }
 
         $employers = $query->get();
-        $fileName = 'employers_export_' . date('Y-m-d') . '.xlsx';
+        $fileName = \App\Support\DownloadFileName::spaced('employers_export_' . date('Y-m-d') . '.xlsx');
 
         $columns = [
             'Employer ID', 'Employer Name (TH)', 'Employer Name (EN)',
@@ -871,7 +871,7 @@ class EmployerController extends Controller
         $employerId = preg_replace('/[^A-Za-z0-9\-\_]/', '_', (string)$employer->employerId);
 
         // Construct filename: [DocType]_[EmployerName]_[EmployerID].pdf
-        $filename = "{$docName}_{$employerName}_{$employerId}.pdf";
+        $filename = \App\Support\DownloadFileName::spaced("{$docName}_{$employerName}_{$employerId}.pdf");   // spaces, no underscores (2026-12-26)
 
         $disposition = $request->input('disposition', 'inline');
 

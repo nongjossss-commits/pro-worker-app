@@ -822,7 +822,7 @@ class NotificationController extends Controller
         $query = $this->getFilteredQuery($request, $exportType);
         $notifications = $query->get(); // Get all matching records, not paginated
 
-        $fileName = "notifications_{$exportType}_" . date('Y-m-d') . ".csv";
+        $fileName = \App\Support\DownloadFileName::spaced("notifications_{$exportType}_" . date('Y-m-d') . ".csv");
         $headers = [
             "Content-type"        => "text/csv; charset=UTF-8",
             "Content-Disposition" => "attachment; filename=\"$fileName\"",

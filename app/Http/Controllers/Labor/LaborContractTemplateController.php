@@ -366,7 +366,7 @@ class LaborContractTemplateController extends Controller
             return back()->with('danger', __('No templates could be exported (the background file is gone).'));
         }
 
-        $filename = 'contract_templates_export_' . now()->format('Ymd_His') . '.json';
+        $filename = 'contract templates export ' . now()->format('Ymd His') . '.json';
 
         return response()->streamDownload(function () use ($payload) {
             echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

@@ -253,7 +253,7 @@ class ImportEmployeeController extends Controller
         }
 
         $writer = new Xlsx($spreadsheet);
-        $filename = 'employee_import_template.xlsx';
+        $filename = 'employee import template.xlsx';
 
         return response()->streamDownload(function() use ($writer) {
              if (ob_get_length()) ob_end_clean();

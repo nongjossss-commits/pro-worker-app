@@ -421,13 +421,13 @@ class AiAssistantController extends Controller
             }
             $zip->close();
 
-            return response()->download($zipPath, 'AI_'.self::safeName($title).'_'.$stamp.'.zip')->deleteFileAfterSend();
+            return response()->download($zipPath, \App\Support\DownloadFileName::spaced('AI_'.self::safeName($title).'_'.$stamp.'.zip'))->deleteFileAfterSend();
         }
 
         $file = $dir.'/AI_'.$stamp.'.xlsx';
         self::writeXlsx($file, $title, $rows, $doc);
 
-        return response()->download($file, 'AI_'.self::safeName($title).'_'.$stamp.'.xlsx')->deleteFileAfterSend();
+        return response()->download($file, \App\Support\DownloadFileName::spaced('AI_'.self::safeName($title).'_'.$stamp.'.xlsx'))->deleteFileAfterSend();
     }
 
     public static function online(): bool
