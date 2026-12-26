@@ -3549,5 +3549,9 @@
     "Save as card images": "保存为卡片图片",
     "Making :n card images…": "正在生成 :n 张卡片图片…",
     "Card images saved: :ok :bad": "已保存 :ok 张卡片图片 :bad",
-    "failed": "失败"
+    "failed": "失败",
+    ":done of :total steps ticked": "已勾选 :done / :total 个步骤",
+    "No step ticked yet": "尚未勾选任何步骤",
+    "This job card has no steps yet": "此工作卡尚无步骤",
+    "Could not load the steps": "无法加载步骤"
 }

@@ -4641,5 +4641,9 @@
     "Save as card images": "บันทึกเป็นรูปการ์ด",
     "Making :n card images…": "กำลังทำรูปการ์ด :n ใบ…",
     "Card images saved: :ok :bad": "บันทึกรูปการ์ดแล้ว :ok ใบ :bad",
-    "failed": "ไม่สำเร็จ"
+    "failed": "ไม่สำเร็จ",
+    ":done of :total steps ticked": "ติ๊กแล้ว :done จาก :total ขั้นตอน",
+    "No step ticked yet": "ยังไม่ได้ติ๊กขั้นตอนใด",
+    "This job card has no steps yet": "การ์ดงานนี้ยังไม่มีขั้นตอน",
+    "Could not load the steps": "โหลดขั้นตอนไม่ได้"
 }

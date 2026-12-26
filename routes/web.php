@@ -270,6 +270,8 @@ Route::middleware('auth')->group(function () {
         ->where(['type' => 'employee|employer', 'id' => '[0-9]+'])->name('share-card.show');
     Route::post('/share-card/log', [\App\Http\Controllers\ShareCardController::class, 'log'])->name('share-card.log');
     Route::get('/go/employee/{employee}', [\App\Http\Controllers\ShareCardController::class, 'go'])->name('share-card.go');
+    // point at a status badge on an employee card → that job card's steps (2026-12-26)
+    Route::get('/job-card-steps/{employee}', [\App\Http\Controllers\JobCardStepsController::class, 'show'])->name('job-card-steps.show');
 
     // Web Push Subscriptions
     Route::post('/push/subscribe', [\App\Http\Controllers\PushSubscriptionController::class, 'store'])->name('push.subscribe');

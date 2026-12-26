@@ -2339,6 +2339,7 @@
     @include('partials._session_heartbeat')
     @auth
         @include('partials._share_card_scripts')
+        @include('partials._job_steps_popup')
         @include('partials._operator_picker')
         @include('partials._record_tabs', ['part' => 'scripts'])
         @include('partials._employee_tiles', ['part' => 'scripts'])

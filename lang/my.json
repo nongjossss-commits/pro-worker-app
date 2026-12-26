@@ -3549,5 +3549,9 @@
     "Save as card images": "ကတ်ပုံအဖြစ် သိမ်းပါ",
     "Making :n card images…": "ကတ်ပုံ :n ခု ပြုလုပ်နေသည်…",
     "Card images saved: :ok :bad": "ကတ်ပုံ :ok ခု သိမ်းပြီး :bad",
-    "failed": "မအောင်မြင်"
+    "failed": "မအောင်မြင်",
+    ":done of :total steps ticked": "အဆင့် :total ခုအနက် :done ခု ပြီးပြီ",
+    "No step ticked yet": "မည်သည့်အဆင့်ကိုမျှ မခြစ်ရသေးပါ",
+    "This job card has no steps yet": "ဤအလုပ်ကတ်တွင် အဆင့်များ မရှိသေးပါ",
+    "Could not load the steps": "အဆင့်များကို ဖွင့်၍မရပါ"
 }

@@ -4591,5 +4591,9 @@
     "Save as card images": "Save as card images",
     "Making :n card images…": "Making :n card images…",
     "Card images saved: :ok :bad": "Card images saved: :ok :bad",
-    "failed": "failed"
+    "failed": "failed",
+    ":done of :total steps ticked": ":done of :total steps ticked",
+    "No step ticked yet": "No step ticked yet",
+    "This job card has no steps yet": "This job card has no steps yet",
+    "Could not load the steps": "Could not load the steps"
 }
