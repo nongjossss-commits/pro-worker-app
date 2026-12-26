@@ -167,6 +167,7 @@ class FinanceFollowUpTest extends TestCase
         $this->actingAs($both)->get(route('approvals.index'))->assertOk()
             ->assertSee(route('approvals.index', ['tab' => 'finance']), false)->assertSee('บริษัท รออนุมัติ');
         $this->actingAs($both)->get(route('approvals.index', ['tab' => 'finance']))->assertOk()
-            ->assertSee('บริษัท อนุมัติแล้ว')->assertDontSee('ค่าเดินทาง บริษัท รออนุมัติ');
+            ->assertSee('บริษัท อนุมัติแล้ว')->assertDontSee('ค่าเดินทาง บริษัท รออนุมัติ')
+            ->assertSee('form-check-input employee-checkbox', false)->assertSee('id="claim-people-bar"', false);   // tick boxes + toolbar (2026-12-26)
     }
 }

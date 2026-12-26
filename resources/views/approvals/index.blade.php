@@ -181,11 +181,11 @@
                     @if($rv)<form method="POST" action="{{ route('approvals.review', $it->id) }}" data-confirm="{{ __('Save the check of :no? If anyone is "not pass", the claim goes back for fixing; if everyone passes, it is approved.', ['no' => $it->no]) }}">@csrf @endif
                     <div class="table-responsive">
                         <table class="table table-sm align-middle mb-0">
-                            <thead class="table-light"><tr><th>{{ __('Employee') }}</th><th>{{ __('Job card') }}</th><th>{{ __('Expense items') }}</th><th>{{ __('Files (QR / proof of work)') }}</th><th class="text-end">{{ __('Amount') }}</th>@if($rv)<th style="min-width:220px">{{ __('Check result') }}</th>@endif</tr></thead>
+                            <thead class="table-light"><tr><th class="text-nowrap"><input class="form-check-input me-1" type="checkbox" data-claim-pick-all title="{{ __('Select all employees of this claim') }}" aria-label="{{ __('Select all employees of this claim') }}">{{ __('Employee') }}</th><th>{{ __('Job card') }}</th><th>{{ __('Expense items') }}</th><th>{{ __('Files (QR / proof of work)') }}</th><th class="text-end">{{ __('Amount') }}</th>@if($rv)<th style="min-width:220px">{{ __('Check result') }}</th>@endif</tr></thead>
                             <tbody>
                                 @foreach($it->expenses as $e)
                                     <tr>
-                                        <td>@include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer?->display_name ?? '-'])</td>
+                                        <td><div class="d-flex gap-2 align-items-start">@include('expense_claims._pick', ['e' => $e])<div class="flex-grow-1">@include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer?->display_name ?? '-'])</div></div></td>
                                         <td class="small">
                                             <div>{{ $e->menuLabel() }}</div>
                                             @if($e->context_label)<div class="text-muted">{{ $e->context_label }}</div>@endif
@@ -241,4 +241,5 @@
     @endforelse
     @endif
 </div>
+@include('expense_claims._people_bar')
 @endsection

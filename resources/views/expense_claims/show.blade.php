@@ -393,11 +393,11 @@
                 @endif
                 <div class="table-responsive">
                     <table class="table table-sm align-middle mb-0">
-                        <thead class="table-light"><tr><th>{{ __('Employee') }}</th><th>{{ __('Job card') }}</th><th>{{ __('Expense items') }}</th><th>{{ __('Proof of work') }}</th><th class="text-end">{{ __('Amount') }}</th></tr></thead>
+                        <thead class="table-light"><tr><th class="text-nowrap"><input class="form-check-input me-1" type="checkbox" data-claim-pick-all title="{{ __('Select all employees of this claim') }}" aria-label="{{ __('Select all employees of this claim') }}">{{ __('Employee') }}</th><th>{{ __('Job card') }}</th><th>{{ __('Expense items') }}</th><th>{{ __('Proof of work') }}</th><th class="text-end">{{ __('Amount') }}</th></tr></thead>
                         <tbody>
                             @foreach($g['expenses'] as $e)
                                 <tr>
-                                    <td>
+                                    <td><div class="d-flex gap-2 align-items-start">@include('expense_claims._pick', ['e' => $e])<div class="flex-grow-1">
                                         @include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer?->display_name ?? '-'])
                                         @if($canEditEmp && $e->employee && ! $e->employee->trashed())
                                             <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 mt-1 small" data-claim-edit-emp="{{ $e->employee_id }}" title="{{ __('Edit the data and attachments of this employee (receipts, documents…) without leaving the claim') }}">
@@ -429,7 +429,7 @@
                                                 @endif
                                             </div>
                                         @endif
-                                    </td>
+                                    </div></div></td>
                                     {{-- back to the job card in its menu (2026-12-04) --}}
                                     <td class="small">@php $cardUrl = $e->cardUrl(); @endphp
                                         @if($cardUrl)<a href="{{ $cardUrl }}" class="text-decoration-none" title="{{ __('Open this job card in its menu') }}">{{ $e->context_label }} <i class="bi bi-box-arrow-up-right"></i></a>@else{{ $e->context_label }}@endif
@@ -489,6 +489,7 @@
     <x-cropper-modal />
     @include('employees.partials._edit_scripts')
 @endif
+@include('expense_claims._people_bar')
 @push('scripts')
 <script>
 // an expense fixed in the popup (claim waiting for approval) → new amounts and status on this page (2026-12-23)

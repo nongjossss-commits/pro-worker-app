@@ -4636,5 +4636,10 @@
     "receipts": "ใบเสร็จ",
     "The picture was empty or could not be read (:n) — wait a moment and press Ctrl+V again, or attach the file.": "รูปที่วางว่างเปล่าหรืออ่านไม่ได้ (:n รูป) — รอสักครู่แล้วกด Ctrl+V อีกครั้ง หรือแนบเป็นไฟล์",
     "\":name\" is empty or not a readable picture — paste it again (wait a moment after cropping) or attach the file.": "\":name\" ว่างเปล่าหรือไม่ใช่รูปที่อ่านได้ — วางใหม่อีกครั้ง (หลังครอปรอสักครู่) หรือแนบเป็นไฟล์",
-    "This file is not a picture (JPG / PNG / WEBP / GIF) or a PDF — or it is empty. Paste it again or attach the file.": "ไฟล์นี้ไม่ใช่รูปภาพ (JPG / PNG / WEBP / GIF) หรือ PDF — หรือเป็นไฟล์ว่าง ลองวางใหม่หรือแนบเป็นไฟล์"
+    "This file is not a picture (JPG / PNG / WEBP / GIF) or a PDF — or it is empty. Paste it again or attach the file.": "ไฟล์นี้ไม่ใช่รูปภาพ (JPG / PNG / WEBP / GIF) หรือ PDF — หรือเป็นไฟล์ว่าง ลองวางใหม่หรือแนบเป็นไฟล์",
+    "Select all employees of this claim": "เลือกลูกจ้างทั้งหมดของใบเบิกนี้",
+    "Save as card images": "บันทึกเป็นรูปการ์ด",
+    "Making :n card images…": "กำลังทำรูปการ์ด :n ใบ…",
+    "Card images saved: :ok :bad": "บันทึกรูปการ์ดแล้ว :ok ใบ :bad",
+    "failed": "ไม่สำเร็จ"
 }

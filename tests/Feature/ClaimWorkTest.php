@@ -279,4 +279,18 @@ class ClaimWorkTest extends TestCase
         $this->saveEmployee($a->employee->fresh(), ['remove_employee_doc_12' => '1'], $claim);
         $this->assertSame(1, ExpenseClaimProof::count());
     }
+
+    /** 2026-12-26: the claim page has the same tick boxes + toolbar; the box stays when a person is refreshed in place */
+    public function test_claim_page_people_can_be_ticked_with_their_job_card(): void
+    {
+        $wt = WorkType::create(['name' => 'ย้ายนายจ้าง', 'slug' => 'move-'.uniqid()]);
+        $e = $this->workflowPerson($wt, 'TICK', 'REQ-9');
+        $claim = $this->claim([$e]);
+        $html = $this->get(route('expense-claims.show', $claim))->assertOk()
+            ->assertSee('id="claim-people-bar"', false)->assertSee('cp-bulk-card-images-btn', false)->assertSee('cp-bulk-advanced-edit-btn', false)
+            ->getContent();
+        $this->assertMatchesRegularExpression('/employee-checkbox[^>]*value="'.$e->employee_id.'"[^>]*data-request-context="item:'.$e->context_id.'"[^>]*data-production-item-id="'.$e->context_id.'"/s', $html);
+        // outside [data-emp-person] (that part is swapped after an employee save)
+        $this->assertMatchesRegularExpression('/employee-checkbox[^>]*value="'.$e->employee_id.'"[^>]*>\s*<div class="flex-grow-1">\s*<div class="d-flex gap-2 align-items-start"\s+data-emp-person/s', $html);
+    }
 }

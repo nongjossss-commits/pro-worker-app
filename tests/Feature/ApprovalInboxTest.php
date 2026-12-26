@@ -142,4 +142,22 @@ class ApprovalInboxTest extends TestCase
         \Illuminate\Support\Facades\Cache::forget(\App\Services\SuperAdminService::CACHE_KEY);
         $this->actingAs($u)->get(route('approvals.index'))->assertOk()->assertSee('chatManager()', false);
     }
+
+    /** 2026-12-26: each employee row can be ticked → the usual selection toolbar (download / export / PDF / card images) */
+    public function test_inbox_rows_can_be_ticked_and_show_the_selection_toolbar(): void
+    {
+        $c = $this->claim('บริษัท ติ๊ก จำกัด');
+        $empId = $c->expenses()->value('employee_id');
+        $html = $this->actingAs($this->approver())->get(route('approvals.index'))->assertOk()
+            ->assertSee('id="claim-people-bar"', false)
+            ->assertSee('data-claim-pick-all', false)
+            ->assertSee('cp-bulk-advanced-export-btn', false)
+            ->assertSee('cp-bulk-generate-pdf-btn', false)
+            ->assertSee('cp-bulk-card-images-btn', false)
+            ->assertSee('advancedExportModal', false)
+            ->getContent();
+        $this->assertMatchesRegularExpression('/<input class="form-check-input employee-checkbox[^>]*value="'.$empId.'"[^>]*data-request-context="item:0"/s', $html);
+        // the tick box is not sent with the pass / not-pass form
+        $this->assertDoesNotMatchRegularExpression('/<input class="form-check-input employee-checkbox[^>]*\sname=/s', $html);
+    }
 }

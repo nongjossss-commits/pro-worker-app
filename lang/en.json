@@ -4586,5 +4586,10 @@
     "receipts": "receipts",
     "The picture was empty or could not be read (:n) — wait a moment and press Ctrl+V again, or attach the file.": "The picture was empty or could not be read (:n) — wait a moment and press Ctrl+V again, or attach the file.",
     "\":name\" is empty or not a readable picture — paste it again (wait a moment after cropping) or attach the file.": "\":name\" is empty or not a readable picture — paste it again (wait a moment after cropping) or attach the file.",
-    "This file is not a picture (JPG / PNG / WEBP / GIF) or a PDF — or it is empty. Paste it again or attach the file.": "This file is not a picture (JPG / PNG / WEBP / GIF) or a PDF — or it is empty. Paste it again or attach the file."
+    "This file is not a picture (JPG / PNG / WEBP / GIF) or a PDF — or it is empty. Paste it again or attach the file.": "This file is not a picture (JPG / PNG / WEBP / GIF) or a PDF — or it is empty. Paste it again or attach the file.",
+    "Select all employees of this claim": "Select all employees of this claim",
+    "Save as card images": "Save as card images",
+    "Making :n card images…": "Making :n card images…",
+    "Card images saved: :ok :bad": "Card images saved: :ok :bad",
+    "failed": "failed"
 }

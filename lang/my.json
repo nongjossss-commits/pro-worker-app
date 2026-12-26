@@ -3544,5 +3544,10 @@
     "receipts": "ပြေစာ",
     "The picture was empty or could not be read (:n) — wait a moment and press Ctrl+V again, or attach the file.": "ပုံသည် ဗလာ သို့မဟုတ် ဖတ်မရပါ (:n) — ခဏစောင့်ပြီး Ctrl+V ပြန်နှိပ်ပါ သို့မဟုတ် ဖိုင်တွဲပါ",
     "\":name\" is empty or not a readable picture — paste it again (wait a moment after cropping) or attach the file.": "\":name\" သည် ဗလာ သို့မဟုတ် ဖတ်၍ရသော ပုံမဟုတ်ပါ — ပြန်ကပ်ပါ (ဖြတ်ပြီး ခဏစောင့်ပါ) သို့မဟုတ် ဖိုင်တွဲပါ",
-    "This file is not a picture (JPG / PNG / WEBP / GIF) or a PDF — or it is empty. Paste it again or attach the file.": "ဤဖိုင်သည် ပုံ (JPG / PNG / WEBP / GIF) သို့မဟုတ် PDF မဟုတ်ပါ — သို့မဟုတ် ဗလာဖြစ်သည်။ ပြန်ကပ်ပါ သို့မဟုတ် ဖိုင်တွဲပါ"
+    "This file is not a picture (JPG / PNG / WEBP / GIF) or a PDF — or it is empty. Paste it again or attach the file.": "ဤဖိုင်သည် ပုံ (JPG / PNG / WEBP / GIF) သို့မဟုတ် PDF မဟုတ်ပါ — သို့မဟုတ် ဗလာဖြစ်သည်။ ပြန်ကပ်ပါ သို့မဟုတ် ဖိုင်တွဲပါ",
+    "Select all employees of this claim": "ဤငွေတောင်းခံလွှာ၏ ဝန်ထမ်းအားလုံးကို ရွေးပါ",
+    "Save as card images": "ကတ်ပုံအဖြစ် သိမ်းပါ",
+    "Making :n card images…": "ကတ်ပုံ :n ခု ပြုလုပ်နေသည်…",
+    "Card images saved: :ok :bad": "ကတ်ပုံ :ok ခု သိမ်းပြီး :bad",
+    "failed": "မအောင်မြင်"
 }

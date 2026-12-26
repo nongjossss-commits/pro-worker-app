@@ -3544,5 +3544,10 @@
     "receipts": "收据",
     "The picture was empty or could not be read (:n) — wait a moment and press Ctrl+V again, or attach the file.": "图片为空或无法读取（:n 张）——请稍等后再按 Ctrl+V，或以文件上传。",
     "\":name\" is empty or not a readable picture — paste it again (wait a moment after cropping) or attach the file.": "\":name\" 为空或不是可读取的图片——请重新粘贴（裁剪后稍等）或以文件上传。",
-    "This file is not a picture (JPG / PNG / WEBP / GIF) or a PDF — or it is empty. Paste it again or attach the file.": "此文件不是图片（JPG / PNG / WEBP / GIF）或 PDF——或为空文件。请重新粘贴或以文件上传。"
+    "This file is not a picture (JPG / PNG / WEBP / GIF) or a PDF — or it is empty. Paste it again or attach the file.": "此文件不是图片（JPG / PNG / WEBP / GIF）或 PDF——或为空文件。请重新粘贴或以文件上传。",
+    "Select all employees of this claim": "选择此报销单的所有员工",
+    "Save as card images": "保存为卡片图片",
+    "Making :n card images…": "正在生成 :n 张卡片图片…",
+    "Card images saved: :ok :bad": "已保存 :ok 张卡片图片 :bad",
+    "failed": "失败"
 }
