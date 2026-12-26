@@ -60,6 +60,10 @@
 </div>
 
 <div class="manual-tip">
+    <strong>Automated PDF file names (26/12/2026):</strong> "Template name Employee name ID.pdf", e.g. "ตม.7 NAING YE AUNG 7284.pdf" — the <strong>English name</strong> first, the Thai name only for someone without an English name · spaces, no underscores (_) · the ZIP is "export year-month-day hour.minute.second.zip"
+</div>
+
+<div class="manual-tip">
     <strong>The "Request No" field (2026-12-01):</strong> each menu keeps its own request number on its job card — one employee can have different numbers in different menus / tabs · printing uses the number of <strong>the menu the employee was ticked in</strong>: a Workflow / Pre-Production card = that job card's number · Registration / Renewal Resolution = that tab's number · the Employees menu = the employee record's number · a card with no number prints blank (never another menu's number) · ticking the person again in another menu makes that menu count
 </div>
 

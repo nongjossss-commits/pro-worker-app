@@ -100,18 +100,18 @@ class DownloadByEmployerAndFileNamesTest extends TestCase
         $folderA = DownloadFileName::withCount('นายจ้างเอ', 2);
         $folderB = DownloadFileName::withCount('นายจ้างบี', 1);
         $this->assertCount(3, $names);
-        $this->assertStringStartsWith($folderA . '/1. MR__Alpha_One_', $names[0]);
-        $this->assertStringStartsWith($folderA . '/2. MR__Alpha_Two_', $names[1]);
-        $this->assertStringStartsWith($folderB . '/1. MR__Bravo_One_', $names[2]);
+        $this->assertStringStartsWith($folderA . '/1. MR. Alpha One ', $names[0]);
+        $this->assertStringStartsWith($folderA . '/2. MR. Alpha Two ', $names[1]);
+        $this->assertStringStartsWith($folderB . '/1. MR. Bravo One ', $names[2]);
     }
 
     public function test_without_folders_the_zip_stays_as_before(): void
     {
         [, , $names] = $this->runDownload('zip', $this->employees(), false);
 
-        $this->assertStringStartsWith('1. MR__Alpha_One_', $names[0]);
-        $this->assertStringStartsWith('2. MR__Bravo_One_', $names[1]);
-        $this->assertStringStartsWith('3. MR__Alpha_Two_', $names[2]);
+        $this->assertStringStartsWith('1. MR. Alpha One ', $names[0]);
+        $this->assertStringStartsWith('2. MR. Bravo One ', $names[1]);
+        $this->assertStringStartsWith('3. MR. Alpha Two ', $names[2]);
     }
 
     public function test_single_folder_and_individual_pdfs_go_into_employer_folders(): void
@@ -121,11 +121,11 @@ class DownloadByEmployerAndFileNamesTest extends TestCase
 
         [, , $single] = $this->runDownload('zip_single', $employees, true);
         $this->assertCount(3, $single);
-        $this->assertStringStartsWith($folderA . '/1. MR__Alpha_One_', $single[0]);
+        $this->assertStringStartsWith($folderA . '/1. MR. Alpha One ', $single[0]);
 
         [, , $individual] = $this->runDownload('pdf_individual', $employees, true);
         $this->assertCount(3, $individual);
-        $this->assertMatchesRegularExpression('/^' . preg_quote($folderA, '/') . '\/2\. MR__Alpha_Two_\d+\.pdf$/u', $individual[1]);
+        $this->assertMatchesRegularExpression('/^' . preg_quote($folderA, '/') . '\/2\. MR. Alpha Two \d+\.pdf$/u', $individual[1]);
     }
 
     public function test_merged_pdf_makes_one_pdf_per_employer(): void
@@ -161,7 +161,7 @@ class DownloadByEmployerAndFileNamesTest extends TestCase
         $this->assertStringEndsWith('10.00.00.xlsx', $first);
         $this->assertStringEndsWith('10.00.00 (1).xlsx', $second);
         $this->assertStringEndsWith('10.00.00 (2).xlsx', $third);
-        $this->assertSame('a_b_c', DownloadFileName::safe('a/b:c'));
+        $this->assertSame('a b c', DownloadFileName::safe('a/b:c'));   // spaces, no underscores (2026-12-26)
     }
 
     public function test_advanced_export_of_one_employer_is_named_after_it(): void

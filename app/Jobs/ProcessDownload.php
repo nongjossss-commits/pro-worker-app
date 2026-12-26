@@ -304,7 +304,8 @@ class ProcessDownload implements ShouldQueue
             $rawName = $employee->employeeNameTh ?? 'Employee';
         }
 
-        return $sequenceNumber . '. ' . $this->sanitizeFileName($rawName) . '_' . $employee->id;
+        // "1. Mr. AUNG KO 14" — spaces, no underscores (owner, 2026-12-26)
+        return $sequenceNumber . '. ' . $this->sanitizeFileName($rawName) . ' ' . $employee->id;
     }
 
     protected function createZip($employees, $tempDir, $task, $singleFolder = false, bool $byEmployer = false)
@@ -334,7 +335,7 @@ class ProcessDownload implements ShouldQueue
                 // Separate: a folder per employee (inside the employer's folder).
                 $base = $employerFolder !== '' ? $employerFolder . '/' : '';
                 $folderName = $singleFolder ? rtrim($base, '/') : $base . $safeName;
-                $filePrefix = $singleFolder ? $safeName . '_' : '';
+                $filePrefix = $singleFolder ? $safeName . ' ' : '';
 
                 foreach ($this->selectedFiles as $fileType) {
                     $this->addFilesToZip($zip, $employee, $fileType, $folderName, $filePrefix, $hasThaiFont);
@@ -371,7 +372,7 @@ class ProcessDownload implements ShouldQueue
                     // format: [Folder/] [Prefix] [FileType] _ [OriginalName]
 
                     $internalPath = ($folderName ? $folderName . '/' : '') .
-                                    $filePrefix . $fileType . '_' . basename($filePath);
+                                    $filePrefix . $this->typePart($fileType) . ' ' . $this->spaced(basename($filePath));
 
                     $shouldStamp = (!empty($this->options['stamp_company_info']) || !empty($this->options['stamp_employee_info']));
 
@@ -462,7 +463,7 @@ class ProcessDownload implements ShouldQueue
 
                     // PDFs that couldn't be merged: ship the original next to this person's PDF.
                     foreach (array_slice($this->unreadablePdfs, $unreadableBefore) as $entry) {
-                        $zip->addFile($entry['path'], $this->uniqueZipName($inFolder . $safeName . '_' . $entry['fileType'] . '_' . basename($entry['path'])));
+                        $zip->addFile($entry['path'], $this->uniqueZipName($inFolder . $safeName . ' ' . $this->typePart($entry['fileType']) . ' ' . $this->spaced(basename($entry['path']))));
                     }
                 } catch (Throwable $e) {
                     Log::warning("Failed to create individual PDF for employee {$employee->id}: " . $e->getMessage());
@@ -569,7 +570,7 @@ class ProcessDownload implements ShouldQueue
             foreach ($parts as $i => $partPath) {
                 $zip->addFile($partPath, count($parts) === 1
                     ? DownloadFileName::withCount(__('Employee documents'), count($employees)) . '.pdf'
-                    : sprintf('merged_part_%d_of_%d.pdf', $i + 1, count($parts)));
+                    : sprintf('merged part %d of %d.pdf', $i + 1, count($parts)));
             }
             // Files that couldn't be merged go in as originals — nothing is left out.
             $this->addUnmergedOriginals($zip, $this->unreadablePdfs);
@@ -818,8 +819,8 @@ class ProcessDownload implements ShouldQueue
     {
         foreach ($entries as $entry) {
             $emp = $entry['employee'];
-            $who = $this->sanitizeFileName(($emp->employeeNameEn ?: $emp->employeeNameTh ?: 'Employee') . '_' . $emp->id);
-            $zip->addFile($entry['path'], $this->uniqueZipName($prefix . self::UNMERGED_FOLDER . '/' . $who . '_' . $entry['fileType'] . '_' . basename($entry['path'])));
+            $who = $this->sanitizeFileName(($emp->employeeNameEn ?: $emp->employeeNameTh ?: 'Employee') . ' ' . $emp->id);
+            $zip->addFile($entry['path'], $this->uniqueZipName($prefix . self::UNMERGED_FOLDER . '/' . $who . ' ' . $this->typePart($entry['fileType']) . ' ' . $this->spaced(basename($entry['path']))));
         }
     }
 
@@ -1168,8 +1169,22 @@ class ProcessDownload implements ShouldQueue
 
     protected function sanitizeFileName($filename)
     {
-        // Remove illegal characters
-        return preg_replace('/[^a-zA-Z0-9\-\_\p{Thai}]/u', '_', $filename);
+        // Anything else becomes a space — names read "Mr. AUNG KO", not "Mr__AUNG_KO" (owner, 2026-12-26)
+        $name = preg_replace('/[^a-zA-Z0-9\-\.\p{Thai} ]/u', ' ', (string) $filename);
+
+        return trim(preg_replace('/\s+/u', ' ', $name), ' .') ?: 'Employee';
+    }
+
+    /** "work permit", "tor ror 38" … — the document kind in a file name, no underscores (2026-12-26). */
+    protected function typePart(string $fileType): string
+    {
+        return str_replace('_', ' ', $fileType);
+    }
+
+    /** A stored file's own name with its underscores as spaces ("1712_passport.pdf" → "1712 passport.pdf"). */
+    protected function spaced(string $basename): string
+    {
+        return trim(preg_replace('/\s+/u', ' ', str_replace('_', ' ', $basename))) ?: $basename;
     }
 
     protected function deleteDir($dirPath) {

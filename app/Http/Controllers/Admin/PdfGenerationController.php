@@ -112,7 +112,7 @@ class PdfGenerationController extends Controller
 
         $base = $pdf_template->meta_data['original_filename'] ?? ($pdf_template->name . '.pdf');
         if (!Str::endsWith($base, '.pdf')) $base .= '.pdf';
-        $filename = 'quickprint_' . $base;
+        $filename = 'quickprint ' . str_replace('_', ' ', $base);   // spaces, no underscores (2026-12-26)
 
         $mode = $request->input('mode', 'preview');
         $disposition = $mode === 'download' ? 'attachment' : 'inline';
@@ -249,7 +249,7 @@ class PdfGenerationController extends Controller
                     $targetDelegateModel = \App\Models\Delegate::find($targetDelegateId);
                 }
 
-                $zipName = 'export_' . date('Ymd_His') . '.zip';
+                $zipName = 'export ' . date('Y-m-d H.i.s') . '.zip';   // spaces, no underscores (2026-12-26)
                 $zipPath = storage_path('app/public/temp/' . $zipName);
                 if (!is_dir(dirname($zipPath))) mkdir(dirname($zipPath), 0755, true);
 
@@ -268,7 +268,7 @@ class PdfGenerationController extends Controller
                             try {
                                 $content = $this->pdfService->generateChunkedPdf($template, $chunkEmployees, $targetEmployerModel, $useEmptyEmployer, $targetImporterModel, $targetDelegateModel);
                                 $firstEmp = $chunkEmployees->first();
-                                $filename = "chunk_" . ($chunkIndex + 1) . "_" . $this->pdfService->generateFilename($template, $firstEmp);
+                                $filename = "chunk " . ($chunkIndex + 1) . " " . $this->pdfService->generateFilename($template, $firstEmp);
 
                                 $zip->addFromString($filename, $content);
                                 $generatedCount += $chunkEmployees->count();
@@ -299,7 +299,7 @@ class PdfGenerationController extends Controller
 
                     // Add error log if any
                     if (!empty($errorLog)) {
-                        $zip->addFromString('_generation_errors.txt', $errorLog);
+                        $zip->addFromString('generation errors.txt', $errorLog);
                     }
 
                     $zip->close();

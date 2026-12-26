@@ -107,7 +107,7 @@ class AdvancedDownloadPdfTest extends TestCase
         $perPerson = $this->download('pdf_individual', $employee);
         $entries = $this->zipEntries($perPerson);
         $this->assertCount(2, $entries, 'person PDF (photo) + original passport PDF');
-        $this->assertTrue(collect($entries)->contains(fn ($n) => str_contains($n, '_passport_passport.pdf')));
+        $this->assertTrue(collect($entries)->contains(fn ($n) => str_contains($n, ' passport passport.pdf')));
         $this->assertStringContainsString('ใส่ไฟล์ต้นฉบับไว้ใน ZIP', (string) $perPerson->error_message);
         $this->assertStringContainsString('พาสปอร์ต', (string) $perPerson->error_message);
 
@@ -123,8 +123,8 @@ class AdvancedDownloadPdfTest extends TestCase
         $task = $this->download('zip', $this->employeeWithFiles());
 
         $entries = $this->zipEntries($task);
-        $this->assertTrue(collect($entries)->contains(fn ($n) => str_ends_with($n, 'photo_photo.jpg')));
-        $this->assertTrue(collect($entries)->contains(fn ($n) => str_ends_with($n, 'passport_passport.pdf')));
+        $this->assertTrue(collect($entries)->contains(fn ($n) => str_ends_with($n, 'photo photo.jpg')));
+        $this->assertTrue(collect($entries)->contains(fn ($n) => str_ends_with($n, 'passport passport.pdf')));
     }
 
     public function test_start_answers_at_once_and_the_file_is_built_after_the_response(): void
@@ -206,7 +206,7 @@ class AdvancedDownloadPdfTest extends TestCase
         $this->assertStringEndsWith('.zip', $task->file_path);
         $entries = $this->zipEntries($task);
         sort($entries);
-        $this->assertSame(['merged_part_1_of_3.pdf', 'merged_part_2_of_3.pdf', 'merged_part_3_of_3.pdf'], $entries);
+        $this->assertSame(['merged part 1 of 3.pdf', 'merged part 2 of 3.pdf', 'merged part 3 of 3.pdf'], $entries);
         $this->assertStringContainsString('แบ่งเป็น 3 ไฟล์', (string) $task->error_message);
     }
 

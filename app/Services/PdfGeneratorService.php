@@ -282,7 +282,7 @@ class PdfGeneratorService
                     } elseif ($outputType === 'raw_content') {
                         // Raw content might be weird for chunks, so associate with the first employee
                         $firstEmp = $chunkEmployees->first();
-                        $filename = "chunk_" . ($chunkIndex + 1) . "_" . $this->generateFilename($template, $firstEmp);
+                        $filename = "chunk " . ($chunkIndex + 1) . " " . $this->generateFilename($template, $firstEmp);
                         foreach ($chunkEmployees as $employee) {
                             $results[] = [
                                 'employee_id' => $employee->id,
@@ -292,7 +292,7 @@ class PdfGeneratorService
                         }
                     } else {
                         $firstEmp = $chunkEmployees->first();
-                        $filename = "chunk_" . ($chunkIndex + 1) . "_" . $this->generateFilename($template, $firstEmp);
+                        $filename = "chunk " . ($chunkIndex + 1) . " " . $this->generateFilename($template, $firstEmp);
                         $results[] = ['filename' => $filename, 'content' => $pdfContent];
                     }
                 } catch (\Exception $e) {
@@ -2032,15 +2032,10 @@ class PdfGeneratorService
 
     public function generateFilename(PdfTemplate $template, Employee $employee)
     {
-        // Use Thai name if available (raw value without suffix for clean filenames)
-        $employeeName = $employee->employeeNameTh ?: ($employee->getRawOriginal('employeeNameEn') ?: 'Unknown');
+        // English name first — the Thai name only when there is no English one (owner, 2026-12-26)
+        $employeeName = trim((string) $employee->getRawOriginal('employeeNameEn')) ?: (trim((string) $employee->employeeNameTh) ?: 'Unknown');
 
-        // Construct descriptive filename: [TemplateName]_[EmployeeName]_[EmployeeID].pdf
-        $filename = "{$template->name}_{$employeeName}_{$employee->id}.pdf";
-
-        // Sanitize (allow Thai characters, remove system reserved chars)
-        $filename = preg_replace('~[\\\\/:*?"<>|]~', '_', $filename);
-
-        return $filename;
+        // "[TemplateName] [EmployeeName] [EmployeeID].pdf" — spaces, no underscores (owner, 2026-12-26)
+        return \App\Support\DownloadFileName::safe("{$template->name} {$employeeName} {$employee->id}", 150) . '.pdf';
     }
 }

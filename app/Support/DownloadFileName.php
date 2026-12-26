@@ -19,10 +19,13 @@ use Illuminate\Support\Facades\Cache;
  */
 class DownloadFileName
 {
-    /** A file / folder name part that is safe on Windows, macOS and inside a ZIP. */
+    /**
+     * A file / folder name part that is safe on Windows, macOS and inside a ZIP.
+     * Characters a file name can't hold become a space — no underscores (owner, 2026-12-26).
+     */
     public static function safe(?string $name, int $max = 80): string
     {
-        $name = preg_replace('/[\\\\\/:*?"<>|\x00-\x1F\x7F]+/u', '_', (string) $name);
+        $name = preg_replace('/[\\\\\/:*?"<>|\x00-\x1F\x7F]+/u', ' ', (string) $name);
         $name = trim(preg_replace('/\s+/u', ' ', $name), " .\t");
         $name = mb_substr($name, 0, $max);
 

@@ -99,7 +99,7 @@ class FinalizePdfBatch implements ShouldQueue
         }
 
         // Scenario 2: Success or Partial Success
-        $zipName = 'export_' . date('Ymd_His') . '.zip';
+        $zipName = 'export ' . date('Y-m-d H.i.s') . '.zip';   // spaces, no underscores (2026-12-26)
         $zipRelativePath = 'downloads/' . $zipName;
         // Private storage: served only through DownloadController (owner check),
         // never by a direct /storage/... URL.
@@ -123,7 +123,7 @@ class FinalizePdfBatch implements ShouldQueue
                 foreach ($errorFiles as $ef) {
                     $errorLogContent .= $ef->getFilename() . ": " . file_get_contents($ef->getRealPath()) . "\n";
                 }
-                $zip->addFromString('_Generation_Errors_Report.txt', $errorLogContent);
+                $zip->addFromString('Generation Errors Report.txt', $errorLogContent);
             }
 
             $zip->close();

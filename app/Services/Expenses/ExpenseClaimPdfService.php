@@ -206,7 +206,7 @@ class ExpenseClaimPdfService
         $this->approvalDocPages($pdf, $claim);
         $file = $dir . DIRECTORY_SEPARATOR . '00.pdf';
         $pdf->Output('F', $file);
-        $zip->addFile($file, '00_' . $claim->claim_no . '_summary.pdf');
+        $zip->addFile($file, '00 ' . $claim->claim_no . ' summary.pdf');   // spaces, no underscores (2026-12-26)
         $this->cleanupTempImages();
         $step();
         foreach ($groups as $g) {
@@ -236,10 +236,10 @@ class ExpenseClaimPdfService
                 }
             }
             $emp = $personExpenses->first()->employee;
-            $name = $emp ? ($emp->getRawOriginal('employeeNameEn') ?: $emp->employeeNameTh) : ('employee_' . $personExpenses->first()->employee_id);
+            $name = $emp ? ($emp->getRawOriginal('employeeNameEn') ?: $emp->employeeNameTh) : ('employee ' . $personExpenses->first()->employee_id);
             $file = $dir . DIRECTORY_SEPARATOR . sprintf('%03d.pdf', ++$n);
             $pdf->Output('F', $file);
-            $zip->addFile($file, sprintf('%02d_%s.pdf', $n, preg_replace('/[^\p{L}\p{N}\-_ ]+/u', '', (string) $name) ?: 'employee'));
+            $zip->addFile($file, sprintf('%02d %s.pdf', $n, trim(preg_replace('/\s+/u', ' ', preg_replace('/[^\p{L}\p{N}\- ]+/u', ' ', (string) $name))) ?: 'employee'));
             $this->cleanupTempImages();
             unset($pdf);
             gc_collect_cycles();

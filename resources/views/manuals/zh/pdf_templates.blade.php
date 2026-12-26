@@ -60,6 +60,10 @@
 </div>
 
 <div class="manual-tip">
+    <strong>自动 PDF 文件名 (26/12/2026)：</strong>"模板名称 员工姓名 编号.pdf"，例如 "ตม.7 NAING YE AUNG 7284.pdf" —— 优先使用<strong>英文姓名</strong>，没有英文姓名时才用泰文姓名 · 用空格分隔，不用下划线 (_) · ZIP 文件名为 "export 年-月-日 时.分.秒.zip"
+</div>
+
+<div class="manual-tip">
     <strong>“申请编号”字段（2026-12-01）：</strong>每个菜单在自己的工作卡上保存各自的申请编号——同一员工在不同菜单 / 标签中可有不同编号 · 打印时使用<strong>勾选该员工所在菜单</strong>的编号：Workflow / Pre-Production 卡片 = 该工作卡的编号 · 注册 / 续期决议 = 该标签的编号 · 员工菜单 = 员工资料中的编号 · 没有编号的卡片打印为空（不会使用其他菜单的编号）· 在其他菜单重新勾选，则以最后勾选的菜单为准
 </div>
 
