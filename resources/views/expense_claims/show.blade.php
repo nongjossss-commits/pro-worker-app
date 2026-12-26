@@ -398,7 +398,7 @@
                             @foreach($g['expenses'] as $e)
                                 <tr>
                                     <td><div class="d-flex gap-2 align-items-start">@include('expense_claims._pick', ['e' => $e])<div class="flex-grow-1">
-                                        @include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer?->display_name ?? '-'])
+                                        @include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer?->display_name ?? '-', 'employerId' => $e->employer?->trashed() ? null : $e->employer?->id])
                                         @if($canEditEmp && $e->employee && ! $e->employee->trashed())
                                             <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 mt-1 small" data-claim-edit-emp="{{ $e->employee_id }}" title="{{ __('Edit the data and attachments of this employee (receipts, documents…) without leaving the claim') }}">
                                                 <i class="bi bi-pencil-square me-1"></i>{{ __('Edit employee / attach documents') }}

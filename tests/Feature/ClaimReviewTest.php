@@ -113,7 +113,7 @@ class ClaimReviewTest extends TestCase
             $this->actingAs($who)->getJson(route('approvals.count'))->assertJson(['count' => 1]);
             $this->actingAs($who)->get(route('approvals.index', ['tab' => 'returned']))->assertOk()
                 ->assertSee($claim->claim_no)->assertSee('ชื่อสะกดผิด')->assertSee('js-expense-btn', false)
-                ->assertSee('value="'.$b->employee_id.'"', false)->assertSee('employee-checkbox', false)->assertSee('id="claim-people-bar"', false);   // tick boxes + toolbar (2026-12-26)
+                ->assertSee('value="'.$b->employee_id.'"', false)->assertSee('data-model-type="employee" data-model-id="'.$b->employee_id.'"', false)->assertSee('employee-checkbox', false)->assertSee('id="claim-people-bar"', false);   // tick boxes + toolbar (2026-12-26)
         }
         $this->actingAs($stranger)->getJson(route('approvals.count'))->assertJson(['count' => 0]);
         $this->actingAs($stranger)->get(route('approvals.index'))->assertForbidden();

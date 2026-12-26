@@ -157,6 +157,9 @@ class ApprovalInboxTest extends TestCase
             ->assertSee('advancedExportModal', false)
             ->getContent();
         $this->assertMatchesRegularExpression('/<input class="form-check-input employee-checkbox[^>]*value="'.$empId.'"[^>]*data-request-context="item:0"/s', $html);
+        // 🔍 preview after the employee and employer names (2026-12-26)
+        $this->assertStringContainsString('data-model-type="employee" data-model-id="'.$empId.'"', $html);
+        $this->assertStringContainsString('data-model-type="employer" data-model-id="'.$c->expenses()->value('employer_id').'"', $html);
         // the tick box is not sent with the pass / not-pass form
         $this->assertDoesNotMatchRegularExpression('/<input class="form-check-input employee-checkbox[^>]*\sname=/s', $html);
     }

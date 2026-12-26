@@ -290,6 +290,9 @@ class ClaimWorkTest extends TestCase
             ->assertSee('id="claim-people-bar"', false)->assertSee('cp-bulk-card-images-btn', false)->assertSee('cp-bulk-advanced-edit-btn', false)
             ->getContent();
         $this->assertMatchesRegularExpression('/employee-checkbox[^>]*value="'.$e->employee_id.'"[^>]*data-request-context="item:'.$e->context_id.'"[^>]*data-production-item-id="'.$e->context_id.'"/s', $html);
+        // 🔍 preview after the employee name and the employer name (2026-12-26)
+        $this->assertStringContainsString('data-model-type="employee" data-model-id="'.$e->employee_id.'"', $html);
+        $this->assertStringContainsString('data-model-type="employer" data-model-id="'.$e->employer_id.'"', $html);
         // outside [data-emp-person] (that part is swapped after an employee save)
         $this->assertMatchesRegularExpression('/employee-checkbox[^>]*value="'.$e->employee_id.'"[^>]*>\s*<div class="flex-grow-1">\s*<div class="d-flex gap-2 align-items-start"\s+data-emp-person/s', $html);
     }

@@ -53,7 +53,7 @@
                     <tbody>
                         @foreach($failed as $e)
                             <tr>
-                                <td><div class="d-flex gap-2 align-items-start">@include('expense_claims._pick', ['e' => $e])<div class="flex-grow-1">@include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer?->display_name ?? '-'])
+                                <td><div class="d-flex gap-2 align-items-start">@include('expense_claims._pick', ['e' => $e])<div class="flex-grow-1">@include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer?->display_name ?? '-', 'employerId' => $e->employer?->trashed() ? null : $e->employer?->id])
                                     <div class="small text-muted">{{ $e->menuLabel() }}@if($e->context_label) · {{ $e->context_label }}@endif · {{ __('Recorded by') }} {{ $e->creator->name ?? '-' }}</div></div></div></td>
                                 <td class="small">
                                     <div class="text-danger"><i class="bi bi-x-circle-fill me-1"></i>{{ $e->review_note ?: __('No reason given') }}</div>

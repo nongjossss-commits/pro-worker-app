@@ -263,7 +263,7 @@
                                         <tr>
                                             <td><input type="checkbox" class="form-check-input" :checked="picked.includes({{ $e->id }})" @change="toggle([{{ $e->id }}], $event.target.checked)"></td>
                                             <td>@if($loop->first)
-                                                    @include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer?->display_name ?? '-'])
+                                                    @include('expense_claims._person', ['emp' => $e->employee, 'fallbackId' => $e->employee_id, 'employer' => $e->employer?->display_name ?? '-', 'employerId' => $e->employer?->trashed() ? null : $e->employer?->id])
                                                     @if($list->count() > 1)<button type="button" class="btn btn-link btn-sm p-0 small" @click="toggle(@js($ids), !all(@js($ids)))">{{ __('Tick all of this person') }} ({{ $list->count() }})</button>@endif
                                                 @endif</td>
                                             {{-- back to the job card in its menu; a group: tick / delete the whole group (2026-12-04) --}}
